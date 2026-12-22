@@ -1,0 +1,15 @@
+# Local runtime data & secrets
+data/
+.env
+.env.local
+*.log
+*.tmp
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Node (zero-dependency project, just in case)
+node_modules/

@@ -1,0 +1,1622 @@
+(function () {
+  "use strict";
+
+  function cssEsc(s) { return (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, "\\$&"); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+
+  const DEFAULT_CUSTOM_BG = "linear-gradient(135deg,#0d9488,#0284c7)";
+  function sanitizeCssBg(raw, fallback) {
+    const def = fallback || DEFAULT_CUSTOM_BG;
+    if (typeof raw !== "string") return def;
+    const v = raw.trim();
+    if (!v || v.length > 160) return def;
+    if (/["';<>\\{}]|url\s*\(|expression\s*\(|javascript:|data:|@import/i.test(v)) return def;
+    const hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const rgbRe = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i;
+    const gradRe = /^linear-gradient\(\s*(?:\d{1,3}deg|to\s+(?:top|bottom|left|right)(?:\s+(?:top|bottom|left|right))?)\s*(?:,\s*(?:#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))(?:\s+\d{1,3}%)?){2,6}\s*\)$/i;
+    if (hexRe.test(v) || rgbRe.test(v) || gradRe.test(v)) return v;
+    return def;
+  }
+
+  function fmtClock(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  }
+
+  function fmtDuration(sec) {
+    if (sec == null || sec === "") return "进行中";
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n < 0) return "进行中";
+    if (n < 60) return Math.round(n) + "秒";
+    const m = Math.floor(n / 60);
+    if (m < 60) return m + "分" + (n % 60 ? (Math.round(n % 60) + "秒") : "");
+    const h = Math.floor(m / 60);
+    return h + "小时" + (m % 60 ? (m % 60) + "分" : "");
+  }
+
+  const INTERVAL_PRESETS = [
+    { sec: 30, label: "每 30 秒" },
+    { sec: 60, label: "每 1 分钟" },
+    { sec: 300, label: "每 5 分钟" },
+    { sec: 900, label: "每 15 分钟" },
+    { sec: 1800, label: "每 30 分钟" },
+    { sec: 2700, label: "每 45 分钟" },
+    { sec: 3600, label: "每 1 小时" },
+    { sec: 7200, label: "每 2 小时" },
+    { sec: 21600, label: "每 6 小时" }
+  ];
+
+  const STATUS_CODE_PRESETS = [
+    "200-399",
+    "200-399,401",
+    "200-399,401,403"
+  ];
+
+  const CHANNEL_TYPE_META = {
+    webhook: { label: "Webhook", cls: "ch-webhook" },
+    feishu: { label: "飞书", cls: "ch-feishu" },
+    slack: { label: "Slack", cls: "ch-slack" },
+    discord: { label: "Discord", cls: "ch-discord" },
+    telegram: { label: "Telegram", cls: "ch-telegram" },
+    ntfy: { label: "ntfy", cls: "ch-ntfy" },
+    bark: { label: "Bark", cls: "ch-bark" },
+    wecom: { label: "企微", cls: "ch-wecom" },
+    dingtalk: { label: "钉钉", cls: "ch-dingtalk" }
+  };
+
+  const state = {
+    loaded: false,
+    monitors: new Map(), // id -> monitor object
+    incidentsByMonitor: new Map(), // id -> incidents[]
+    globalMutedUntil: null,
+    summary: null,
+    sse: null,
+    sseReconnectTimer: null,
+    sseBackoffMs: 1000,
+    sseHadDisconnect: false,
+    activeSheetSvcId: null,
+    activeSheetTab: "overview", // "overview" | "monitor" | "edit"
+    policyDirty: false,
+    policyDraft: null,
+    policyRenderedSvcId: null,
+    channels: [],
+    channelsLoaded: false,
+    channelsSummary: null,
+    channelsSavingIds: new Set(),
+    testingMonitors: new Set(),
+    addMonitorDraft: null,
+    initialized: false
+  };
+
+  function toast(msg) {
+    if (typeof window.showToast === "function") window.showToast(msg);
+  }
+
+  function isModuleOn(key) {
+    return !(window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled(key));
+  }
+
+  function isCapOn(key) {
+    if (!window.PortalConfig || typeof window.PortalConfig.getRuntime !== "function") return true;
+    const rt = window.PortalConfig.getRuntime();
+    if (!rt || !rt.capabilities || !Object.prototype.hasOwnProperty.call(rt.capabilities, key)) return true;
+    return Boolean(rt.capabilities[key]);
+  }
+
+  function getMonitor(id) {
+    return state.monitors.get(id) || null;
+  }
+
+  function getCustomServices() {
+    const out = [];
+    if (window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled("customMonitors")) {
+      return out;
+    }
+    state.monitors.forEach(function (m) {
+      if (!m || (!m.custom && m.tier !== "custom")) return;
+      let host = m.host || "";
+      if (!host && m.url) {
+        try { host = new URL(m.url).host; } catch (_) { host = m.url; }
+      }
+      out.push({
+        id: m.id,
+        group: (typeof m.group === "string" && m.group.trim()) ? m.group.trim() : "ops",
+        name: m.name || m.id,
+        hostChip: m.type === "tcp" ? "TCP" : "自定义",
+        auth: "自定义监控",
+        probe: m.id,
+        url: m.url || "#",
+        host: host,
+        icon: m.icon || "globe",
+        bg: sanitizeCssBg(m.iconBg, DEFAULT_CUSTOM_BG),
+        desc: m.desc || ("自定义 " + String(m.type || "http").toUpperCase() + " 监控目标"),
+        detail: "用户自定义监控项（类型：" + String(m.type || "http").toUpperCase() + "，目标：" + (m.url || "") + "）。",
+        tip: "可在「监控与策略」标签页调整探测间隔、重试次数与飞书通知策略，或在「编辑卡片」中删除。",
+        actions: [],
+        cli: m.url ? ("curl -I " + m.url) : "",
+        custom: true,
+        tier: "custom"
+      });
+    });
+    return out;
+  }
+
+  function getCustomMonitorsSignature() {
+    const parts = [];
+    state.monitors.forEach(function (m) {
+      if (!m || (!m.custom && m.tier !== "custom")) return;
+      parts.push([
+        m.id || "",
+        m.name || "",
+        m.url || "",
+        m.host || "",
+        m.group || "",
+        m.desc || "",
+        m.icon || "",
+        m.iconBg || ""
+      ].join("|"));
+    });
+    parts.sort();
+    return parts.join("\n");
+  }
+
+  function notifyLiveStatusChange(mon) {
+    if (!mon || !mon.id) return;
+    if (typeof window.__portalOnMonitorLiveUpdate === "function") {
+      window.__portalOnMonitorLiveUpdate(mon);
+    }
+  }
+
+  function stateLabel(st) {
+    if (st === "up") return "在线";
+    if (st === "pending") return "重试确认中";
+    if (st === "down") return "不可达";
+    if (st === "paused") return "已暂停";
+    if (st === "maintenance") return "维护中";
+    return "待探测";
+  }
+
+  function beatClass(b) {
+    if (!b) return "unknown";
+    if (b.state) return b.state;
+    return b.ok ? "up" : "down";
+  }
+
+  function buildHeartbeatBarsHtml(svcId, beats, count) {
+    const list = Array.isArray(beats) ? beats.slice(-count) : [];
+    const padCount = Math.max(0, count - list.length);
+    const parts = [];
+    for (let i = 0; i < padCount; i++) {
+      parts.push("<span class=\"hb-bar unknown\" aria-hidden=\"true\"></span>");
+    }
+    const startIdx = Math.max(0, (Array.isArray(beats) ? beats.length : 0) - list.length);
+    for (let i = 0; i < list.length; i++) {
+      const cls = beatClass(list[i]);
+      parts.push("<span class=\"hb-bar " + esc(cls) + "\" data-hb-svc=\"" + esc(svcId) + "\" data-hb-idx=\"" + (startIdx + i) + "\"></span>");
+    }
+    return parts.join("");
+  }
+
+  function buildCardHeartbeatRowHtml(svcId) {
+    const m = getMonitor(svcId);
+    const beats = m && Array.isArray(m.heartbeats) ? m.heartbeats : [];
+    const bars = buildHeartbeatBarsHtml(svcId, beats, 24);
+    let metaHtml = "";
+    if (!m) {
+      metaHtml = "<span class=\"hb-uptime muted\">采集中</span>";
+    } else if (m.paused || m.state === "paused") {
+      metaHtml = "<span class=\"chip paused\">已暂停</span>";
+    } else if (m.state === "maintenance" || (m.maintenanceUntil && Date.parse(m.maintenanceUntil) > Date.now())) {
+      metaHtml = "<span class=\"chip maintenance\">维护中</span>";
+    } else {
+      const up = typeof m.uptime24h === "number" && Number.isFinite(m.uptime24h) ? m.uptime24h : null;
+      const upCls = up == null ? " muted" : (up >= 99 ? "" : (up >= 95 ? " warn" : " down"));
+      const upTxt = up == null ? "采集中" : (up.toFixed(up >= 99.95 ? 1 : 1) + "%");
+      metaHtml = "<span class=\"hb-uptime" + upCls + "\" title=\"24 小时可用率\">" + esc(upTxt) + "</span>";
+    }
+    return "<div class=\"hb-row\" data-hb-row=\"" + esc(svcId) + "\"><div class=\"hb-bars\">" + bars + "</div><div class=\"hb-meta\">" + metaHtml + "</div></div>";
+  }
+
+  function patchCardElement(card, m) {
+    if (!card || !m) return;
+    const id = m.id;
+    const isCollab = card.getAttribute("data-svc-group") === "collab" || m.tier === "collab";
+    const dot = card.querySelector(".live-dot");
+    const badge = card.querySelector(".svc-live-badge");
+    if (dot) {
+      dot.classList.remove("up", "warn", "down", "unknown", "paused", "maintenance", "pending");
+      card.classList.remove("is-down", "is-collab-down");
+      if (m.paused || m.state === "paused") {
+        dot.classList.add("paused");
+        dot.title = "监控已暂停";
+        if (badge) badge.innerHTML = "<span class=\"chip paused\">已暂停</span>";
+      } else if (m.state === "maintenance" || (m.maintenanceUntil && Date.parse(m.maintenanceUntil) > Date.now())) {
+        dot.classList.add("maintenance");
+        dot.title = "维护静音至 " + fmtClock(m.maintenanceUntil);
+        if (badge) badge.innerHTML = "<span class=\"chip maintenance\">维护中</span>";
+      } else if (m.state === "up") {
+        dot.classList.add("up");
+        dot.title = "实时在线 · HTTP " + (m.lastStatus || 200) + " · " + (m.lastLatencyMs != null ? m.lastLatencyMs + "ms" : "");
+        if (badge) badge.innerHTML = m.lastLatencyMs != null ? ("<span class=\"chip latency\">" + Math.round(m.lastLatencyMs) + "ms</span>") : "";
+      } else if (m.state === "pending") {
+        dot.classList.add("pending");
+        dot.title = "探测重试中 · " + (m.lastError || "");
+        if (badge) badge.innerHTML = "<span class=\"chip warn\">重试中</span>";
+      } else if (m.state === "down") {
+        if (isCollab) {
+          dot.classList.add("warn");
+          card.classList.add("is-collab-down");
+          dot.title = "共享服务暂不可达 · " + (m.lastError || ("HTTP " + (m.lastStatus || "")));
+          if (badge) badge.innerHTML = "<span class=\"chip warn\" title=\"" + esc(m.lastError || "") + "\">暂不可达</span>";
+        } else {
+          dot.classList.add("down");
+          card.classList.add("is-down");
+          dot.title = "实时不可达 · " + (m.lastError || ("HTTP " + (m.lastStatus || "")));
+          if (badge) badge.innerHTML = "<span class=\"chip down\" title=\"" + esc(m.lastError || "") + "\">不可达</span>";
+        }
+      } else {
+        dot.classList.add("unknown");
+        dot.title = "等待首次探测...";
+        if (badge) badge.innerHTML = "<span class=\"chip\">待检</span>";
+      }
+    }
+    const hbRow = card.querySelector("[data-hb-row]");
+    const nextHtml = buildCardHeartbeatRowHtml(id);
+    if (hbRow) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = nextHtml;
+      if (tmp.firstElementChild) hbRow.replaceWith(tmp.firstElementChild);
+    } else {
+      const body = card.querySelector(".svc-body");
+      if (body) body.insertAdjacentHTML("beforeend", nextHtml);
+    }
+  }
+
+  function patchAllCards() {
+    const pane = document.getElementById("pane-services");
+    if (!pane) return;
+    const cards = pane.querySelectorAll(".svc-card[data-svc-id]");
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const id = card.getAttribute("data-svc-id");
+      const m = getMonitor(id);
+      if (m) patchCardElement(card, m);
+    }
+  }
+
+  function drawLatencyCanvas(canvas, beats) {
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(180, Math.round(rect.width || canvas.clientWidth || 440));
+    const cssH = Math.max(76, Math.round(rect.height || canvas.clientHeight || 92));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const valid = (Array.isArray(beats) ? beats : []).filter(function (b) {
+      return typeof b.latencyMs === "number" && Number.isFinite(b.latencyMs) && b.latencyMs >= 0;
+    });
+    if (valid.length === 0) {
+      ctx.fillStyle = "rgba(148,163,184,0.6)";
+      ctx.font = "11.5px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("暂无延迟采样数据", cssW / 2, cssH / 2 + 4);
+      ctx.restore();
+      return;
+    }
+    let maxLat = 50;
+    for (let i = 0; i < valid.length; i++) if (valid[i].latencyMs > maxLat) maxLat = valid[i].latencyMs;
+    maxLat = Math.ceil(maxLat * 1.15);
+
+    const padL = 8, padR = 8, padT = 14, padB = 14;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
+    const n = valid.length;
+    const xAt = function (i) { return n <= 1 ? padL + plotW : padL + (i / (n - 1)) * plotW; };
+    const yAt = function (v) { return padT + plotH - (Math.max(0, Math.min(maxLat, v)) / maxLat) * plotH; };
+
+    // Horizontal reference line
+    ctx.strokeStyle = "rgba(148,163,184,0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, Math.round(padT + plotH / 2) + 0.5);
+    ctx.lineTo(cssW - padR, Math.round(padT + plotH / 2) + 0.5);
+    ctx.stroke();
+
+    // Area fill
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    grad.addColorStop(0, "rgba(16, 185, 129, 0.28)");
+    grad.addColorStop(1, "rgba(16, 185, 129, 0.0)");
+    ctx.beginPath();
+    ctx.moveTo(xAt(0), padT + plotH);
+    for (let i = 0; i < n; i++) ctx.lineTo(xAt(i), yAt(valid[i].latencyMs));
+    ctx.lineTo(xAt(n - 1), padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Stroke
+    ctx.beginPath();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "#10b981";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < n; i++) {
+      if (i === 0) ctx.moveTo(xAt(i), yAt(valid[i].latencyMs));
+      else ctx.lineTo(xAt(i), yAt(valid[i].latencyMs));
+    }
+    ctx.stroke();
+
+    // Peak label
+    ctx.fillStyle = "rgba(148,163,184,0.75)";
+    ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText("max " + Math.round(maxLat) + "ms", cssW - 8, 11);
+    ctx.restore();
+  }
+
+  function hydrateSheetOverview(svcId) {
+    const host = document.getElementById("sheet-monitor-overview");
+    if (!host) return;
+    const m = getMonitor(svcId);
+    if (!m) {
+      host.innerHTML = "<div class=\"sheet-label\">实时心跳与延迟趋势</div><div class=\"shimmer-pill\">正在同步监控引擎数据...</div>";
+      return;
+    }
+    const beats = Array.isArray(m.heartbeats) ? m.heartbeats : [];
+    const bars60 = buildHeartbeatBarsHtml(svcId, beats, 60);
+    const upTxt = typeof m.uptime24h === "number" ? (m.uptime24h.toFixed(1) + "%") : "采集中";
+    const avgTxt = typeof m.avgLatencyMs === "number" ? (Math.round(m.avgLatencyMs) + "ms") : "采集中";
+    const p95Txt = typeof m.p95LatencyMs === "number" ? (Math.round(m.p95LatencyMs) + "ms") : "采集中";
+    host.innerHTML =
+      "<div style=\"display:flex;align-items:center;justify-content:space-between;gap:8px\">" +
+        "<span class=\"sheet-label\">近 60 次心跳与延迟曲线（" + esc(stateLabel(m.state)) + "）</span>" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-mon-probe=\"" + esc(svcId) + "\">⚡ 立即探测</button>" +
+      "</div>" +
+      "<div class=\"sheet-hb-60\">" + bars60 + "</div>" +
+      "<div class=\"sheet-latency-box\"><canvas id=\"sheet-latency-canvas\"></canvas></div>" +
+      "<div class=\"sheet-kpi-strip\">" +
+        "<div class=\"sheet-kpi\"><span class=\"sheet-kpi-label\">24h 可用率</span><span class=\"sheet-kpi-num\" style=\"color:var(--ok)\">" + esc(upTxt) + "</span></div>" +
+        "<div class=\"sheet-kpi\"><span class=\"sheet-kpi-label\">平均延迟</span><span class=\"sheet-kpi-num\">" + esc(avgTxt) + "</span></div>" +
+        "<div class=\"sheet-kpi\"><span class=\"sheet-kpi-label\">P95 延迟</span><span class=\"sheet-kpi-num\">" + esc(p95Txt) + "</span></div>" +
+      "</div>";
+    const canvas = document.getElementById("sheet-latency-canvas");
+    if (canvas) drawLatencyCanvas(canvas, beats.slice(-60));
+  }
+
+  function isChannelGlobal(ch) {
+    return Boolean(ch && Array.isArray(ch.serviceIds) && ch.serviceIds.indexOf("*") >= 0);
+  }
+
+  const CHANNEL_EVENT_KEYS = ["down", "recovery", "resend"];
+  const CHANNEL_EVENT_META = [
+    { key: "down", icon: "🔴", label: "故障" },
+    { key: "recovery", icon: "🟢", label: "恢复" },
+    { key: "resend", icon: "🔁", label: "重发" }
+  ];
+  const CHANNEL_EVENT_LABEL_MAP = { down: "故障", recovery: "恢复", resend: "重发", test: "测试" };
+
+  function normalizeChannelEvents(list) {
+    if (!Array.isArray(list)) return [];
+    if (list.indexOf("*") >= 0) return CHANNEL_EVENT_KEYS.slice();
+    const seen = new Set();
+    list.forEach(function (k) {
+      if (CHANNEL_EVENT_KEYS.indexOf(k) >= 0) seen.add(k);
+    });
+    return CHANNEL_EVENT_KEYS.filter(function (k) { return seen.has(k); });
+  }
+
+  function formatEventLabels(evs, sep) {
+    const list = normalizeChannelEvents(evs);
+    return list.map(function (k) { return CHANNEL_EVENT_LABEL_MAP[k] || k; }).join(sep || " / ");
+  }
+
+  function getChannelEventsForService(ch, svcId) {
+    if (!ch || !svcId) return [];
+    if (ch.serviceEvents && typeof ch.serviceEvents === "object" && !Array.isArray(ch.serviceEvents) && Object.prototype.hasOwnProperty.call(ch.serviceEvents, svcId)) {
+      return normalizeChannelEvents(ch.serviceEvents[svcId]);
+    }
+    const ids = Array.isArray(ch.serviceIds) ? ch.serviceIds : [];
+    if (ids.indexOf(svcId) >= 0) {
+      return normalizeChannelEvents(Array.isArray(ch.events) && ch.events.length ? ch.events : ["down", "recovery"]);
+    }
+    return [];
+  }
+
+  function buildChannelServiceEventsMap(ch) {
+    const map = {};
+    if (!ch || typeof ch !== "object") return map;
+    const fallbackEvs = normalizeChannelEvents(Array.isArray(ch.events) && ch.events.length ? ch.events : ["down", "recovery"]);
+    const raw = (ch.serviceEvents && typeof ch.serviceEvents === "object" && !Array.isArray(ch.serviceEvents)) ? ch.serviceEvents : null;
+    if (raw) {
+      Object.keys(raw).forEach(function (sid) {
+        if (!sid || sid === "*" || sid === "__proto__" || sid === "prototype" || sid === "constructor") return;
+        const evs = normalizeChannelEvents(raw[sid]);
+        if (evs.length > 0) map[sid] = evs;
+      });
+    }
+    const ids = Array.isArray(ch.serviceIds) ? ch.serviceIds.filter(function (x) { return x && x !== "*"; }) : [];
+    ids.forEach(function (sid) {
+      if (Object.prototype.hasOwnProperty.call(map, sid)) return;
+      if (raw && Object.prototype.hasOwnProperty.call(raw, sid)) return;
+      if (fallbackEvs.length > 0) map[sid] = fallbackEvs.slice();
+    });
+    return map;
+  }
+
+  function formatChannelTypeBadge(type) {
+    const meta = CHANNEL_TYPE_META[type] || { label: String(type || "通知"), cls: "ch-webhook" };
+    return "<span class=\"mon-ch-type " + esc(meta.cls) + "\">" + esc(meta.label) + "</span>";
+  }
+
+  function formatChannelEventsSummary(ch) {
+    const evs = Array.isArray(ch && ch.events) ? ch.events : ["down", "recovery"];
+    if (evs.indexOf("*") >= 0) return "故障 / 恢复 / 重发";
+    return formatEventLabels(evs, " / ") || "故障 / 恢复";
+  }
+
+  function buildSheetChannelsHtml(svcId) {
+    const channels = Array.isArray(state.channels) ? state.channels : [];
+    const enabledCount = channels.filter(function (c) { return c && c.enabled !== false; }).length;
+    let bodyHtml = "";
+    if (!state.channelsLoaded && channels.length === 0) {
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">正在加载通知渠道…</div>";
+    } else if (channels.length === 0) {
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">尚未配置告警通知渠道（支持 Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企微 / 钉钉），点击下方按钮添加。</div>";
+    } else {
+      let coveringEnabled = 0;
+      const rowsHtml = channels.map(function (ch) {
+        const isEnabled = ch.enabled !== false;
+        const isGlobal = isChannelGlobal(ch);
+        const cardEvs = isGlobal ? normalizeChannelEvents(Array.isArray(ch.events) ? ch.events : ["down", "recovery"]) : getChannelEventsForService(ch, svcId);
+        const isSubscribed = isGlobal || cardEvs.length > 0;
+        if (isEnabled && isSubscribed) coveringEnabled++;
+        const isSaving = state.channelsSavingIds.has(ch.id);
+        const globalEvSummary = formatChannelEventsSummary(ch);
+        const subCount = isGlobal ? 0 : Object.keys(buildChannelServiceEventsMap(ch)).length;
+        const scopeControlHtml = isGlobal
+          ? ("<div class=\"mon-ch-global-actions\">" +
+              "<span class=\"mon-ch-global-badge is-static\">全局订阅 (*) · " + esc(globalEvSummary) + "</span>" +
+              "<button type=\"button\" class=\"mon-ch-global-switch-btn\" data-mon-edit-channel=\"" + esc(ch.id) + "\" title=\"打开渠道编辑器切换为按卡片配置\">切换为按卡片配置</button>" +
+            "</div>")
+          : ("<div class=\"mon-ch-ev-pills" + (isSaving ? " is-saving" : "") + "\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " 对当前服务的触发事件\">" +
+              CHANNEL_EVENT_META.map(function (em) {
+                const active = cardEvs.indexOf(em.key) >= 0;
+                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-mon-ch-id=\"" + esc(ch.id) + "\" data-mon-svc=\"" + esc(svcId) + "\" data-mon-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\"" + (isSaving ? " disabled" : "") + ">" + em.icon + " " + em.label + "</button>";
+              }).join("") +
+            "</div>");
+        const scopeText = isGlobal
+          ? ("全局订阅 (*) · " + globalEvSummary)
+          : (isSaving
+              ? "正在保存触发事件…"
+              : (cardEvs.length > 0
+                  ? ("当前服务触发：" + formatEventLabels(cardEvs, " / ") + " · 渠道共订阅 " + subCount + " 项")
+                  : ("当前服务未开启 · 渠道共订阅 " + subCount + " 项")));
+        return "<div class=\"mon-ch-item" + (isEnabled ? "" : " is-disabled") + (isSubscribed ? " is-subscribed" : "") + "\" data-mon-channel-id=\"" + esc(ch.id) + "\">" +
+          "<div class=\"mon-ch-main\">" +
+            "<div class=\"mon-ch-title-row\">" +
+              formatChannelTypeBadge(ch.type) +
+              "<span class=\"mon-ch-name\">" + esc(ch.name || ch.id) + "</span>" +
+              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + (isEnabled ? "已启用" : "已停用") + "</span>" +
+            "</div>" +
+            "<div class=\"mon-ch-meta\">" + esc(scopeText) + "</div>" +
+          "</div>" +
+          "<div class=\"mon-ch-action\">" + scopeControlHtml + "</div>" +
+        "</div>";
+      }).join("");
+      bodyHtml = "<div class=\"mon-ch-list\">" + rowsHtml + "</div>" +
+        (coveringEnabled === 0 ? "<div class=\"sheet-hint mon-bot-disabled-hint\">当前没有已启用的通知渠道覆盖此服务，故障或恢复时不会推送告警</div>" : "");
+    }
+    return "<div class=\"mon-channels-box\">" +
+      "<div class=\"mon-channels-head\">" +
+        "<span>已配置渠道（" + enabledCount + "/" + channels.length + " 已启用）</span>" +
+      "</div>" +
+      bodyHtml +
+      "<div class=\"mon-channels-foot\">" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">⚙ 管理通知渠道</button>" +
+      "</div>" +
+    "</div>";
+  }
+
+  function renderSheetPolicyChannels(svcId) {
+    const host = document.getElementById("sheet-mon-channels");
+    if (host) host.innerHTML = buildSheetChannelsHtml(svcId);
+  }
+
+  function openChannelsSettings(channelId) {
+    if (typeof window.__portalCloseSheet === "function") window.__portalCloseSheet();
+    if (channelId && window.PortalSettings && typeof window.PortalSettings.openChannelEditor === "function") {
+      window.PortalSettings.openChannelEditor(channelId);
+      return;
+    }
+    if (window.PortalSettings && typeof window.PortalSettings.open === "function") {
+      window.PortalSettings.open("monitor");
+    }
+  }
+
+  async function updateChannelServiceEvents(chId, nextServiceEvents) {
+    const payload = {
+      serviceEvents: nextServiceEvents,
+      serviceIds: Object.keys(nextServiceEvents)
+    };
+    if (window.PortalConfig && typeof window.PortalConfig.updateChannel === "function") {
+      return window.PortalConfig.updateChannel(chId, payload);
+    }
+    const apiBase = (window.PortalConfig && typeof window.PortalConfig.getApiBase === "function") ? window.PortalConfig.getApiBase() : "/api/portal";
+    const res = await fetch(apiBase + "/channels/" + encodeURIComponent(chId), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(function () { return null; });
+    if (!res.ok || !data || data.ok === false) throw new Error((data && data.error) || ("HTTP " + res.status));
+    return data;
+  }
+
+  async function toggleChannelEventForService(chId, svcId, evKey) {
+    if (!chId || !svcId || CHANNEL_EVENT_KEYS.indexOf(evKey) < 0 || state.channelsSavingIds.has(chId)) return;
+    const idx = state.channels.findIndex(function (c) { return c && c.id === chId; });
+    if (idx < 0) return;
+    const ch = state.channels[idx];
+    if (isChannelGlobal(ch)) return;
+    const nextMap = buildChannelServiceEventsMap(ch);
+    const curEvs = Array.isArray(nextMap[svcId]) ? nextMap[svcId].slice() : [];
+    const pos = curEvs.indexOf(evKey);
+    if (pos >= 0) curEvs.splice(pos, 1);
+    else curEvs.push(evKey);
+    const nextEvs = normalizeChannelEvents(curEvs);
+    if (nextEvs.length > 0) nextMap[svcId] = nextEvs;
+    else delete nextMap[svcId];
+    const nextIds = Object.keys(nextMap);
+    state.channelsSavingIds.add(chId);
+    if (state.activeSheetSvcId === svcId && state.activeSheetTab === "monitor") {
+      renderSheetPolicyChannels(svcId);
+    }
+    try {
+      const resp = await updateChannelServiceEvents(chId, nextMap);
+      if (resp && resp.item) {
+        state.channels[idx] = resp.item;
+      } else {
+        state.channels[idx] = Object.assign({}, ch, { serviceEvents: nextMap, serviceIds: nextIds });
+      }
+      const chLabel = ch.name || ch.id;
+      if (nextEvs.length > 0) {
+        toast("已更新「" + chLabel + "」对当前服务的触发事件：" + formatEventLabels(nextEvs, " / "));
+      } else {
+        toast("已取消「" + chLabel + "」对当前服务的告警推送");
+      }
+    } catch (err) {
+      toast("更新渠道订阅失败：" + ((err && err.message) || "网络异常"));
+    } finally {
+      state.channelsSavingIds.delete(chId);
+      if (state.activeSheetSvcId === svcId && state.activeSheetTab === "monitor") {
+        renderSheetPolicyChannels(svcId);
+      }
+    }
+  }
+
+  function clearPolicyDraft() {
+    state.policyDirty = false;
+    state.policyDraft = null;
+  }
+
+  function capturePolicyDraft(svcId) {
+    if (!svcId) return;
+    const pausedEl = document.getElementById("mon-paused");
+    const intEl = document.getElementById("mon-interval");
+    const retEl = document.getElementById("mon-retries");
+    const retSecEl = document.getElementById("mon-retry-sec");
+    const toEl = document.getElementById("mon-timeout");
+    const codesEl = document.getElementById("mon-codes");
+    const redirEl = document.getElementById("mon-redirects");
+    const resendEl = document.getElementById("mon-resend");
+    if (!intEl && !codesEl && !pausedEl && !resendEl) return;
+    const prevDraft = (state.policyDraft && state.policyDraft.svcId === svcId) ? state.policyDraft : null;
+    const m = getMonitor(svcId);
+    state.policyDraft = {
+      svcId: svcId,
+      paused: pausedEl ? Boolean(pausedEl.checked) : (prevDraft ? prevDraft.paused : Boolean(m && m.paused)),
+      intervalSec: intEl ? Number(intEl.value) : (prevDraft ? prevDraft.intervalSec : (Number(m && m.intervalSec) || 60)),
+      maxRetries: retEl ? retEl.value : (prevDraft ? prevDraft.maxRetries : "1"),
+      retryIntervalSec: retSecEl ? retSecEl.value : (prevDraft ? prevDraft.retryIntervalSec : "15"),
+      timeoutMs: toEl ? toEl.value : (prevDraft ? prevDraft.timeoutMs : "10000"),
+      codesRaw: codesEl ? String(codesEl.value) : (prevDraft ? prevDraft.codesRaw : "200-399"),
+      followRedirects: redirEl ? Boolean(redirEl.checked) : (prevDraft ? prevDraft.followRedirects : true),
+      resendIntervalMin: resendEl ? resendEl.value : (prevDraft ? prevDraft.resendIntervalMin : "0")
+    };
+  }
+
+  function buildSheetPolicyIncidentsHtml(svcId) {
+    const incidents = state.incidentsByMonitor.get(svcId) || [];
+    return incidents.length === 0
+      ? "<div class=\"sheet-hint\">近期无故障告警记录</div>"
+      : ("<div class=\"mon-incident-list\">" + incidents.slice(0, 10).map(function (inc) {
+          const open = !inc.resolvedAt;
+          return "<div class=\"mon-incident-item" + (open ? " open" : "") + "\">" +
+            "<div style=\"display:flex;justify-content:space-between;gap:8px\"><b>" + (open ? "🔴 故障进行中" : "✅ 已恢复") + "</b><span class=\"ops-mono\">" + esc(fmtDuration(inc.durationSec)) + "</span></div>" +
+            "<div style=\"color:var(--text-soft)\">" + esc(inc.error || ("HTTP " + (inc.status || ""))) + "</div>" +
+            "<div class=\"sheet-hint\">开始：" + esc(fmtClock(inc.startedAt)) + (inc.resolvedAt ? (" · 恢复：" + esc(fmtClock(inc.resolvedAt))) : "") + "</div>" +
+          "</div>";
+        }).join("") + "</div>");
+  }
+
+  function renderSheetPolicyIncidents(svcId) {
+    const box = document.getElementById("sheet-mon-incidents");
+    if (box) box.innerHTML = buildSheetPolicyIncidentsHtml(svcId);
+  }
+
+  function renderSheetPolicyPane(svcId) {
+    const pane = document.getElementById("sheet-pane-monitor");
+    if (!pane) return;
+    const m = getMonitor(svcId);
+    if (!m) {
+      pane.innerHTML = "<div class=\"sheet-section\"><div class=\"sheet-label\">监控策略</div><div class=\"sheet-text\">未找到该服务的监控引擎配置（可能尚未就绪）。</div></div>";
+      state.policyRenderedSvcId = null;
+      return;
+    }
+    const draft = (state.policyDirty && state.policyDraft && state.policyDraft.svcId === svcId) ? state.policyDraft : null;
+    const pausedVal = draft ? draft.paused : Boolean(m.paused);
+    const intervalVal = (draft && Number.isFinite(Number(draft.intervalSec)) && Number(draft.intervalSec) > 0) ? Number(draft.intervalSec) : (Number(m.intervalSec) || 300);
+    const retriesVal = draft ? draft.maxRetries : (m.maxRetries != null ? m.maxRetries : 1);
+    const retrySecVal = draft ? draft.retryIntervalSec : (m.retryIntervalSec != null ? m.retryIntervalSec : 15);
+    const timeoutVal = draft ? draft.timeoutMs : (m.timeoutMs != null ? m.timeoutMs : 10000);
+    const followRedirectsVal = draft ? draft.followRedirects : (m.followRedirects !== false);
+    const channelsBlockHtml = "<div id=\"sheet-mon-channels\">" + buildSheetChannelsHtml(svcId) + "</div>";
+    const isTesting = state.testingMonitors.has(svcId);
+    const resendVal = draft ? draft.resendIntervalMin : (m.resendIntervalMin != null ? m.resendIntervalMin : 0);
+    const hasPreset = INTERVAL_PRESETS.some(function (p) { return p.sec === intervalVal; });
+    const intOpts = (hasPreset ? [] : [{ sec: intervalVal, label: "当前：每 " + intervalVal + " 秒" }]).concat(INTERVAL_PRESETS).map(function (p) {
+      return "<option value=\"" + p.sec + "\"" + (p.sec === intervalVal ? " selected" : "") + ">" + esc(p.label) + "</option>";
+    }).join("");
+    const codesStr = draft ? draft.codesRaw : (Array.isArray(m.acceptedStatusCodes) ? m.acceptedStatusCodes.join(",") : "200-399");
+    const inMaint = Boolean(m.maintenanceUntil && Date.parse(m.maintenanceUntil) > Date.now());
+    const incHtml = buildSheetPolicyIncidentsHtml(svcId);
+
+    const presetChips = STATUS_CODE_PRESETS.map(function (p) {
+      return "<button class=\"mon-preset-chip\" type=\"button\" data-mon-code-preset=\"" + esc(p) + "\">" + esc(p) + "</button>";
+    }).join("");
+
+    state.policyRenderedSvcId = svcId;
+    pane.innerHTML =
+      "<div class=\"sheet-section\">" +
+        "<div class=\"sheet-label\">运行状态与维护静音</div>" +
+        "<div class=\"mon-toggle-row\"><span>暂停此服务探活</span><label><input id=\"mon-paused\" type=\"checkbox\"" + (pausedVal ? " checked" : "") + "> 暂停</label></div>" +
+        "<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px\">" +
+          "<span class=\"sheet-hint\" style=\"margin-right:4px\">快速维护静音：</span>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"30\" data-mon-id=\"" + esc(svcId) + "\">30m</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"120\" data-mon-id=\"" + esc(svcId) + "\">2h</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"1440\" data-mon-id=\"" + esc(svcId) + "\">24h</button>" +
+          (inMaint ? "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-maint=\"0\" data-mon-id=\"" + esc(svcId) + "\">取消维护</button>" : "") +
+        "</div>" +
+        (inMaint ? "<div class=\"sheet-hint\" style=\"color:var(--accent)\">当前维护静音至：" + esc(fmtClock(m.maintenanceUntil)) + "</div>" : "") +
+      "</div>" +
+      "<div class=\"sheet-section\">" +
+        "<div class=\"sheet-label\">探测与重试参数</div>" +
+        "<div class=\"mon-form-grid\">" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-interval\">探测频率</label><select id=\"mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retries\">最大重试次数 (0-5)</label><input id=\"mon-retries\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"5\" value=\"" + esc(retriesVal) + "\"></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retry-sec\">重试间隔 (秒)</label><input id=\"mon-retry-sec\" class=\"sheet-input\" type=\"number\" min=\"5\" max=\"300\" value=\"" + esc(retrySecVal) + "\"></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-timeout\">超时时间 (ms)</label><input id=\"mon-timeout\" class=\"sheet-input\" type=\"number\" min=\"1000\" max=\"30000\" step=\"500\" value=\"" + esc(timeoutVal) + "\"></div>" +
+          "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"mon-codes\">正常状态码 (Accepted Status Codes)</label>" +
+            "<input id=\"mon-codes\" class=\"sheet-input\" type=\"text\" value=\"" + esc(codesStr) + "\" placeholder=\"200-399,401\">" +
+            "<div class=\"mon-preset-chips\">" + presetChips + "</div>" +
+          "</div>" +
+          "<div class=\"sheet-field full\"><div class=\"mon-toggle-row\"><span>跟随 HTTP 重定向 (Follow Redirects)</span><label><input id=\"mon-redirects\" type=\"checkbox\"" + (followRedirectsVal ? " checked" : "") + "> 开启</label></div></div>" +
+        "</div>" +
+      "</div>" +
+      "<div class=\"sheet-section\">" +
+        "<div class=\"sheet-label\">告警通知渠道</div>" +
+        channelsBlockHtml +
+        "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-resend\">持续故障重发间隔（分钟，0 为不重发）</label><input id=\"mon-resend\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"1440\" value=\"" + esc(resendVal) + "\"></div>" +
+        "<div style=\"display:flex;flex-wrap:wrap;gap:8px;margin-top:6px\">" +
+          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-mon-save=\"" + esc(svcId) + "\">💾 保存策略</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-mon-probe=\"" + esc(svcId) + "\">⚡ 立即探测</button>" +
+          "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-test-alert=\"" + esc(svcId) + "\"" + (isTesting ? " disabled" : "") + ">" + (isTesting ? "发送中..." : "🔔 发送测试通知") + "</button>" +
+        "</div>" +
+      "</div>" +
+      "<div class=\"sheet-section\">" +
+        "<div class=\"sheet-label\">近期故障事件记录</div><div id=\"sheet-mon-incidents\">" + incHtml + "</div>" +
+      "</div>";
+  }
+
+  async function fetchSingleMonitor(svcId) {
+    try {
+      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId) + "?t=" + Date.now(), { cache: "no-store" });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok || !data.monitor) return;
+      state.monitors.set(svcId, data.monitor);
+      const incidents = Array.isArray(data.incidents) ? data.incidents : (Array.isArray(data.monitor.incidents) ? data.monitor.incidents : []);
+      state.incidentsByMonitor.set(svcId, incidents);
+      if (state.activeSheetSvcId === svcId) {
+        hydrateSheetOverview(svcId);
+        if (state.activeSheetTab === "monitor") {
+          if (state.policyDirty && state.policyDraft && state.policyDraft.svcId === svcId) {
+            renderSheetPolicyIncidents(svcId);
+          } else {
+            renderSheetPolicyPane(svcId);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function onSheetOpened(svcId, initialTab) {
+    if (state.activeSheetSvcId !== svcId) {
+      clearPolicyDraft();
+    }
+    state.policyRenderedSvcId = null;
+    state.activeSheetSvcId = svcId;
+    state.activeSheetTab = initialTab || "overview";
+    hydrateSheetOverview(svcId);
+    if (state.activeSheetTab === "monitor") renderSheetPolicyPane(svcId);
+    fetchSingleMonitor(svcId);
+    loadChannels();
+  }
+
+  function onSheetClosed() {
+    state.activeSheetSvcId = null;
+    state.activeSheetTab = "overview";
+    state.policyRenderedSvcId = null;
+    clearPolicyDraft();
+  }
+
+  function switchSheetTab(tab) {
+    if (state.activeSheetTab === "monitor" && state.policyDirty && state.activeSheetSvcId) {
+      capturePolicyDraft(state.activeSheetSvcId);
+    }
+    state.activeSheetTab = tab;
+    const sheet = document.getElementById("service-sheet");
+    if (!sheet) return;
+    sheet.querySelectorAll("[data-sheet-tab]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-sheet-tab") === tab);
+    });
+    const pOverview = document.getElementById("sheet-pane-overview");
+    const pMonitor = document.getElementById("sheet-pane-monitor");
+    const pEdit = document.getElementById("sheet-pane-edit");
+    if (pOverview) pOverview.classList.toggle("hidden", tab !== "overview");
+    if (pMonitor) pMonitor.classList.toggle("hidden", tab !== "monitor");
+    if (pEdit) pEdit.classList.toggle("hidden", tab !== "edit");
+    if (typeof window.__portalOnSheetTabChange === "function") {
+      window.__portalOnSheetTabChange(tab);
+    }
+    if (tab === "overview" && state.activeSheetSvcId) hydrateSheetOverview(state.activeSheetSvcId);
+    if (tab === "monitor" && state.activeSheetSvcId) {
+      if (state.policyDirty && state.policyDraft && state.policyDraft.svcId === state.activeSheetSvcId && state.policyRenderedSvcId === state.activeSheetSvcId && pMonitor && pMonitor.innerHTML) {
+        renderSheetPolicyIncidents(state.activeSheetSvcId);
+      } else {
+        renderSheetPolicyPane(state.activeSheetSvcId);
+      }
+    }
+  }
+
+  async function probeMonitor(svcId, btnEl) {
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "探测中..."; }
+    try {
+      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId) + "/probe", {
+        method: "POST",
+        headers: { "X-Portal-Action": "1" }
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+      if (data.monitor) {
+        state.monitors.set(svcId, data.monitor);
+        const card = document.querySelector(".svc-card[data-svc-id=\"" + cssEsc(svcId) + "\"]");
+        if (card) patchCardElement(card, data.monitor);
+      }
+      if (state.activeSheetSvcId === svcId) hydrateSheetOverview(svcId);
+      const hb = data.heartbeat;
+      toast(hb && hb.ok ? ("探测成功 · " + hb.latencyMs + "ms") : ("探测异常 · " + ((hb && hb.error) || "不可达")));
+    } catch (e) {
+      toast("立即探测失败：" + (e.message || "网络异常"));
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = "⚡ 立即探测"; }
+    }
+  }
+
+  async function sendTestAlert(svcId, btnEl) {
+    if (!svcId || state.testingMonitors.has(svcId)) return false;
+    state.testingMonitors.add(svcId);
+    const activeBtn = btnEl || document.querySelector("[data-mon-test-alert=\"" + cssEsc(svcId) + "\"]");
+    if (activeBtn) { activeBtn.disabled = true; activeBtn.textContent = "发送中..."; }
+    try {
+      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId) + "/test-alert", {
+        method: "POST",
+        headers: { "X-Portal-Action": "1" }
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data) throw new Error((data && data.error) || ("HTTP " + res.status));
+      if (data.deduplicated === true) {
+        toast(data.detail || "测试通知正在发送或刚刚已发送，已忽略重复触发");
+        return true;
+      }
+      if (typeof data.attempted === "number") {
+        if (data.attempted === 0) {
+          toast("尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加" + (data.detail ? "（" + data.detail + "）" : ""));
+        } else if ((data.succeeded || 0) > 0 && (data.failed || 0) > 0) {
+          toast("测试通知部分成功：" + data.succeeded + "/" + data.attempted + " 成功，" + data.failed + " 失败" + (data.detail ? " · " + data.detail : ""));
+        } else if ((data.succeeded || 0) > 0 || data.sent) {
+          toast("测试通知已发送（" + (data.succeeded || data.attempted) + "/" + data.attempted + " 个渠道成功）" + (data.detail ? " · " + data.detail : ""));
+        } else {
+          toast("测试通知发送失败（" + (data.failed || data.attempted) + "/" + data.attempted + "）：" + (data.detail || "请检查渠道配置"));
+        }
+      } else {
+        toast(data.sent ? ("测试通知已发送：" + (data.detail || "成功")) : ("测试通知发送未成功：" + (data.detail || "请检查渠道配置")));
+      }
+      return true;
+    } catch (e) {
+      toast("发送测试通知失败：" + (e.message || "网络异常"));
+      return false;
+    } finally {
+      state.testingMonitors.delete(svcId);
+      const liveBtn = document.querySelector("[data-mon-test-alert=\"" + cssEsc(svcId) + "\"]");
+      if (liveBtn) { liveBtn.disabled = false; liveBtn.textContent = "🔔 发送测试通知"; }
+      if (btnEl && btnEl !== liveBtn) { btnEl.disabled = false; btnEl.textContent = "🔔 发送测试通知"; }
+    }
+  }
+
+  async function patchMonitorConfig(svcId, payload, successMsg, opts) {
+    try {
+      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok || !data.monitor) throw new Error((data && data.error) || ("HTTP " + res.status));
+      state.monitors.set(svcId, data.monitor);
+      if (opts && opts.clearDraft) clearPolicyDraft();
+      if (!opts || !opts.skipRender) {
+        const card = document.querySelector(".svc-card[data-svc-id=\"" + cssEsc(svcId) + "\"]");
+        if (card) patchCardElement(card, data.monitor);
+        notifyLiveStatusChange(data.monitor);
+        if (state.activeSheetSvcId === svcId) {
+          hydrateSheetOverview(svcId);
+          if (state.activeSheetTab === "monitor") renderSheetPolicyPane(svcId);
+        }
+      }
+      if (!opts || !opts.silent) toast(successMsg || "监控策略已保存");
+      return true;
+    } catch (e) {
+      toast("保存策略失败：" + (e.message || "网络异常"));
+      return false;
+    }
+  }
+
+  async function savePolicyFromSheet(svcId) {
+    const codesRaw = (document.getElementById("mon-codes") && document.getElementById("mon-codes").value) || "200-399";
+    const codes = codesRaw.split(/[,\s]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const payload = {
+      paused: Boolean(document.getElementById("mon-paused") && document.getElementById("mon-paused").checked),
+      intervalSec: Number(document.getElementById("mon-interval") && document.getElementById("mon-interval").value) || 300,
+      maxRetries: Math.max(0, Math.min(5, Number(document.getElementById("mon-retries") && document.getElementById("mon-retries").value) || 0)),
+      retryIntervalSec: Math.max(5, Math.min(300, Number(document.getElementById("mon-retry-sec") && document.getElementById("mon-retry-sec").value) || 15)),
+      timeoutMs: Math.max(1000, Math.min(30000, Number(document.getElementById("mon-timeout") && document.getElementById("mon-timeout").value) || 10000)),
+      acceptedStatusCodes: codes.length ? codes : ["200-399"],
+      followRedirects: Boolean(document.getElementById("mon-redirects") && document.getElementById("mon-redirects").checked),
+      resendIntervalMin: Math.max(0, Number(document.getElementById("mon-resend") && document.getElementById("mon-resend").value) || 0)
+    };
+    await patchMonitorConfig(svcId, payload, "监控策略已保存生效", { clearDraft: true });
+  }
+
+  async function deleteCustomMonitor(svcId) {
+    try {
+      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId), {
+        method: "DELETE",
+        headers: { "X-Portal-Action": "1" }
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+      state.monitors.delete(svcId);
+      if (typeof window.__portalCloseSheet === "function") window.__portalCloseSheet();
+      if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
+      toast("已删除自定义监控");
+    } catch (e) {
+      toast("删除失败：" + (e.message || "网络异常"));
+    }
+  }
+
+  function closeAddMonitorModal() {
+    state.addMonitorDraft = null;
+    const host = document.getElementById("portal-modal-host");
+    if (host) host.innerHTML = "";
+  }
+
+  function buildAddMonitorChannelsHtml() {
+    const draft = state.addMonitorDraft || { channelEvents: {} };
+    const draftMap = (draft && draft.channelEvents && typeof draft.channelEvents === "object") ? draft.channelEvents : {};
+    const channels = Array.isArray(state.channels) ? state.channels : [];
+    let bodyHtml = "";
+    if (channels.length === 0) {
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">尚未配置告警通知渠道，创建后可在「⚙ 设置 → 遥测与统一通知」中添加并订阅。</div>";
+    } else {
+      bodyHtml = "<div class=\"mon-ch-list\">" + channels.map(function (ch) {
+        const isEnabled = ch.enabled !== false;
+        const isGlobal = isChannelGlobal(ch);
+        const selectedEvs = !isGlobal ? normalizeChannelEvents(draftMap[ch.id]) : [];
+        const hasSelected = selectedEvs.length > 0;
+        const globalEvSummary = formatChannelEventsSummary(ch);
+        const controlHtml = isGlobal
+          ? "<span class=\"mon-ch-global-badge is-static\">全局订阅 (*) · " + esc(globalEvSummary) + "</span>"
+          : ("<div class=\"mon-ch-ev-pills\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " 初始触发事件\">" +
+              CHANNEL_EVENT_META.map(function (em) {
+                const active = selectedEvs.indexOf(em.key) >= 0;
+                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-add-ch-id=\"" + esc(ch.id) + "\" data-add-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\">" + em.icon + " " + em.label + "</button>";
+              }).join("") +
+            "</div>");
+        const metaText = isGlobal
+          ? ("自动覆盖新增监控 · " + globalEvSummary)
+          : (hasSelected ? ("初始触发事件：" + formatEventLabels(selectedEvs, " / ")) : "点击右侧胶囊勾选初始触发事件（可单独选故障 / 恢复 / 重发）");
+        return "<div class=\"mon-ch-item" + (isEnabled ? "" : " is-disabled") + (isGlobal || hasSelected ? " is-subscribed" : "") + "\">" +
+          "<div class=\"mon-ch-main\">" +
+            "<div class=\"mon-ch-title-row\">" +
+              formatChannelTypeBadge(ch.type) +
+              "<span class=\"mon-ch-name\">" + esc(ch.name || ch.id) + "</span>" +
+              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + (isEnabled ? "已启用" : "已停用") + "</span>" +
+            "</div>" +
+            "<div class=\"mon-ch-meta\">" + esc(metaText) + "</div>" +
+          "</div>" +
+          "<div class=\"mon-ch-action\">" + controlHtml + "</div>" +
+        "</div>";
+      }).join("") + "</div>";
+    }
+    return "<div class=\"mon-channels-box\">" +
+      "<div class=\"mon-channels-head\">" +
+        "<span>告警通知渠道</span>" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">⚙ 管理通知渠道</button>" +
+      "</div>" +
+      bodyHtml +
+    "</div>";
+  }
+
+  function openAddMonitorModal() {
+    if (window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled("customMonitors")) {
+      toast("当前已关闭自定义监控模块，可在「⚙ 设置」中开启");
+      return;
+    }
+    let host = document.getElementById("portal-modal-host");
+    if (!host && document.body) {
+      host = document.createElement("div");
+      host.id = "portal-modal-host";
+      document.body.appendChild(host);
+    }
+    if (!host) return;
+    state.addMonitorDraft = { channelEvents: {} };
+    let groupOptsHtml = "<option value=\"services\" selected>服务</option><option value=\"homelab\">家庭实验室</option><option value=\"bookmarks\">书签</option>";
+    if (window.PortalConfig && typeof window.PortalConfig.get === "function") {
+      const cfg = window.PortalConfig.get();
+      const cfgGroups = (cfg && Array.isArray(cfg.groups) ? cfg.groups : []).filter(function (g) { return g && g.id && !g.hidden && g.id !== "collab"; });
+      if (cfgGroups.length > 0) {
+        groupOptsHtml = cfgGroups.map(function (g, idx) {
+          const sel = (g.id === "ops" || (idx === 0 && !cfgGroups.some(function (x) { return x.id === "ops"; }))) ? " selected" : "";
+          return "<option value=\"" + esc(g.id) + "\"" + sel + ">" + esc(g.label || g.id) + "</option>";
+        }).join("");
+      }
+    }
+    const intOpts = INTERVAL_PRESETS.map(function (p) {
+      return "<option value=\"" + p.sec + "\"" + (p.sec === 300 ? " selected" : "") + ">" + esc(p.label) + "</option>";
+    }).join("");
+    const presetChips = STATUS_CODE_PRESETS.map(function (p) {
+      return "<button class=\"mon-preset-chip\" type=\"button\" data-add-code-preset=\"" + esc(p) + "\">" + esc(p) + "</button>";
+    }).join("");
+    host.innerHTML =
+      "<div class=\"portal-modal-backdrop\" data-modal-backdrop=\"1\">" +
+        "<div class=\"portal-modal\" role=\"dialog\" aria-modal=\"true\" aria-label=\"新增自定义监控\">" +
+          "<div class=\"portal-modal-head\"><span class=\"portal-modal-title\">+ 新增自定义监控</span><button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">关闭</button></div>" +
+          "<div class=\"mon-form-grid\">" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-name\">服务名称 *</label><input id=\"add-mon-name\" class=\"sheet-input\" type=\"text\" maxlength=\"60\" placeholder=\"例如：内网 API 网关\"></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-url\">探测目标 URL / host:port *</label><input id=\"add-mon-url\" class=\"sheet-input\" type=\"text\" placeholder=\"https://status.example.com/health 或 100.64.0.1:5432（TCP 自动补全 tcp://）\"></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-type\">协议类型</label><select id=\"add-mon-type\" class=\"param-select\"><option value=\"http\" selected>HTTP / HTTPS</option><option value=\"tcp\">TCP 端口</option></select></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-group\">所属分组</label><select id=\"add-mon-group\" class=\"param-select\">" + groupOptsHtml + "</select></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-host\">主机标识（可选）</label><input id=\"add-mon-host\" class=\"sheet-input\" type=\"text\" placeholder=\"自动提取或自定义\"></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-interval\">探测频率</label><select id=\"add-mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-desc\">简短描述（可选）</label><input id=\"add-mon-desc\" class=\"sheet-input\" type=\"text\" maxlength=\"120\" placeholder=\"卡片副标题说明\"></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-codes\">正常状态码</label><input id=\"add-mon-codes\" class=\"sheet-input\" type=\"text\" value=\"200-399\"><div class=\"mon-preset-chips\">" + presetChips + "</div></div>" +
+            "<div class=\"sheet-field full\" id=\"add-mon-channels\">" + buildAddMonitorChannelsHtml() + "</div>" +
+          "</div>" +
+          "<div id=\"add-mon-error\" class=\"sheet-edit-error hidden\"></div>" +
+          "<div class=\"portal-modal-foot\">" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">取消</button>" +
+            "<button id=\"btn-submit-add-monitor\" class=\"btn btn-sm btn-primary\" type=\"button\" data-add-mon-submit=\"1\">创建并开始探测</button>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    const nameEl = document.getElementById("add-mon-name");
+    if (nameEl) nameEl.focus();
+    if (!state.channelsLoaded) loadChannels();
+  }
+
+  async function submitAddMonitor() {
+    const errEl = document.getElementById("add-mon-error");
+    const btn = document.getElementById("btn-submit-add-monitor");
+    const name = (document.getElementById("add-mon-name") && document.getElementById("add-mon-name").value || "").trim();
+    let url = (document.getElementById("add-mon-url") && document.getElementById("add-mon-url").value || "").trim();
+    const type = (document.getElementById("add-mon-type") && document.getElementById("add-mon-type").value) || "http";
+    const group = (document.getElementById("add-mon-group") && document.getElementById("add-mon-group").value) || "ops";
+    const host = (document.getElementById("add-mon-host") && document.getElementById("add-mon-host").value || "").trim();
+    const desc = (document.getElementById("add-mon-desc") && document.getElementById("add-mon-desc").value || "").trim();
+    const intervalSec = Number(document.getElementById("add-mon-interval") && document.getElementById("add-mon-interval").value) || 300;
+    const codesRaw = (document.getElementById("add-mon-codes") && document.getElementById("add-mon-codes").value || "200-399").trim();
+    const draftChEvents = state.addMonitorDraft && state.addMonitorDraft.channelEvents && typeof state.addMonitorDraft.channelEvents === "object"
+      ? state.addMonitorDraft.channelEvents
+      : {};
+    const selectedChannelEntries = Object.keys(draftChEvents).map(function (cid) {
+      return { id: cid, events: normalizeChannelEvents(draftChEvents[cid]) };
+    }).filter(function (entry) { return entry.events.length > 0; });
+    if (!name || !url) {
+      if (errEl) { errEl.textContent = "请填写服务名称和探测目标地址"; errEl.classList.remove("hidden"); }
+      return;
+    }
+    if (type === "tcp" && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+      url = "tcp://" + url;
+    }
+    if (errEl) errEl.classList.add("hidden");
+    if (btn) { btn.disabled = true; btn.textContent = "创建中..."; }
+    try {
+      const payload = {
+        name: name, url: url, type: type, group: group, intervalSec: intervalSec,
+        acceptedStatusCodes: codesRaw.split(/[,\s]+/).map(function (s) { return s.trim(); }).filter(Boolean)
+      };
+      if (host) payload.host = host;
+      if (desc) payload.desc = desc;
+      const res = await fetch("/api/actions/monitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok || !data.monitor) throw new Error((data && data.error) || ("HTTP " + res.status));
+      state.monitors.set(data.monitor.id, data.monitor);
+      let bindError = null;
+      if (selectedChannelEntries.length > 0) {
+        try {
+          for (let i = 0; i < selectedChannelEntries.length; i++) {
+            const entry = selectedChannelEntries[i];
+            const cid = entry.id;
+            const ch = state.channels.find(function (c) { return c && c.id === cid; });
+            if (!ch || isChannelGlobal(ch)) continue;
+            const nextMap = buildChannelServiceEventsMap(ch);
+            nextMap[data.monitor.id] = entry.events.slice();
+            const resp = await updateChannelServiceEvents(cid, nextMap);
+            if (resp && resp.item) {
+              const pos = state.channels.findIndex(function (c) { return c && c.id === cid; });
+              if (pos >= 0) state.channels[pos] = resp.item;
+            }
+          }
+        } catch (be) {
+          bindError = be;
+        }
+      }
+      closeAddMonitorModal();
+      if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
+      if (bindError) {
+        toast("已新增监控：" + data.monitor.name + "，但通知渠道订阅更新失败：" + (bindError.message || "网络异常"));
+      } else {
+        toast("已新增监控：" + data.monitor.name);
+      }
+    } catch (e) {
+      if (errEl) { errEl.textContent = e.message || "创建失败"; errEl.classList.remove("hidden"); }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "创建并开始探测"; }
+    }
+  }
+
+  async function load() {
+    if (!isModuleOn("liveProbes") && !isModuleOn("customMonitors")) {
+      return false;
+    }
+    try {
+      const res = await fetch("/api/actions/monitors?beats=60&t=" + Date.now(), { cache: "no-store" });
+      const data = await res.json().catch(function () { return null; });
+      if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) return false;
+      const prevCustomSig = getCustomMonitorsSignature();
+      state.monitors.clear();
+      for (let i = 0; i < data.items.length; i++) {
+        state.monitors.set(data.items[i].id, data.items[i]);
+      }
+      state.globalMutedUntil = data.globalMutedUntil !== undefined ? data.globalMutedUntil : null;
+      state.summary = data.summary || null;
+      state.loaded = true;
+      if (window.PortalCharts && typeof window.PortalCharts.setGlobalMutedUntil === "function") {
+        window.PortalCharts.setGlobalMutedUntil(state.globalMutedUntil);
+      }
+      const nextCustomSig = getCustomMonitorsSignature();
+      if (nextCustomSig !== prevCustomSig && typeof window.__portalSyncServices === "function") {
+        window.__portalSyncServices();
+      } else {
+        patchAllCards();
+      }
+      if (state.activeSheetSvcId) {
+        hydrateSheetOverview(state.activeSheetSvcId);
+        if (state.activeSheetTab === "monitor" && !state.policyDirty) {
+          renderSheetPolicyPane(state.activeSheetSvcId);
+        }
+      }
+      loadChannels();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function updateChannelsBadgeFromState() {
+    const total = state.channels.length;
+    const enabled = state.channels.filter(function (c) { return c && c.enabled !== false; }).length;
+    state.channelsSummary = { total: total, enabled: enabled };
+    const badge = document.getElementById("feishu-bot-badge");
+    if (!badge) return;
+    badge.classList.remove("hidden", "ok", "warn", "paused");
+    if (enabled > 0) {
+      badge.textContent = enabled + " 个渠道";
+      badge.classList.add("ok");
+    } else if (total > 0) {
+      badge.textContent = "已停用";
+      badge.classList.add("paused");
+    } else {
+      badge.textContent = "未配置";
+      badge.classList.add("warn");
+    }
+  }
+
+  function applyChannelsList(items) {
+    if (!Array.isArray(items)) return;
+    state.channels = items.slice();
+    state.channelsLoaded = true;
+    updateChannelsBadgeFromState();
+    if (state.activeSheetSvcId && state.activeSheetTab === "monitor") {
+      const chHost = document.getElementById("sheet-mon-channels");
+      if (chHost) renderSheetPolicyChannels(state.activeSheetSvcId);
+      else if (!state.policyDirty) renderSheetPolicyPane(state.activeSheetSvcId);
+    }
+    if (state.addMonitorDraft) {
+      const addChHost = document.getElementById("add-mon-channels");
+      if (addChHost) addChHost.innerHTML = buildAddMonitorChannelsHtml();
+    }
+  }
+
+  async function loadChannels() {
+    if (!isModuleOn("notifications")) {
+      return false;
+    }
+    try {
+      let items = null;
+      if (window.PortalConfig && typeof window.PortalConfig.listChannels === "function") {
+        const data = await window.PortalConfig.listChannels();
+        if (data && Array.isArray(data.items)) items = data.items;
+      } else {
+        const res = await fetch("/api/portal/channels?t=" + Date.now(), { cache: "no-store" });
+        const data = await res.json().catch(function () { return null; });
+        if (res.ok && data && Array.isArray(data.items)) items = data.items;
+      }
+      if (!Array.isArray(items)) return false;
+      applyChannelsList(items);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function handleHeartbeatEvent(ev) {
+    if (!ev || !ev.monitorId) return;
+    const id = ev.monitorId;
+    const m = state.monitors.get(id);
+    if (!m) { load(); return; }
+    const prevState = m.state;
+    const hb = ev.heartbeat;
+    if (hb) {
+      if (!Array.isArray(m.heartbeats)) m.heartbeats = [];
+      m.heartbeats.push(hb);
+      if (m.heartbeats.length > 180) m.heartbeats.splice(0, m.heartbeats.length - 180);
+      m.lastCheckAt = hb.ts || new Date().toISOString();
+      m.lastStatus = hb.status;
+      m.lastLatencyMs = hb.latencyMs;
+      m.lastError = hb.error;
+    }
+    if (ev.uptime24h !== undefined) m.uptime24h = ev.uptime24h;
+    if (ev.avgLatencyMs !== undefined) m.avgLatencyMs = ev.avgLatencyMs;
+    if (ev.p95LatencyMs !== undefined) m.p95LatencyMs = ev.p95LatencyMs;
+    if (ev.state) m.state = ev.state;
+    if (ev.nextCheckAt) m.nextCheckAt = ev.nextCheckAt;
+    // Targeted in-place DOM patch for ONLY this service card!
+    const card = document.querySelector(".svc-card[data-svc-id=\"" + cssEsc(id) + "\"]");
+    if (card) patchCardElement(card, m);
+    if (state.activeSheetSvcId === id) hydrateSheetOverview(id);
+    if (ev.state && ev.state !== prevState) {
+      notifyLiveStatusChange(m);
+    }
+  }
+
+  function connectSse() {
+    if (typeof EventSource !== "function") {
+      if (window.PortalCharts) window.PortalCharts.setSseStatus("offline");
+      return;
+    }
+    if (state.sse) {
+      try { state.sse.close(); } catch (_) {}
+      state.sse = null;
+    }
+    clearTimeout(state.sseReconnectTimer);
+    try {
+      const es = new EventSource("/api/actions/events");
+      state.sse = es;
+      let resyncedOnThisConn = false;
+      function handleSseOpen() {
+        state.sseBackoffMs = 1000;
+        if (window.PortalCharts && typeof window.PortalCharts.setSseStatus === "function") {
+          window.PortalCharts.setSseStatus("live");
+        }
+        if (state.sseHadDisconnect && !resyncedOnThisConn) {
+          resyncedOnThisConn = true;
+          state.sseHadDisconnect = false;
+          if (window.PortalCharts) {
+            if (typeof window.PortalCharts.refreshSnapshot === "function") window.PortalCharts.refreshSnapshot();
+            else if (typeof window.PortalCharts.load === "function") window.PortalCharts.load();
+          }
+          load();
+        }
+      }
+      es.addEventListener("hello", handleSseOpen);
+      es.addEventListener("open", handleSseOpen);
+      es.addEventListener("monitor:heartbeat", function (e) {
+        try { handleHeartbeatEvent(JSON.parse(e.data)); } catch (_) {}
+      });
+      es.addEventListener("monitor:state", function (e) {
+        try {
+          const d = JSON.parse(e.data);
+          if (d && d.monitorId) {
+            const m = state.monitors.get(d.monitorId);
+            if (m) {
+              m.state = d.to || m.state;
+              m.lastError = d.error || null;
+              const card = document.querySelector(".svc-card[data-svc-id=\"" + cssEsc(d.monitorId) + "\"]");
+              if (card) patchCardElement(card, m);
+              notifyLiveStatusChange(m);
+            } else {
+              notifyLiveStatusChange({ id: d.monitorId, name: d.name, host: d.host, tier: d.tier, state: d.to, lastError: d.error || null });
+            }
+            if (d.to === "down") toast("⚠ 服务不可达：" + (d.name || d.monitorId) + (d.error ? " · " + d.error : ""));
+            else if (d.from === "down" && d.to === "up") toast("✅ 服务已恢复：" + (d.name || d.monitorId));
+            if (window.PortalOpsViews) window.PortalOpsViews.onOverviewUpdated("incidents");
+          }
+        } catch (_) {}
+      });
+      es.addEventListener("monitor:config", function (e) {
+        try {
+          const d = JSON.parse(e.data);
+          if (d && d.globalMutedUntil !== undefined) {
+            state.globalMutedUntil = d.globalMutedUntil;
+            if (window.PortalCharts) window.PortalCharts.setGlobalMutedUntil(d.globalMutedUntil);
+          }
+          if (d && d.action && d.action !== "mute") load();
+        } catch (_) {}
+      });
+      es.addEventListener("telemetry:sample", function (e) {
+        try {
+          if (window.PortalCharts) window.PortalCharts.ingestSample(JSON.parse(e.data));
+        } catch (_) {}
+      });
+      es.addEventListener("telemetry:config", function (e) {
+        try {
+          if (window.PortalCharts) window.PortalCharts.applyConfig(JSON.parse(e.data));
+        } catch (_) {}
+      });
+      es.addEventListener("job:update", function (e) {
+        try {
+          const payload = JSON.parse(e.data);
+          if (typeof window.__portalOnSseJobUpdate === "function") {
+            window.__portalOnSseJobUpdate(payload);
+          } else if (window.PortalDock && typeof window.PortalDock.applySseUpdate === "function") {
+            window.PortalDock.applySseUpdate(payload);
+          }
+        } catch (_) {}
+      });
+      es.addEventListener("overview:updated", function (e) {
+        try {
+          const d = JSON.parse(e.data);
+          if (window.PortalOpsViews && d && d.kind) window.PortalOpsViews.onOverviewUpdated(d.kind);
+        } catch (_) {}
+      });
+      es.addEventListener("portal:config", function (e) {
+        try {
+          const d = JSON.parse(e.data);
+          if (window.PortalConfig && typeof window.PortalConfig.onSseEvent === "function") {
+            window.PortalConfig.onSseEvent("portal:config", d);
+          }
+        } catch (_) {}
+      });
+      es.addEventListener("portal:channels", function (e) {
+        try {
+          const d = JSON.parse(e.data);
+          if (window.PortalConfig && typeof window.PortalConfig.onSseEvent === "function") {
+            window.PortalConfig.onSseEvent("portal:channels", d);
+          } else if (d && Array.isArray(d.items)) {
+            applyChannelsList(d.items);
+          } else {
+            loadChannels();
+          }
+        } catch (_) {}
+      });
+      es.onerror = function () {
+        state.sseHadDisconnect = true;
+        if (window.PortalCharts) window.PortalCharts.setSseStatus("reconnecting");
+        try { es.close(); } catch (_) {}
+        state.sse = null;
+        const delay = state.sseBackoffMs;
+        state.sseBackoffMs = Math.min(15000, Math.round(state.sseBackoffMs * 1.8));
+        clearTimeout(state.sseReconnectTimer);
+        state.sseReconnectTimer = setTimeout(connectSse, delay);
+      };
+    } catch (_) {
+      if (window.PortalCharts) window.PortalCharts.setSseStatus("offline");
+    }
+  }
+
+  function showHbTooltip(barEl, e) {
+    const tip = document.getElementById("portal-hb-tooltip");
+    if (!tip) return;
+    const svcId = barEl.getAttribute("data-hb-svc");
+    const idx = Number(barEl.getAttribute("data-hb-idx"));
+    const m = getMonitor(svcId);
+    const beat = m && Array.isArray(m.heartbeats) ? m.heartbeats[idx] : null;
+    if (!beat) return;
+    const st = beatClass(beat);
+    const statusLine = beat.status ? ("HTTP " + beat.status) : stateLabel(st);
+    const latLine = typeof beat.latencyMs === "number" ? (Math.round(beat.latencyMs) + "ms") : "";
+    tip.innerHTML =
+      "<div style=\"font-weight:700\">" + esc(stateLabel(st)) + (latLine ? " · " + esc(latLine) : "") + "</div>" +
+      "<div style=\"color:rgba(226,234,255,0.75)\">" + esc(statusLine) + " · " + esc(fmtClock(beat.ts)) + "</div>" +
+      (beat.error ? "<div style=\"color:#fb7185;margin-top:2px\">" + esc(beat.error) + "</div>" : "");
+    tip.classList.remove("hidden");
+    const rect = barEl.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const w = tip.offsetWidth || 210;
+    const h = tip.offsetHeight || 54;
+    let left = (e && e.clientX ? e.clientX : rect.left) - w / 2;
+    left = Math.max(10, Math.min(vw - w - 10, left));
+    let top = rect.top - h - 8;
+    if (top < 10) top = rect.bottom + 8;
+    tip.style.left = Math.round(left) + "px";
+    tip.style.top = Math.round(top) + "px";
+  }
+
+  function hideHbTooltip() {
+    const tip = document.getElementById("portal-hb-tooltip");
+    if (tip) tip.classList.add("hidden");
+  }
+
+  function init() {
+    if (state.initialized) return;
+    state.initialized = true;
+
+    document.addEventListener("mouseover", function (e) {
+      const bar = e.target && e.target.closest ? e.target.closest(".hb-bar[data-hb-svc]") : null;
+      if (bar) showHbTooltip(bar, e);
+    });
+    document.addEventListener("mouseout", function (e) {
+      const bar = e.target && e.target.closest ? e.target.closest(".hb-bar[data-hb-svc]") : null;
+      if (bar) hideHbTooltip();
+    });
+
+    function onPolicyFieldChange(e) {
+      const t = e && e.target;
+      if (!t) return;
+      if (!t.id) return;
+      if (t.id === "mon-paused" || t.id === "mon-interval" || t.id === "mon-retries" ||
+          t.id === "mon-retry-sec" || t.id === "mon-timeout" || t.id === "mon-codes" ||
+          t.id === "mon-redirects" || t.id === "mon-resend") {
+        if (state.activeSheetSvcId) {
+          state.policyDirty = true;
+          capturePolicyDraft(state.activeSheetSvcId);
+        }
+      }
+    }
+    document.addEventListener("input", onPolicyFieldChange);
+    document.addEventListener("change", onPolicyFieldChange);
+
+    document.addEventListener("click", function (e) {
+      const tabBtn = e.target && e.target.closest ? e.target.closest("[data-sheet-tab]") : null;
+      if (tabBtn) {
+        switchSheetTab(tabBtn.getAttribute("data-sheet-tab"));
+        return;
+      }
+      const addBtn = e.target && e.target.closest ? e.target.closest("#btn-add-monitor") : null;
+      if (addBtn) {
+        openAddMonitorModal();
+        return;
+      }
+      const openChBtn = e.target && e.target.closest ? e.target.closest("[data-mon-open-channels]") : null;
+      if (openChBtn) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        closeAddMonitorModal();
+        openChannelsSettings(null);
+        return;
+      }
+      const editChBtn = e.target && e.target.closest ? e.target.closest("[data-mon-edit-channel]") : null;
+      if (editChBtn) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        openChannelsSettings(editChBtn.getAttribute("data-mon-edit-channel"));
+        return;
+      }
+      const monEvBtn = e.target && e.target.closest ? e.target.closest("[data-mon-ch-ev][data-mon-ch-id]") : null;
+      if (monEvBtn) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        const chId = monEvBtn.getAttribute("data-mon-ch-id");
+        const svcId = monEvBtn.getAttribute("data-mon-svc") || state.activeSheetSvcId;
+        const evKey = monEvBtn.getAttribute("data-mon-ch-ev");
+        toggleChannelEventForService(chId, svcId, evKey);
+        return;
+      }
+      const addEvBtn = e.target && e.target.closest ? e.target.closest("[data-add-ch-ev][data-add-ch-id]") : null;
+      if (addEvBtn) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        const chId = addEvBtn.getAttribute("data-add-ch-id");
+        const evKey = addEvBtn.getAttribute("data-add-ch-ev");
+        if (chId && CHANNEL_EVENT_KEYS.indexOf(evKey) >= 0) {
+          if (!state.addMonitorDraft || !state.addMonitorDraft.channelEvents) {
+            state.addMonitorDraft = { channelEvents: {} };
+          }
+          const cur = normalizeChannelEvents(state.addMonitorDraft.channelEvents[chId]);
+          const pos = cur.indexOf(evKey);
+          if (pos >= 0) cur.splice(pos, 1);
+          else cur.push(evKey);
+          const next = normalizeChannelEvents(cur);
+          if (next.length > 0) state.addMonitorDraft.channelEvents[chId] = next;
+          else delete state.addMonitorDraft.channelEvents[chId];
+          const addHost = document.getElementById("add-mon-channels");
+          if (addHost) addHost.innerHTML = buildAddMonitorChannelsHtml();
+        }
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest("[data-modal-close]")) {
+        closeAddMonitorModal();
+        return;
+      }
+      if (e.target && e.target.getAttribute && e.target.getAttribute("data-modal-backdrop") === "1") {
+        closeAddMonitorModal();
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest("[data-add-mon-submit]")) {
+        submitAddMonitor();
+        return;
+      }
+      const addCodePreset = e.target && e.target.closest ? e.target.closest("[data-add-code-preset]") : null;
+      if (addCodePreset) {
+        const inp = document.getElementById("add-mon-codes");
+        if (inp) inp.value = addCodePreset.getAttribute("data-add-code-preset");
+        return;
+      }
+      const codePreset = e.target && e.target.closest ? e.target.closest("[data-mon-code-preset]") : null;
+      if (codePreset) {
+        const inp = document.getElementById("mon-codes");
+        if (inp) {
+          inp.value = codePreset.getAttribute("data-mon-code-preset");
+          if (state.activeSheetSvcId) {
+            state.policyDirty = true;
+            capturePolicyDraft(state.activeSheetSvcId);
+          }
+        }
+        return;
+      }
+      const probeBtn = e.target && e.target.closest ? e.target.closest("[data-mon-probe]") : null;
+      if (probeBtn) {
+        probeMonitor(probeBtn.getAttribute("data-mon-probe"), probeBtn);
+        return;
+      }
+      const testAlertBtn = e.target && e.target.closest ? e.target.closest("[data-mon-test-alert]") : null;
+      if (testAlertBtn) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        if (typeof e.stopPropagation === "function") e.stopPropagation();
+        sendTestAlert(testAlertBtn.getAttribute("data-mon-test-alert"), testAlertBtn);
+        return;
+      }
+      const savePolicyBtn = e.target && e.target.closest ? e.target.closest("[data-mon-save]") : null;
+      if (savePolicyBtn) {
+        savePolicyFromSheet(savePolicyBtn.getAttribute("data-mon-save"));
+        return;
+      }
+      const maintBtn = e.target && e.target.closest ? e.target.closest("[data-mon-maint]") : null;
+      if (maintBtn) {
+        const mins = Number(maintBtn.getAttribute("data-mon-maint"));
+        const id = maintBtn.getAttribute("data-mon-id");
+        const until = mins > 0 ? new Date(Date.now() + mins * 60000).toISOString() : null;
+        patchMonitorConfig(id, { maintenanceUntil: until }, mins > 0 ? ("已开启维护静音 " + mins + " 分钟") : "已取消维护静音");
+        return;
+      }
+      const delBtn = e.target && e.target.closest ? e.target.closest("[data-mon-delete]") : null;
+      if (delBtn) {
+        const id = delBtn.getAttribute("data-mon-delete");
+        if (!delBtn.classList.contains("btn-confirming")) {
+          delBtn.classList.add("btn-confirming");
+          delBtn.textContent = "再次点击确认删除";
+          setTimeout(function () {
+            if (delBtn.classList.contains("btn-confirming")) {
+              delBtn.classList.remove("btn-confirming");
+              delBtn.textContent = "🗑 删除自定义监控";
+            }
+          }, 3500);
+          return;
+        }
+        deleteCustomMonitor(id);
+        return;
+      }
+    });
+
+    const readyP = (window.PortalConfig && window.PortalConfig.ready && typeof window.PortalConfig.ready.then === "function")
+      ? window.PortalConfig.ready
+      : Promise.resolve();
+    if (window.PortalConfig && typeof window.PortalConfig.subscribe === "function") {
+      window.PortalConfig.subscribe(function (_cfg, eventType, detail) {
+        if (eventType === "channels") {
+          if (detail && Array.isArray(detail.items)) {
+            applyChannelsList(detail.items);
+          } else {
+            loadChannels();
+          }
+        }
+      });
+    }
+    readyP.then(function () {
+      if (isModuleOn("liveProbes") || isModuleOn("customMonitors")) {
+        load();
+      } else if (isModuleOn("notifications")) {
+        loadChannels();
+      }
+      connectSse();
+    });
+  }
+
+  window.PortalMonitor = {
+    init: init,
+    load: load,
+    getMonitor: getMonitor,
+    getCustomServices: getCustomServices,
+    sanitizeCssBg: sanitizeCssBg,
+    fmtDuration: fmtDuration,
+    buildCardHeartbeatRowHtml: buildCardHeartbeatRowHtml,
+    patchAllCards: patchAllCards,
+    patchCardElement: patchCardElement,
+    onSheetOpened: onSheetOpened,
+    onSheetClosed: onSheetClosed,
+    switchSheetTab: switchSheetTab,
+    hydrateSheetOverview: hydrateSheetOverview,
+    openAddMonitorModal: openAddMonitorModal,
+    closeAddMonitorModal: closeAddMonitorModal,
+    submitAddMonitor: submitAddMonitor,
+    loadChannels: loadChannels,
+    loadFeishuBotsBadge: loadChannels,
+    sendTestAlert: sendTestAlert,
+    savePolicyFromSheet: savePolicyFromSheet,
+    handleHeartbeatEvent: handleHeartbeatEvent,
+    setGlobalMutedUntil: function (val) { state.globalMutedUntil = val; },
+    getState: function () {
+      return {
+        loaded: state.loaded,
+        count: state.monitors.size,
+        customCount: getCustomServices().length,
+        globalMutedUntil: state.globalMutedUntil,
+        activeSheetTab: state.activeSheetTab,
+        policyDirty: state.policyDirty,
+        channelsLoaded: state.channelsLoaded,
+        channelsCount: state.channels.length,
+        feishuBotsLoaded: state.channelsLoaded,
+        feishuBotsCount: state.channels.length,
+        testingCount: state.testingMonitors.size
+      };
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

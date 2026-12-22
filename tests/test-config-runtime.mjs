@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, rename, rmdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { portal } from './support/fixture.mjs';
+
+const configPath = '/api/portal/config';
+const channelPath = '/api/portal/channels';
+const prefsPath = '/api/actions/card-prefs';
+const monitorPath = '/api/actions/monitors';
+const authScenarios = {
+  none: { yes: [{}, { 'X-Forwarded-For': '192.0.2.10' }], no: [] },
+  loopback: { yes: [{}], no: [{ 'X-Forwarded-For': '192.0.2.10' }, { Forwarded: 'for=192.0.2.10' }] },
+  header: { yes: [{ 'X-Test-Identity': '  TEST-OWNER  ' }], no: [{}, { 'X-Test-Identity': 'guest' },
+    { 'X-Test-Identity': 'test-owner, guest' }, { 'Remote-User': 'test-owner' }] },
+  tailscale: { yes: [{}, { 'Tailscale-User-Login': 'TEST-OWNER', 'X-Forwarded-For': '192.0.2.10' }],
+    no: [{ 'X-Forwarded-For': '192.0.2.10' }, { 'Tailscale-User-Login': 'guest' }] }
+};
+
+for (const [authMode, { yes, no }] of Object.entries(authScenarios)) {
+  test(`${authMode} gates reads and writes using the configured identity boundary`, async t => {
+    const app = await portal(t, { authMode, authHeader: 'X-Test-Identity', allowUsers: ['test-owner'],
+      ownerLogin: 'test-owner', allowLoopback: false });
+    for (const headers of yes) {
+      const response = await app.json(configPath, { headers });
+      assert.equal(response.runtime.authMode, authMode);
+      await app.json(configPath, { method: 'PATCH', body: { site: { title: 'Authorized write' } }, headers });
+    }
+    for (const headers of no) {
+      await app.json(configPath, { status: 403, headers });
+      await app.json(configPath, { method: 'PATCH', status: 403, body: { site: { title: 'Denied' } }, headers });
+    }
+    assert.equal((await app.json(configPath, { headers: yes[0] })).config.site.title, 'Authorized write');
+  });
+}
+
+test('mutations require the action marker, JSON, and a permitted Origin and fetch site', async t => {
+  const app = await portal(t, { allowedOrigins: ['https://portal.example.test'], trustProxy: false });
+  const target = { method: 'PATCH', body: { site: { title: 'Origin checked' } } };
+  for (const options of [
+    { csrf: false }, { headers: { 'X-Portal-Action': '0' } }, { headers: { Origin: 'null' } },
+    { headers: { Origin: 'https://untrusted.example.test' } },
+    { headers: { Origin: 'https://spoof.example.test', 'X-Forwarded-Host': 'spoof.example.test', 'X-Forwarded-Proto': 'https' } },
+    { headers: { Origin: app.origin, 'Sec-Fetch-Site': 'cross-site' } }
+  ]) await app.json(configPath, { ...target, ...options, status: 403 });
+  await app.json(configPath, { ...target, headers: { 'Content-Type': 'text/plain' }, status: 415 });
+  assert.equal((await app.json(configPath)).persisted, false);
+  for (const origin of [app.origin, 'https://portal.example.test']) {
+    const { config } = await app.json(configPath, { ...target, headers: { Origin: origin } });
+    assert.equal(config.site.title, 'Origin checked');
+  }
+});
+
+test('all three prefixes share one writable configuration that survives reopening', async t => {
+  const app = await portal(t);
+  const prefixes = ['/api/portal', '/api/actions/portal', '/portal'];
+  let previousTitle = 'Personal Portal';
+  for (const prefix of prefixes) {
+    const path = prefix + '/config';
+    const { config } = await app.json(path);
+    assert.equal(config.site.title, previousTitle);
+    previousTitle = `Title from ${prefix}`;
+    const body = { ...config, site: { ...config.site, title: previousTitle } };
+    assert.equal((await app.json(path, { method: 'PUT', body })).config.site.title, previousTitle);
+  }
+  await app.close();
+  const reopened = await portal(t, { dataDir: app.dataDir });
+  for (const prefix of prefixes) {
+    const { config, persisted } = await reopened.json(prefix + '/config');
+    assert.equal(config.site.title, previousTitle);
+    assert.equal(persisted, true);
+  }
+  await reopened.close();
+});
+
+test('the four presets apply distinct flags and preserve site/cards when requested', async t => {
+  const app = await portal(t);
+  const presets = '/api/portal/presets';
+  const expected = [
+    ['starter', 'portal', true, false, false], ['minimal-nav', 'portal', false, false, false],
+    ['homelab-monitor', 'portal', true, true, false], ['full-ops', 'ops', true, true, true]
+  ];
+  assert.deepEqual((await app.json(presets)).presets.map(p => p.id), expected.map(p => p[0]));
+  const baseline = (await app.json(configPath)).config;
+  const bookmarks = [...baseline.cards.bookmarks, { id: 'fixture', group: 'services', name: 'Fixture', url: 'https://example.test/' }];
+  await app.json(configPath, { method: 'PATCH', body: { site: { title: 'Keep this title' }, cards: { bookmarks } } });
+  for (const [presetId, defaultMode, showHero, telemetry, opsConsole] of expected) {
+    const result = await app.json(presets, { method: 'POST', body: { presetId, preserveSite: true, preserveCards: true } });
+    const { config } = result;
+    assert.equal(result.presetId, presetId);
+    assert.deepEqual([config.site.defaultMode, config.site.showHero, config.modules.telemetry, config.modules.opsConsole],
+      [defaultMode, showHero, telemetry, opsConsole], presetId);
+    assert.equal(config.telemetry.enabled, telemetry);
+    assert.equal(config.onboarding.completed, true);
+    assert.equal(config.site.title, 'Keep this title');
+    assert.equal(config.cards.bookmarks.at(-1).id, 'fixture');
+  }
+  const { config } = await app.json(presets, { method: 'POST',
+    body: { presetId: 'starter', preserveSite: false, preserveCards: false } });
+  assert.equal(config.site.title, baseline.site.title);
+  assert.deepEqual(config.cards.bookmarks, baseline.cards.bookmarks);
+  await app.json(presets, { method: 'POST', body: { presetId: 'unknown' }, status: 400 });
+});
+
+test('removing a group moves its bookmarks to the first surviving group', async t => {
+  const app = await portal(t);
+  const { config: before } = await app.json(configPath);
+  const groups = before.groups.filter(g => g.id !== 'bookmarks').reverse();
+  const { config } = await app.json(configPath, { method: 'PATCH', body: { groups } });
+  assert.deepEqual(config.groups.map(g => g.id), groups.map(g => g.id));
+  assert.equal(config.cards.bookmarks.find(b => b.id === 'docs').group, 'homelab');
+  assert.equal(config.cards.bookmarks.find(b => b.id === 'example').group, 'services');
+  await app.json(configPath, { method: 'PATCH', body: { groups: [] }, status: 400 });
+  assert.deepEqual((await app.json(configPath)).config, config);
+});
+
+test('exports redact URL and credentials unless explicitly action-authorized', async t => {
+  const app = await portal(t);
+  const url = 'https://example.test/hooks/private-fixture';
+  const bearerToken = 'fixture-bearer-value';
+  const signingSecret = 'fixture-signing-value';
+  const cmdSecret = 'fixture-command-value';
+  await app.json(channelPath, { method: 'POST', status: 201,
+    body: { id: 'fixture', type: 'webhook', name: 'Fixture', config: { url, bearerToken, signingSecret } } });
+  await app.json(configPath, { method: 'PATCH', body: { opsConsole: { customCommands: [
+    { id: 'custom:fixture', cat: 'system', title: 'Fixture', kind: 'http', url: 'https://example.test/',
+      headers: { Authorization: cmdSecret } }
+  ] } } });
+  const normal = `${configPath}/export`;
+  const sensitive = `${normal}?includeSecrets=1`;
+  const { bundle } = await app.json(normal);
+  assert.equal(bundle.sanitized, true);
+  for (const value of [url, bearerToken, signingSecret, cmdSecret]) assert.ok(!JSON.stringify(bundle).includes(value));
+  assert.equal(bundle.channels[0].config.url, '[REDACTED]');
+  assert.equal(bundle.config.opsConsole.customCommands[0].headers.Authorization, '[REDACTED]');
+  await app.json(sensitive, { status: 403 });
+  await app.json(sensitive, { status: 403, csrf: true, headers: { Origin: 'https://untrusted.example.test' } });
+  const full = (await app.json(sensitive, { csrf: true, headers: { Origin: app.origin } })).bundle;
+  assert.equal(full.sanitized, false);
+  assert.deepEqual(full.channels[0].config, { url, bearerToken, signingSecret });
+  assert.equal(full.config.opsConsole.customCommands[0].headers.Authorization, cmdSecret);
+});
+
+test('validation and dry runs do not write; a valid import commits all stores', async t => {
+  const app = await portal(t);
+  const { bundle } = await app.json(`${configPath}/export`);
+  bundle.config.site.title = 'Imported fixture';
+  bundle.cardPrefs = { order: { services: ['example'] }, overrides: {} };
+  bundle.channels = [{ id: 'imported', type: 'webhook', name: 'Imported', url: 'https://example.test/hooks/imported' }];
+  const importPath = `${configPath}/import`;
+  const { config, summary, dryRun } = await app.json(importPath, { method: 'POST', body: { bundle, dryRun: true } });
+  assert.equal(dryRun, true);
+  assert.equal(config.site.title, 'Imported fixture');
+  assert.equal(summary.channels, 1);
+  const invalid = structuredClone(bundle);
+  invalid.channels[0].type = 'invalid';
+  await app.json(importPath, { method: 'POST', body: { bundle: invalid }, status: 400 });
+  assert.equal((await app.json(configPath)).persisted, false);
+  assert.deepEqual((await app.json(channelPath)).items, []);
+  assert.deepEqual((await app.json(prefsPath)).prefs.order, {});
+  const saved = await app.json(importPath, { method: 'POST', body: { bundle } });
+  assert.equal(saved.dryRun, false);
+  assert.equal((await app.json(configPath)).config.site.title, 'Imported fixture');
+  assert.deepEqual((await app.json(prefsPath)).prefs.order, { services: ['example'] });
+  assert.deepEqual((await app.json(channelPath)).items.map(c => c.id), ['imported']);
+});
+
+test('a disk failure at the final config commit rolls back channels, monitors and preferences', async t => {
+  const app = await portal(t);
+  await app.json(configPath, { method: 'PATCH', body: { site: { title: 'Original state' } } });
+  await app.json(prefsPath, { method: 'POST', body: { order: { services: ['example'] } } });
+  const { monitor } = await app.json(monitorPath, { method: 'POST', status: 201,
+    body: { name: 'Original monitor', url: 'https://example.test/', paused: true } });
+  await app.json(channelPath, { method: 'POST', status: 201,
+    body: { id: 'original', type: 'webhook', name: 'Original', url: 'https://example.test/hooks/original',
+      serviceEvents: { [monitor.id]: ['recovery'] } } });
+  const exportPath = `${configPath}/export?includeSecrets=1`;
+  const snapshot = async app => {
+    const { bundle } = await app.json(exportPath, { csrf: true });
+    delete bundle.exportedAt;
+    return bundle;
+  };
+  const before = await snapshot(app);
+  const next = structuredClone(before);
+  next.config.site.title = 'Must not commit';
+  next.cardPrefs.order.services = ['replacement'];
+  next.customMonitors.splice(0, 1, { ...next.customMonitors[0], id: 'custom:replacement', name: 'Replacement' });
+  next.channels.splice(0, 1, { id: 'replacement', type: 'webhook', name: 'Replacement', url: 'https://example.test/hooks/replacement' });
+
+  // A directory at the final rename destination reliably forces a disk error even as root.
+  const destination = join(app.dataDir, 'portal-config.json');
+  const saved = join(app.dataDir, 'original-config.json');
+  await rename(destination, saved);
+  await mkdir(destination);
+  try {
+    const result = await app.json(`${configPath}/import`, { method: 'POST', body: { bundle: next }, status: 500 });
+    assert.match(result.error, /已回滚/);
+    assert.deepEqual(await snapshot(app), before);
+  } finally {
+    await rmdir(destination);
+    await rename(saved, destination);
+  }
+  await app.close();
+  const reopened = await portal(t, { dataDir: app.dataDir });
+  try { assert.deepEqual(await snapshot(reopened), before); }
+  finally { await reopened.close(); }
+});

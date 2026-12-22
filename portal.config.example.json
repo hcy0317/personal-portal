@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "profile": "starter",
+  "updatedAt": null,
+  "site": {
+    "title": "Homelab Portal",
+    "shortTitle": "Homelab",
+    "subtitle": "自托管服务导航、实时探测与主机遥测面板",
+    "networkBadge": "LAN / Self-Hosted",
+    "logoEmoji": "🧭",
+    "logoUrl": "",
+    "faviconUrl": "/favicon.svg",
+    "theme": "dark",
+    "accentColor": "#38bdf8",
+    "density": "comfortable",
+    "gridColumns": "auto",
+    "defaultMode": "portal",
+    "defaultView": "services",
+    "showHero": true,
+    "showSearch": true,
+    "locale": "zh-CN"
+  },
+  "modules": {
+    "liveProbes": true,
+    "telemetry": true,
+    "backupMatrix": false,
+    "controlPlaneViews": false,
+    "opsConsole": false,
+    "tailnetLock": false,
+    "hindsightModels": false,
+    "collabSites": false,
+    "notifications": true,
+    "customMonitors": true,
+    "cardDragReorder": true
+  },
+  "groups": [
+    {
+      "id": "services",
+      "label": "核心服务",
+      "subtitle": "日常使用的自托管应用与基础设施",
+      "icon": "server",
+      "order": 1,
+      "builtin": false,
+      "hidden": false
+    },
+    {
+      "id": "homelab",
+      "label": "可观测性与容器",
+      "subtitle": "容器编排、指标面板与系统健康状态",
+      "icon": "pulse",
+      "order": 2,
+      "builtin": false,
+      "hidden": false
+    },
+    {
+      "id": "bookmarks",
+      "label": "文档与常用入口",
+      "subtitle": "运维手册、知识库与局域网管理页面",
+      "icon": "book",
+      "order": 3,
+      "builtin": false,
+      "hidden": false
+    }
+  ],
+  "cards": {
+    "hideAllBuiltins": true,
+    "hiddenBuiltins": [],
+    "builtinOverrides": {},
+    "bookmarks": [
+      {
+        "id": "bm-portainer",
+        "group": "homelab",
+        "name": "Portainer",
+        "desc": "Docker 容器、镜像与 Compose 栈可视化管理",
+        "url": "https://portainer.your-domain.example.com/",
+        "icon": "box",
+        "iconBg": "linear-gradient(135deg,#0ea5e9,#2563eb)",
+        "badge": "Docker",
+        "tags": [
+          "docker",
+          "containers",
+          "homelab"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-grafana",
+        "group": "homelab",
+        "name": "Grafana",
+        "desc": "主机指标、Prometheus 监控与告警大屏",
+        "url": "https://grafana.your-domain.example.com/",
+        "icon": "chart",
+        "iconBg": "linear-gradient(135deg,#f59e0b,#ef4444)",
+        "badge": "Metrics",
+        "tags": [
+          "monitoring",
+          "metrics",
+          "dashboard"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-syncthing",
+        "group": "services",
+        "name": "Syncthing",
+        "desc": "多设备端到端加密文件实时同步节点",
+        "url": "https://sync.your-domain.example.com/",
+        "icon": "cloud",
+        "iconBg": "linear-gradient(135deg,#0d9488,#0284c7)",
+        "badge": "Sync",
+        "tags": [
+          "files",
+          "sync",
+          "backup"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-git",
+        "group": "services",
+        "name": "Forgejo / Gitea",
+        "desc": "自托管 Git 代码仓库与自动化流水线",
+        "url": "https://git.your-domain.example.com/",
+        "icon": "git",
+        "iconBg": "linear-gradient(135deg,#22c55e,#0d9488)",
+        "badge": "Git",
+        "tags": [
+          "git",
+          "code",
+          "ci"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-vault",
+        "group": "services",
+        "name": "Vaultwarden",
+        "desc": "自托管密码库与两步验证凭证管理",
+        "url": "https://vault.your-domain.example.com/",
+        "icon": "shield",
+        "iconBg": "linear-gradient(135deg,#6366f1,#8b5cf6)",
+        "badge": "Vault",
+        "tags": [
+          "security",
+          "passwords",
+          "2fa"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-docs",
+        "group": "bookmarks",
+        "name": "Homelab Docs",
+        "desc": "家庭实验室网络拓扑、架构笔记与应急 Runbook",
+        "url": "https://docs.your-domain.example.com/",
+        "icon": "book",
+        "iconBg": "linear-gradient(135deg,#06b6d4,#6366f1)",
+        "badge": "Docs",
+        "tags": [
+          "wiki",
+          "docs",
+          "runbook"
+        ],
+        "openInNewTab": true
+      },
+      {
+        "id": "bm-router",
+        "group": "bookmarks",
+        "name": "Router / DNS",
+        "desc": "局域网主路由与内网 DNS 控制台",
+        "url": "http://router.example.com/",
+        "icon": "sliders",
+        "iconBg": "linear-gradient(135deg,#475569,#1e293b)",
+        "badge": "LAN",
+        "tags": [
+          "network",
+          "router",
+          "dns"
+        ],
+        "openInNewTab": true
+      }
+    ]
+  },
+  "telemetry": {
+    "enabled": true,
+    "intervalSec": 10,
+    "windowMinutes": 15,
+    "hosts": [
+      {
+        "id": "local-host",
+        "label": "Local Host",
+        "type": "local",
+        "enabled": true,
+        "disks": [
+          "/"
+        ],
+        "gpu": false,
+        "winNetStream": false
+      },
+      {
+        "id": "nas-node",
+        "label": "NAS Node (SSH 示例)",
+        "type": "ssh",
+        "enabled": false,
+        "sshTarget": "ops@nas.your-domain.example.com",
+        "disks": [
+          "/",
+          "/mnt/data"
+        ],
+        "gpu": false
+      }
+    ]
+  },
+  "collab": {
+    "enabled": false,
+    "mode": "disabled",
+    "filePath": "",
+    "inlineSites": "",
+    "excludeDomains": []
+  },
+  "notifications": {
+    "channels": []
+  },
+  "onboarding": {
+    "completed": true,
+    "dismissed": false
+  },
+  "extensions": []
+}

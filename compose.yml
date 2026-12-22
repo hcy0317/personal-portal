@@ -1,0 +1,67 @@
+name: personal-portal
+
+services:
+  personal-portal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: personal-portal
+    restart: unless-stopped
+    mem_limit: 192m
+    memswap_limit: 256m
+    # 默认仅绑定本机回环 127.0.0.1，避免默认 PORTAL_AUTH_MODE=none 意外暴露至公网/全网卡。
+    # 局域网直接访问或供其他主机反代接入时，可在 .env 中设置 PORTAL_BIND_IP=0.0.0.0，
+    # 并务必开启 PORTAL_AUTH_MODE=header（配合认证网关）或 PORTAL_AUTH_MODE=tailscale。
+    ports:
+      - "${PORTAL_BIND_IP:-127.0.0.1}:${PORTAL_PORT:-8080}:8080"
+    # Compose 会自动读取同目录下的 .env 用于下方 ${VAR:-default} 变量替换；
+    # 如需将整个 .env 文件中的自定义变量原样注入容器，可取消注释 env_file：
+    # env_file:
+    #   - .env
+    environment:
+      PORTAL_HOST: "0.0.0.0"
+      PORTAL_PORT: "8080"
+      PORTAL_DATA_DIR: "/data"
+      PORTAL_PROFILE: "${PORTAL_PROFILE:-starter}"
+      PORTAL_AUTH_MODE: "${PORTAL_AUTH_MODE:-none}"
+      PORTAL_AUTH_HEADER: "${PORTAL_AUTH_HEADER:-}"
+      PORTAL_AUTH_ALLOW_USERS: "${PORTAL_AUTH_ALLOW_USERS:-}"
+      PORTAL_AUTH_ALLOW_LOOPBACK: "${PORTAL_AUTH_ALLOW_LOOPBACK:-0}"
+      PORTAL_OWNER_LOGIN: "${PORTAL_OWNER_LOGIN:-}"
+      PORTAL_ALLOWED_ORIGINS: "${PORTAL_ALLOWED_ORIGINS:-}"
+      PORTAL_PUBLIC_ORIGIN: "${PORTAL_PUBLIC_ORIGIN:-}"
+      PORTAL_TRUST_PROXY: "${PORTAL_TRUST_PROXY:-0}"
+      PORTAL_BG_DAEMONS: "${PORTAL_BG_DAEMONS:-1}"
+      PORTAL_ALLOW_CUSTOM_SHELL: "${PORTAL_ALLOW_CUSTOM_SHELL:-}"
+      PORTAL_ALLOW_LOOPBACK_WEBHOOK: "${PORTAL_ALLOW_LOOPBACK_WEBHOOK:-0}"
+    volumes:
+      # 默认使用 Docker 命名卷 portal_data 持久化数据目录（包含 portal-config.json、
+      # channels.json、monitors.json、card-prefs.json 与 extensions/）：
+      # Linux 下命名卷会自动继承镜像内非 root 用户 node (1000:1000) 对 /data 的权限，
+      # 避免宿主机 bind mount 自动创建 root:root 0755 目录导致 EACCES。
+      - portal_data:/data
+      #
+      # [可选] 如需改用宿主机目录 bind mount（便于直接编辑 ./data/extensions/ 或预置配置）：
+      # 请先在宿主机执行：mkdir -p ./data && chown -R 1000:1000 ./data
+      # 然后注释上方 portal_data:/data，并取消下方注释：
+      # - ./data:/data
+      #
+      # [可选] 启用远端 SSH 主机遥测时，以只读方式挂入专用 SSH 配置与只读私钥目录：
+      # 注意：Alpine 基础镜像默认不含 ssh 客户端；如需在容器内发起 SSH 遥测，
+      # 请在自定义构建中安装 openssh-client，并确保挂载密钥仅对只读监测账户生效且权限为 600。
+      # - "~/.ssh:/home/node/.ssh:ro"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/actions/health', { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1));"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  portal_data:

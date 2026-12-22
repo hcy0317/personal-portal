@@ -1,0 +1,3806 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Personal Portal</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#070b17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Personal Portal">
+  <style>
+    :root {
+      --bg-base: #070b17;
+      --bg-grad: radial-gradient(1100px 620px at 10% -10%, rgba(56, 189, 248, 0.19), transparent 60%),
+                 radial-gradient(900px 600px at 90% 4%, rgba(129, 140, 248, 0.20), transparent 58%),
+                 radial-gradient(800px 520px at 50% 108%, rgba(45, 212, 191, 0.13), transparent 62%);
+      --surface: rgba(17, 24, 43, 0.68);
+      --surface-hover: rgba(24, 34, 60, 0.82);
+      --surface-sub: rgba(255, 255, 255, 0.045);
+      --surface-code: rgba(4, 8, 20, 0.56);
+      --border: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.36);
+      --shadow-hover: 0 18px 40px rgba(2, 6, 23, 0.52);
+      --text: #f1f5ff;
+      --text-soft: rgba(226, 234, 255, 0.74);
+      --text-dim: rgba(186, 200, 234, 0.52);
+      --accent: #60a5fa;
+      --accent-bg: rgba(59, 130, 246, 0.18);
+      --accent-border: rgba(96, 165, 250, 0.42);
+      --ok: #34d399;
+      --ok-bg: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --err: #fb7185;
+      --err-bg: rgba(251, 113, 133, 0.14);
+      --bar-track: rgba(255, 255, 255, 0.09);
+      --drawer-bg: rgba(12, 18, 34, 0.94);
+    }
+    html[data-theme="light"] {
+      --bg-base: #eaf1fb;
+      --bg-grad: radial-gradient(1100px 620px at 10% -8%, rgba(56, 189, 248, 0.28), transparent 60%),
+                 radial-gradient(920px 600px at 90% 8%, rgba(167, 139, 250, 0.24), transparent 58%),
+                 radial-gradient(850px 560px at 50% 108%, rgba(52, 211, 153, 0.18), transparent 60%);
+      --surface: rgba(255, 255, 255, 0.74);
+      --surface-hover: rgba(255, 255, 255, 0.92);
+      --surface-sub: rgba(15, 23, 42, 0.04);
+      --surface-code: rgba(15, 23, 42, 0.06);
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.20);
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --shadow: 0 10px 28px rgba(30, 58, 138, 0.09);
+      --shadow-hover: 0 16px 36px rgba(30, 58, 138, 0.14);
+      --text: #0f172a;
+      --text-soft: rgba(15, 23, 42, 0.72);
+      --text-dim: rgba(51, 65, 85, 0.56);
+      --accent: #2563eb;
+      --accent-bg: rgba(37, 99, 235, 0.11);
+      --accent-border: rgba(37, 99, 235, 0.34);
+      --ok: #059669;
+      --ok-bg: rgba(5, 150, 105, 0.11);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --err: #e11d48;
+      --err-bg: rgba(225, 29, 72, 0.10);
+      --bar-track: rgba(15, 23, 42, 0.09);
+      --drawer-bg: rgba(248, 250, 255, 0.96);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text);
+      padding: 22px 20px 84px;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image: var(--bg-grad); transform: translateZ(0);
+    }
+
+    /* Subtle custom scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.48); }
+
+    .wrap { max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .glass {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--rim), var(--shadow);
+    }
+
+    /* Topbar */
+    .topbar {
+      border-radius: 20px; padding: 14px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0;
+      display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 18px rgba(59,130,246,0.32);
+    }
+    .brand-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .net-pill {
+      font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+      background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .brand-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-box { position: relative; display: flex; align-items: center; }
+    .search-ico { position: absolute; left: 11px; color: var(--text-dim); pointer-events: none; }
+    .search {
+      width: 220px; padding: 8px 34px 8px 32px; border-radius: 12px; font-size: 13px; color: var(--text);
+      background: var(--surface-sub); border: 1px solid var(--border); outline: none; transition: all 0.18s ease;
+    }
+    .search:focus { width: 270px; border-color: var(--accent-border); background: var(--surface-hover); }
+    .search::placeholder { color: var(--text-dim); }
+    .kbd {
+      position: absolute; right: 8px; font-size: 10.5px; color: var(--text-dim); pointer-events: none;
+      padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border);
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 11px;
+      font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer;
+      background: var(--surface-sub); border: 1px solid var(--border); transition: all 0.16s ease;
+      text-decoration: none; white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn-primary { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
+    .btn-primary:hover { background: rgba(59, 130, 246, 0.28); border-color: var(--accent); color: var(--text); }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 9px; }
+    .btn-danger { background: var(--err-bg); border-color: rgba(251, 113, 133, 0.42); color: var(--err); }
+    .btn-danger:hover { background: rgba(244, 63, 94, 0.26); border-color: var(--err); color: #fff; }
+    .btn-warn { background: var(--warn-bg); border-color: rgba(251, 191, 36, 0.44); color: var(--warn); }
+    .btn-warn:hover { background: rgba(245, 158, 11, 0.26); border-color: var(--warn); color: var(--text); }
+    .btn-confirming { background: #e11d48 !important; border-color: #fb7185 !important; color: #fff !important; }
+    .spin { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Hero Telemetry + Actionable Alerts */
+    .hero { border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px; border-radius: 999px;
+      font-size: 12.8px; font-weight: 650; border: 1px solid var(--border); background: var(--surface-sub);
+    }
+    .status-pill .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--text-dim); }
+    .status-pill.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(52,211,153,0.35); }
+    .status-pill.ok .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .status-pill.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(251,191,36,0.38); }
+    .status-pill.warn .dot { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+    .status-pill.alert { color: var(--err); background: var(--err-bg); border-color: rgba(251,113,133,0.38); }
+    .status-pill.alert .dot { background: var(--err); box-shadow: 0 0 8px var(--err); }
+    .exec-pill { font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-sub); color: var(--text-dim); }
+    .exec-pill.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(52,211,153,0.32); }
+    .exec-pill.err { color: var(--err); background: var(--err-bg); border-color: rgba(251,113,133,0.38); }
+    .checked-meta { font-size: 12px; color: var(--text-dim); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+    .telemetry-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+    .t-card {
+      border-radius: 14px; padding: 12px 13px; background: var(--surface-sub); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .t-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.8px; }
+    .t-tag { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+    .t-tag.ok { background: var(--ok-bg); color: var(--ok); }
+    .t-tag.warn { background: var(--warn-bg); color: var(--warn); }
+    .t-tag.err { background: var(--err-bg); color: var(--err); }
+    .t-body { font-size: 11.8px; color: var(--text-soft); line-height: 1.5; }
+    .t-head-link { color: inherit; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+    .t-head-link:hover { color: var(--accent); }
+    .m-row { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 11px; }
+    .m-label { width: 28px; color: var(--text-dim); font-weight: 600; flex-shrink: 0; }
+    .m-val { width: 34px; text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-soft); flex-shrink: 0; }
+    .drive-bar { flex: 1; height: 5px; border-radius: 999px; background: var(--bar-track); overflow: hidden; }
+    .drive-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width 0.35s ease; }
+    .drive-fill.warn { background: linear-gradient(90deg, #38bdf8, #f59e0b); }
+    .drive-fill.high { background: linear-gradient(90deg, #f59e0b, #fb7185); }
+    .t-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-dim); }
+    .t-meta-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 11.2px; }
+    .kv-key { color: var(--text-dim); }
+    .kv-val { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-soft); font-weight: 600; }
+
+    /* Actionable Alert Strip with Right-Side Quick Execute */
+    .alerts-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .alerts-wrap:empty { display: none; }
+    .alert-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      border-radius: 13px; padding: 11px 14px;
+      background: var(--err-bg); border: 1px solid rgba(251, 113, 133, 0.34);
+    }
+    .alert-card.warn-card { background: var(--warn-bg); border-color: rgba(251, 191, 36, 0.34); }
+    .alert-main { min-width: 0; flex: 1 1 320px; }
+    .alert-title { font-size: 13px; font-weight: 700; color: var(--err); }
+    .alert-card.warn-card .alert-title { color: var(--warn); }
+    .alert-sub { font-size: 12px; color: var(--text-soft); margin-top: 3px; line-height: 1.45; }
+    .alert-cta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    /* Integrated Live Terminal Output Drawer */
+    .terminal-drawer {
+      border-radius: 18px; padding: 14px 16px; display: none; flex-direction: column; gap: 10px;
+      border-color: var(--accent-border);
+    }
+    .terminal-drawer.open { display: flex; }
+    .term-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .term-title-wrap { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .term-title { font-size: 13.5px; font-weight: 700; }
+    .term-status { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+    .term-status.running { background: var(--accent-bg); color: var(--accent); }
+    .term-status.succeeded { background: var(--ok-bg); color: var(--ok); }
+    .term-status.warning { background: var(--warn-bg); color: var(--warn); }
+    .term-status.failed { background: var(--err-bg); color: var(--err); }
+    .term-meta { font-size: 11.5px; color: var(--text-dim); font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .term-history { display: flex; flex-wrap: wrap; gap: 6px; }
+    .term-history:empty { display: none; }
+    .hist-pill {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+      background: var(--surface-sub); border: 1px solid var(--border); color: var(--text-soft);
+    }
+    .hist-pill.active, .hist-pill:hover { color: var(--text); border-color: var(--border-strong); }
+    .term-out {
+      margin: 0; padding: 12px 14px; border-radius: 12px; max-height: 320px; overflow-y: auto; overflow-x: hidden;
+      background: #060b18; color: #e2e8f0; border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+
+    /* Primary Workspace Switcher (Clean 2-Mode Architecture) */
+    .mode-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .segmented {
+      display: inline-flex; padding: 4px; border-radius: 14px; gap: 4px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--rim);
+    }
+    .seg-btn {
+      border: none; background: transparent; color: var(--text-soft); padding: 8px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 650; cursor: pointer; transition: all 0.16s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-border); }
+    .sub-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sub-pill {
+      border: 1px solid var(--border); background: var(--surface-sub); color: var(--text-soft);
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+    }
+    .sub-pill:hover { color: var(--text); border-color: var(--border-strong); }
+    .sub-pill.active { color: var(--text); background: var(--accent-bg); border-color: var(--accent-border); }
+
+    .view-pane.hidden { display: none; }
+    .sec-group { margin-bottom: 18px; }
+    .sec-group.hidden { display: none; }
+    .sec-title {
+      display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 700;
+      color: var(--text-dim); letter-spacing: 0.4px; margin-bottom: 11px; padding-left: 2px;
+    }
+    .sec-title::after { content: ''; flex: 1; order: 1; height: 1px; background: linear-gradient(90deg, var(--border), transparent); }
+    .btn-reset-order {
+      order: 2; flex-shrink: 0; border: 1px solid var(--border); background: var(--surface-sub); color: var(--text-dim);
+      border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn-reset-order:hover { color: var(--text); border-color: var(--accent-border); background: var(--accent-bg); }
+    .btn-reset-order:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Service Cards (Clean + Edit & Info Drawer Buttons + Long-Press Drag) */
+    .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(296px, 1fr)); gap: 13px; }
+    .svc-grid.is-dragging { touch-action: none; }
+    .svc-card {
+      position: relative; border-radius: 17px; background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--rim), var(--shadow); overflow: hidden; contain: layout style paint;
+      touch-action: pan-y; -webkit-touch-callout: none;
+      transition: transform 0.2s cubic-bezier(0.22,1,0.36,1), background 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .svc-card:hover { transform: translateY(-2px); background: var(--surface-hover); border-color: var(--border-strong); box-shadow: var(--rim), var(--shadow-hover); }
+    .svc-card.hidden { display: none; }
+    body.is-dragging-card, body.is-dragging-card * { user-select: none !important; -webkit-user-select: none !important; cursor: grabbing !important; }
+    .svc-card.is-dragging {
+      pointer-events: none; transition: none !important; will-change: transform;
+      background: var(--surface-hover); border-color: var(--accent-border); opacity: 0.96;
+      box-shadow: 0 22px 48px rgba(2, 6, 23, 0.52), 0 0 0 2px var(--accent-border);
+    }
+    .svc-drop-placeholder {
+      border-radius: 17px; border: 2px dashed var(--accent-border); background: var(--accent-bg);
+      opacity: 0.72; box-sizing: border-box; pointer-events: none;
+    }
+    .svc-link { display: flex; align-items: flex-start; gap: 13px; padding: 15px 40px 15px 15px; text-decoration: none; color: inherit; -webkit-user-drag: none; }
+    .icon-tile {
+      flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+      background: var(--tile-bg, linear-gradient(135deg,#0ea5e9,#6366f1));
+      border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+    }
+    .svc-body { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+    .svc-top { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; width: 100%; }
+    .svc-name { font-size: 14.5px; font-weight: 650; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .svc-live-badge { display: inline-flex; align-items: center; flex: 0 0 auto; flex-shrink: 0; white-space: nowrap; }
+    .svc-live-badge:empty { display: none; }
+    .svc-card.is-down { border-color: rgba(251,113,133,0.48); background: linear-gradient(180deg, rgba(251,113,133,0.08), var(--surface)); }
+    .svc-card.is-collab-down { border-color: rgba(251,191,36,0.44); background: linear-gradient(180deg, rgba(251,191,36,0.08), var(--surface)); }
+    .live-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--text-dim); opacity: 0.45; flex-shrink: 0; }
+    .live-dot.up { background: var(--ok); opacity: 1; box-shadow: 0 0 8px var(--ok); }
+    .live-dot.warn { background: var(--warn); opacity: 1; box-shadow: 0 0 8px var(--warn); }
+    .live-dot.down { background: var(--err); opacity: 1; box-shadow: 0 0 8px var(--err); }
+    .live-dot.unknown { background: var(--text-dim); opacity: 0.45; box-shadow: none; }
+    .chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; word-break: keep-all; line-height: 1.25; font-size: 10px; font-weight: 650; padding: 2px 6px; border-radius: 999px; background: var(--surface-sub); border: 1px solid var(--border); color: var(--text-soft); flex: 0 0 auto; flex-shrink: 0; }
+    .chip.oidc { background: var(--ok-bg); border-color: rgba(52,211,153,0.3); color: var(--ok); }
+    .chip.collab { background: rgba(99,102,241,0.14); border-color: rgba(99,102,241,0.34); color: #818cf8; }
+    [data-theme="light"] .chip.collab { background: rgba(79,70,229,0.10); border-color: rgba(79,70,229,0.28); color: #4f46e5; }
+    .chip.warn { background: var(--warn-bg); border-color: rgba(251,191,36,0.38); color: var(--warn); }
+    .chip.down { background: var(--err-bg); border-color: rgba(251,113,133,0.38); color: var(--err); }
+    .chip.latency { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-dim); }
+    .hidden { display: none !important; }
+    .svc-desc { font-size: 12px; color: var(--text-soft); margin-top: 4px; line-height: 1.45; min-height: 35px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .svc-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
+    .svc-host { flex: 1; min-width: 0; font-size: 11px; color: var(--text-dim); font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info-btn {
+      position: absolute; top: 11px; right: 11px; width: 26px; height: 26px; border-radius: 8px;
+      display: grid; place-items: center; cursor: pointer; font-size: 12px; font-weight: 700;
+      background: var(--surface-sub); border: 1px solid var(--border); color: var(--text-dim); transition: all 0.15s ease;
+    }
+    .info-btn:hover { color: var(--text); border-color: var(--accent-border); background: var(--accent-bg); }
+
+    /* Ops Console (Quick Strip + Clean Scrollbar-Free Command Grid) */
+    .quick-strip {
+      border-radius: 16px; padding: 12px 15px; margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .quick-label { font-size: 12px; font-weight: 700; color: var(--text-dim); margin-right: 4px; }
+    .cmd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .cmd-card {
+      border-radius: 16px; padding: 14px 15px; background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--rim); display: flex; flex-direction: column; gap: 9px; min-width: 0;
+      transition: border-color 0.16s ease;
+    }
+    .cmd-card:hover { border-color: var(--border-strong); }
+    .cmd-card.hidden { display: none; }
+    .cmd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .cmd-title { font-size: 13.6px; font-weight: 650; line-height: 1.35; }
+    .cmd-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .cmd-desc { font-size: 12px; color: var(--text-soft); line-height: 1.48; }
+    .cmd-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+    /* Zero native horizontal scrollbars: clean wrapped monospace pill */
+    .cmd-pill {
+      display: inline-block; max-width: 100%; padding: 5px 9px; border-radius: 9px;
+      background: var(--surface-code); border: 1px solid var(--border); color: var(--text-soft);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.45;
+      white-space: normal; overflow-wrap: anywhere; overflow-x: hidden; cursor: pointer;
+    }
+    .cmd-pill:hover { color: var(--text); border-color: var(--border-strong); }
+    .param-select {
+      max-width: 100%; background: var(--surface-sub); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 8px; font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; outline: none;
+    }
+    html[data-theme="dark"] .param-select option { background: #0f172a; color: #f1f5ff; }
+    .cadence-box {
+      margin-top: 2px; padding: 9px 10px; border-radius: 11px;
+      background: var(--surface-sub); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .cadence-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .cadence-status { font-size: 11.5px; color: var(--text-soft); font-weight: 600; }
+    .cadence-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cadence-note {
+      padding: 7px 9px; border-radius: 9px;
+      background: var(--warn-bg); border: 1px solid rgba(251, 191, 36, 0.34);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cadence-note-text { font-size: 11.2px; line-height: 1.45; color: var(--warn); }
+    .cadence-note-cmd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cadence-note-cmd .cmd-pill { flex: 1 1 220px; font-size: 10.8px; padding: 4px 7px; }
+
+    .tty-details {
+      margin-top: 14px; border-radius: 15px; padding: 12px 15px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .tty-details summary { cursor: pointer; font-size: 12.5px; font-weight: 650; color: var(--text-soft); list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    .tty-details summary::-webkit-details-marker { display: none; }
+    .tty-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+    .tty-item { padding: 10px 12px; border-radius: 11px; background: var(--surface-sub); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+
+    /* Service Detail Slide-Over Sheet */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40; background: rgba(2, 6, 23, 0.56); backdrop-filter: blur(4px);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      position: fixed; top: 14px; right: 14px; bottom: 14px; width: min(430px, calc(100vw - 28px)); z-index: 41;
+      border-radius: 20px; padding: 20px; background: var(--drawer-bg); border: 1px solid var(--border-strong);
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65); display: flex; flex-direction: column; gap: 14px;
+      transform: translateX(calc(100% + 24px)); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); overflow-y: auto;
+    }
+    .sheet.open { transform: translateX(0); }
+    .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .sheet-head-main { min-width: 0; flex: 1; }
+    .sheet-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sheet-title { font-size: 17px; font-weight: 700; word-break: break-word; }
+    .sheet-subtitle { font-size: 12.2px; color: var(--text-soft); margin-top: 5px; line-height: 1.48; word-break: break-word; }
+    .sheet-section { padding: 12px 13px; border-radius: 13px; background: var(--surface-sub); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .sheet-edit-box { border-color: var(--accent-border); gap: 10px; }
+    .sheet-field { display: flex; flex-direction: column; gap: 5px; }
+    .sheet-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sheet-char-count { font-size: 11px; color: var(--text-dim); font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .sheet-input {
+      width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border-strong); outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .sheet-input:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-bg); }
+    .sheet-hint { font-size: 11.2px; color: var(--text-dim); line-height: 1.4; word-break: break-word; }
+    .sheet-edit-error {
+      font-size: 11.8px; color: var(--err); background: var(--err-bg); border: 1px solid rgba(251,113,133,0.34);
+      border-radius: 9px; padding: 7px 10px; line-height: 1.4;
+    }
+    .sheet-edit-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+    .sheet-label { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+    .sheet-text { font-size: 12.6px; color: var(--text-soft); line-height: 1.55; }
+    .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(16px);
+      padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600; opacity: 0; pointer-events: none;
+      z-index: 60; transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 960px) {
+      .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cmd-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      body { padding: 14px 12px 44px; }
+      .telemetry-grid { grid-template-columns: 1fr; }
+      .search, .search:focus { width: 100%; }
+      .search-box { flex: 1 1 100%; }
+      .svc-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+  <link rel="stylesheet" href="/portal-ui.css?v=2">
+  <link rel="stylesheet" href="/portal-settings.css?v=1">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar glass">
+      <div class="brand">
+        <div class="brand-mark">🧭</div>
+        <div>
+          <div class="brand-title"><span id="greeting">Personal Portal</span> <span class="net-pill hidden"></span> <span id="exec-pill" class="exec-pill hidden">执行器检测中...</span></div>
+          <div id="clock-line" class="brand-sub">自托管个人导航 · 实时探活 · 可执行运维控制台</div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="search-box">
+          <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="q" class="search" type="search" placeholder="检索服务或指令..." autocomplete="off">
+          <span class="kbd">/</span>
+        </div>
+        <button id="btn-run-health" class="btn btn-primary hidden" type="button" data-run="health" data-confirm="0">▶ 一键巡检</button>
+        <button id="btn-refresh" class="btn" type="button" title="实时探测服务可达性并刷新状态">
+          <svg id="refresh-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          实时刷新
+        </button>
+        <a id="btn-feishu-settings" class="btn" href="#portal-settings-notifications" title="管理统一告警通知渠道">🔔 通知渠道 <span id="feishu-bot-badge" class="chip hidden"></span></a>
+        <button id="btn-theme" class="btn" type="button"><span id="theme-label">浅色磨砂</span></button>
+        <button id="btn-portal-settings" class="btn" type="button" title="打开门户设置中心">⚙ 设置</button>
+      </div>
+    </header>
+
+    <section class="hero glass" aria-label="全链路健康状态">
+      <div class="hero-top">
+        <div class="hero-top-left">
+          <span id="status-pill" class="status-pill"><span class="dot"></span>正在读取全链路巡检快照...</span>
+          <span id="checked-at" class="checked-meta"></span>
+        </div>
+        <div id="hero-controls-bar" class="hero-controls"></div>
+      </div>
+      <div id="global-mute-banner" class="global-mute-banner hidden"></div>
+      <div id="telemetry" class="telemetry-grid"></div>
+      <div id="host-detail-panel" class="host-detail-panel hidden"></div>
+      <div id="alerts" class="alerts-wrap"></div>
+    </section>
+
+    <div class="mode-bar">
+      <div class="segmented" role="tablist" aria-label="工作区切换">
+        <button class="seg-btn active" data-view="services" type="button">服务工作台 (<span id="cnt-services"></span>)</button>
+        <button class="seg-btn" data-view="console" type="button">运维控制台 (<span id="cnt-console"></span>)</button>
+      </div>
+      <div id="sub-filter" class="sub-pills"></div>
+    </div>
+
+    <main id="pane-services" class="view-pane"></main>
+    <section id="pane-ops-views" class="view-pane hidden" aria-label="控制平面视图"></section>
+    <main id="pane-console" class="view-pane hidden"></main>
+  </div>
+
+  <section id="runner-drawer" class="terminal-drawer glass" aria-live="polite">
+    <div class="term-head">
+      <div class="term-title-wrap">
+        <span id="term-title" class="term-title">指令执行终端</span>
+        <span id="term-status" class="term-status running">就绪</span>
+        <span id="term-meta" class="term-meta"></span>
+      </div>
+      <div class="controls">
+        <button id="btn-stop-job" class="btn btn-sm btn-danger hidden" type="button">■ 终止任务</button>
+        <button id="btn-copy-out" class="btn btn-sm" type="button">复制输出</button>
+        <button id="btn-close-term" class="btn btn-sm" type="button">收起</button>
+      </div>
+    </div>
+    <div id="term-history" class="term-history"></div>
+    <div class="term-body-wrap">
+      <pre id="term-out" class="term-out"></pre>
+      <button id="btn-term-follow" class="term-follow-btn hidden" type="button">↓ 新输出</button>
+    </div>
+  </section>
+  <div id="portal-dock-fab" class="dock-fab hidden"></div>
+
+  <div id="sheet-backdrop" class="sheet-backdrop"></div>
+  <aside id="service-sheet" class="sheet" aria-hidden="true"></aside>
+  <div id="portal-hb-tooltip" class="hb-tooltip hidden" role="tooltip"></div>
+  <div id="portal-modal-host"></div>
+  <div id="toast" class="toast glass" role="status"></div>
+
+<script>
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function cleanIsoText(s) { return String(s ?? '').replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)/g, '$1 $2'); }
+function fmtTimeShort(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return cleanIsoText(iso);
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+// 1. Greeting & Clock
+function updateClock(siteOverride) {
+  const now = new Date();
+  const h = now.getHours();
+  const greet = h < 6 ? '夜深了' : h < 11 ? '上午好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  const cfgSite = siteOverride || (pc && pc.get && pc.get().site) || null;
+  const defTitle = (pc && pc.DEFAULT_TITLE) || 'Personal Portal';
+  const greetEl = document.getElementById('greeting');
+  if (greetEl) {
+    greetEl.textContent = (cfgSite && cfgSite.title && String(cfgSite.title).trim()) ? String(cfgSite.title) : defTitle;
+  }
+  const fmt = now.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  const subText = (cfgSite && typeof cfgSite.subtitle === 'string' && cfgSite.subtitle.trim()) ? cfgSite.subtitle.trim() : '点击卡片右上角 ⓘ 可看服务说明与专属操作';
+  const clockEl = document.getElementById('clock-line');
+  if (clockEl) clockEl.textContent = fmt + ' · ' + subText;
+}
+updateClock(); setInterval(updateClock, 30000);
+
+// 2. Theme Toggle
+const root = document.documentElement;
+const themeLabel = document.getElementById('theme-label');
+function applyTheme(t) {
+  root.setAttribute('data-theme', t);
+  themeLabel.textContent = t === 'dark' ? '浅色磨砂' : '深色极光';
+  try { localStorage.setItem('portal_theme', t); } catch {}
+}
+try { applyTheme(localStorage.getItem('portal_theme') || 'dark'); } catch { applyTheme('dark'); }
+document.getElementById('btn-theme').addEventListener('click', () => {
+  applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
+
+// 3. Toast & Clipboard
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+function copyText(cmd, btn) {
+  const done = () => {
+    showToast('已复制：' + cmd);
+    if (btn) {
+      const prev = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(() => { btn.textContent = prev; }, 1100);
+    }
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(done).catch(() => showToast(cmd));
+  else showToast(cmd);
+}
+
+// 4. Unified Service Catalog (Single Source of Truth — zero duplication!)
+const ICONS = {
+  sliders: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
+  term: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+  book: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  chart: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  photo: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  git: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>',
+  shield: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="10" width="6" height="5" rx="1"/></svg>',
+  key: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+  pulse: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+  logs: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>',
+  clock: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>',
+  pen: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>',
+  screen: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+  play: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  globe: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  server: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>',
+  database: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+  rocket: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
+  cloud: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+  cpu: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>',
+  box: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+  bot: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>',
+  wrench: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
+};
+const ICON_PRESET_LABELS = {
+  sliders: '控制台', term: '终端', book: '知识库', chart: '图表', photo: '相册',
+  git: '代码仓', shield: '安全', key: '密钥', pulse: '监控', logs: '日志',
+  clock: '记忆', pen: '写作', screen: '大屏', play: '影音', globe: '网页',
+  server: '服务器', database: '数据库', rocket: '发射台', cloud: '云服务',
+  cpu: '算力节点', box: '容器', bot: 'AI 助手', wrench: '运维工具'
+};
+const ICON_BG_SWATCHES = [
+  { bg: 'linear-gradient(135deg,#0ea5e9,#2563eb)', label: '深海蓝' },
+  { bg: 'linear-gradient(135deg,#0d9488,#0284c7)', label: '青碧蓝' },
+  { bg: 'linear-gradient(135deg,#22c55e,#0d9488)', label: '翡翠绿' },
+  { bg: 'linear-gradient(135deg,#6366f1,#8b5cf6)', label: '星云紫' },
+  { bg: 'linear-gradient(135deg,#a855f7,#ec4899)', label: '霓虹粉紫' },
+  { bg: 'linear-gradient(135deg,#f59e0b,#ef4444)', label: '落日橙红' },
+  { bg: 'linear-gradient(135deg,#f97316,#f43f5e)', label: '珊瑚绯红' },
+  { bg: 'linear-gradient(135deg,#06b6d4,#6366f1)', label: '极光青靛' },
+  { bg: 'linear-gradient(135deg,#10b981,#3b82f6)', label: '湖光青蓝' },
+  { bg: 'linear-gradient(135deg,#475569,#1e293b)', label: '深岩灰' }
+];
+const ICON_EMOJI_PICKS = ['🤖', '🚀', '🔐', '📚', '🎬', '📊', '🖥️', '🌐', '⚡', '🛠️'];
+
+const SERVICES = [];
+
+// 5. Ops Console Catalog (driven dynamically by PortalConfig)
+const CMD_CATS = [
+  { id: 'all', label: '全部指令' }
+];
+
+const QUICK_ACTIONS = [];
+
+const COMMANDS = [];
+
+const TTY_CHEATS = [];
+
+const CONTAINERS = [];
+
+// 6. State & Rendering
+let activeView = 'services';
+let activeSvcFilter = 'all';
+let activeCmdFilter = 'all';
+let latestHealthData = null;
+let latestLiveStatus = null;
+let latestBeszelHosts = {};
+let latestBackupStatus = null;
+let liveStatusError = null;
+let collabServices = [];
+let lastCollabSig = '';
+let watchdogSchedule = null;
+let activeJobId = null;
+let pollTimer = null;
+let pollFailCount = 0;
+const jobHistoryCache = [];
+const qInput = document.getElementById('q');
+const DEFAULT_Q_PLACEHOLDER = qInput ? (qInput.getAttribute('placeholder') || qInput.placeholder || '检索服务或指令...') : '检索服务或指令...';
+const SCOPED_CMD_WHITELIST = ['all', 'dev', 'infra-net', 'prod'];
+
+function formatScopedCmd(action, scope) {
+  if (!SCOPED_CMD_WHITELIST.includes(scope)) return null;
+  if (action === 'sec_sync_vw') return scope === 'all' ? 'sec sync-vw' : 'sec sync-vw ' + scope;
+  if (action === 'sec_pull_vw_dryrun') return scope === 'all' ? 'sec pull-vw -DryRun' : 'sec pull-vw ' + scope + ' -DryRun';
+  return null;
+}
+
+function resetConfirmBtn(runBtn) {
+  if (!runBtn) return;
+  if (runBtn._confirmTimer) {
+    clearTimeout(runBtn._confirmTimer);
+    runBtn._confirmTimer = null;
+  }
+  if (runBtn.classList.contains('btn-confirming')) {
+    runBtn.classList.remove('btn-confirming');
+    runBtn.textContent = (runBtn.dataset && runBtn.dataset.origLabel) || '▶ 执行';
+  }
+}
+
+function isPanelOnlyConsoleView() {
+  if (activeView !== 'console') return false;
+  const activeCat = CMD_CATS.find(c => c.id === activeCmdFilter);
+  return Boolean(activeCat && activeCat.panelOnly);
+}
+
+const CARD_PREFS_STORAGE_KEY = 'portal_card_prefs_v1';
+const DEFAULT_CARD_PREFS_ALLOWED_GROUPS = ['services', 'homelab', 'bookmarks'];
+function getAllowedCardPrefGroups() {
+  try {
+    const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+    const cfg = pc && typeof pc.get === 'function' ? pc.get() : null;
+    if (cfg && Array.isArray(cfg.groups) && cfg.groups.length) {
+      const ids = cfg.groups.map(g => g && g.id).filter(id => typeof id === 'string' && id.trim());
+      if (ids.length) return ids;
+    }
+  } catch {}
+  return DEFAULT_CARD_PREFS_ALLOWED_GROUPS;
+}
+function portalModOn(k) {
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  return !pc || typeof pc.isModuleEnabled !== 'function' || pc.isModuleEnabled(k);
+}
+function portalCapOn(k) {
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  if (!pc || typeof pc.getRuntime !== 'function') return true;
+  const rt = pc.getRuntime();
+  if (!rt || !rt.capabilities || !Object.prototype.hasOwnProperty.call(rt.capabilities, k)) return true;
+  return Boolean(rt.capabilities[k]);
+}
+const CARD_PREFS_FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const CARD_PREFS_ID_RE = /^[a-zA-Z0-9._:@-]{1,80}$/;
+
+function emptyCardPrefs() { return { version: 1, updatedAt: null, order: {}, overrides: {} }; }
+
+function parseCardUrl(raw) {
+  if (typeof raw !== 'string' || /\p{Cc}/u.test(raw)) return null;
+  const t = raw.trim();
+  if (!t || t.length > 512 || /\s/.test(t)) return null;
+  if (typeof URL === 'function') {
+    try {
+      const parsed = new URL(t);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (!parsed.hostname) return null;
+      return {
+        url: t,
+        protocol: parsed.protocol,
+        host: parsed.host,
+        hostname: parsed.hostname,
+        pathname: parsed.pathname || '/',
+        search: parsed.search || '',
+        hash: parsed.hash || ''
+      };
+    } catch {
+      return null;
+    }
+  }
+  const m = t.match(/^(https?):\/\/([^\/\s?#]+)(\/[^\s?#]*)?(\?[^\s#]*)?(#[^\s]*)?$/i);
+  if (!m) return null;
+  const host = m[2];
+  const hostname = host.replace(/:\d+$/, '');
+  if (!hostname || /[@\\]/.test(host)) return null;
+  return {
+    url: t,
+    protocol: m[1].toLowerCase() + ':',
+    host,
+    hostname,
+    pathname: m[3] || '/',
+    search: m[4] || '',
+    hash: m[5] || ''
+  };
+}
+
+function formatCardDisplayUrl(urlStr, fallbackHost) {
+  const parsed = parseCardUrl(urlStr);
+  if (!parsed) return fallbackHost || urlStr || '';
+  const pathPart = (parsed.pathname && parsed.pathname !== '/') ? parsed.pathname.replace(/\/+$/, '') : '';
+  const tail = pathPart || (parsed.search ? parsed.search : '');
+  const combined = parsed.host + tail;
+  return combined.length > 64 ? (combined.slice(0, 61) + '…') : combined;
+}
+
+const CARD_ICON_BG_CHANNEL = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|\\d{1,2})';
+const CARD_ICON_BG_RGB = CARD_ICON_BG_CHANNEL + ' *, *' + CARD_ICON_BG_CHANNEL + ' *, *' + CARD_ICON_BG_CHANNEL;
+const CARD_ICON_BG_ALPHA = '(?:0|1(?:\\.0+)?|0?\\.\\d+)';
+const CARD_ICON_BG_COLOR = '(?:#(?:[a-f\\d]{3,4}|[a-f\\d]{6}|[a-f\\d]{8})|rgb\\( *' + CARD_ICON_BG_RGB + ' *\\)|rgba\\( *' + CARD_ICON_BG_RGB + ' *, *' + CARD_ICON_BG_ALPHA + ' *\\))';
+const CARD_ICON_BG_DIR = '(?:-?\\d+(?:\\.\\d+)?deg|to +(?:(?:top|bottom)(?: +(?:left|right))?|left|right))';
+const CARD_ICON_BG_STOP = CARD_ICON_BG_COLOR + '(?: +(?:100|\\d{1,2}(?:\\.\\d+)?)%)?';
+const CARD_ICON_BG_RE = new RegExp('^(?:' + CARD_ICON_BG_COLOR + '|linear-gradient\\( *(?:' + CARD_ICON_BG_DIR + ' *, *)?' + CARD_ICON_BG_STOP + '(?: *, *' + CARD_ICON_BG_STOP + ')+ *\\))$', 'i');
+const CARD_ICON_PRESET_RE = /^preset:([a-z0-9-]{1,24})$/;
+const CARD_ICON_EMOJI_FORBIDDEN_RE = /[<>"'`\\;\u2028\u2029]/u;
+
+function isValidCardIconBg(raw) {
+  if (typeof raw !== 'string') return false;
+  const v = raw.trim();
+  if (!v || v.length > 160 || /\p{Cc}/u.test(v)) return false;
+  if (/["'`;<>\\{}]|url\s*\(|expression\s*\(|javascript:|data:|@import/i.test(v)) return false;
+  return CARD_ICON_BG_RE.test(v);
+}
+
+function parseCardIcon(raw) {
+  if (typeof raw !== 'string') return null;
+  const t = raw.trim();
+  if (!t || t.length > 512 || /\p{Cc}/u.test(t)) return null;
+  const presetMatch = CARD_ICON_PRESET_RE.exec(t);
+  if (presetMatch) return { mode: 'preset', key: presetMatch[1], value: t };
+  if (t.startsWith('emoji:')) {
+    const emoji = t.slice(6).trim();
+    if (emoji.length > 0 && emoji.length <= 16 && !CARD_ICON_EMOJI_FORBIDDEN_RE.test(emoji)) {
+      return { mode: 'emoji', emoji, value: 'emoji:' + emoji };
+    }
+    return null;
+  }
+  if (/^url:https?:\/\//i.test(t) && t.startsWith('url:')) {
+    const parsedUrl = parseCardUrl(t.slice(4));
+    if (parsedUrl) return { mode: 'url', url: parsedUrl.url, value: 'url:' + parsedUrl.url };
+    return null;
+  }
+  return null;
+}
+
+function normalizeCardOverride(item) {
+  if (!item || typeof item !== 'object') return null;
+  const nextItem = {};
+  if (typeof item.name === 'string' && !/\p{Cc}/u.test(item.name)) {
+    const t = item.name.trim();
+    if (t && t.length <= 60) nextItem.name = t;
+  }
+  if (typeof item.desc === 'string' && !/\p{Cc}/u.test(item.desc)) {
+    const t = item.desc.trim();
+    if (t && t.length <= 160) nextItem.desc = t;
+  }
+  if (typeof item.url === 'string') {
+    const parsedUrl = parseCardUrl(item.url);
+    if (parsedUrl) nextItem.url = parsedUrl.url;
+  }
+  if (typeof item.icon === 'string') {
+    const parsedIcon = parseCardIcon(item.icon);
+    if (parsedIcon) nextItem.icon = parsedIcon.value;
+  }
+  if (typeof item.iconBg === 'string') {
+    const bg = item.iconBg.trim();
+    if (bg && isValidCardIconBg(bg)) nextItem.iconBg = bg;
+  }
+  return (nextItem.name || nextItem.desc || nextItem.url || nextItem.icon || nextItem.iconBg) ? nextItem : null;
+}
+
+function normalizeCardPrefs(raw) {
+  const out = emptyCardPrefs();
+  if (!raw || typeof raw !== 'object') return out;
+  if (typeof raw.updatedAt === 'string') out.updatedAt = raw.updatedAt;
+  if (raw.order && typeof raw.order === 'object') {
+    for (const group of getAllowedCardPrefGroups()) {
+      const arr = raw.order[group];
+      if (!Array.isArray(arr) || !arr.length) continue;
+      const seen = new Set();
+      const clean = [];
+      for (const id of arr) {
+        if (typeof id === 'string' && CARD_PREFS_ID_RE.test(id) && !CARD_PREFS_FORBIDDEN_KEYS.has(id) && !seen.has(id)) {
+          seen.add(id);
+          clean.push(id);
+        }
+        if (clean.length >= 100) break;
+      }
+      if (clean.length) out.order[group] = clean;
+    }
+  }
+  if (raw.overrides && typeof raw.overrides === 'object') {
+    let count = 0;
+    for (const key of Object.keys(raw.overrides)) {
+      if (count >= 120) break;
+      if (!CARD_PREFS_ID_RE.test(key) || CARD_PREFS_FORBIDDEN_KEYS.has(key)) continue;
+      const nextItem = normalizeCardOverride(raw.overrides[key]);
+      if (nextItem) {
+        out.overrides[key] = nextItem;
+        count++;
+      }
+    }
+  }
+  return out;
+}
+
+function cloneCardPrefs(prefs) {
+  const src = normalizeCardPrefs(prefs);
+  const copy = emptyCardPrefs();
+  copy.updatedAt = src.updatedAt;
+  for (const g of Object.keys(src.order)) copy.order[g] = src.order[g].slice();
+  for (const id of Object.keys(src.overrides)) copy.overrides[id] = { ...src.overrides[id] };
+  return copy;
+}
+
+function loadCardPrefsFromCache() {
+  if (typeof localStorage === 'undefined') return emptyCardPrefs();
+  try {
+    const raw = localStorage.getItem(CARD_PREFS_STORAGE_KEY);
+    return raw ? normalizeCardPrefs(JSON.parse(raw)) : emptyCardPrefs();
+  } catch {
+    return emptyCardPrefs();
+  }
+}
+
+function saveCardPrefsToCache(prefs) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(CARD_PREFS_STORAGE_KEY, JSON.stringify(normalizeCardPrefs(prefs)));
+  } catch {}
+}
+
+let confirmedCardPrefs = loadCardPrefsFromCache();
+let cardPrefs = cloneCardPrefs(confirmedCardPrefs);
+let cardPrefsWriteSeq = 0;
+let cardPrefsInFlightWrites = 0;
+let cardPrefsWriteQueue = Promise.resolve();
+let cardPrefsPendingOptimistic = [];
+let cardPrefsOpSeq = 0;
+let sheetSessionSeq = 0;
+let currentSheetSessionId = 0;
+let currentSheetSvcId = null;
+let sheetEditMode = false;
+let sheetSaving = false;
+let deferredDragRender = false;
+let cardDragState = null;
+let sheetIconDraft = { mode: 'auto', preset: 'globe', emoji: '', url: '', bg: '' };
+const faviconRefreshSeqById = Object.create(null);
+let faviconRefreshCounter = 0;
+
+function cardPrefsToast(msg) {
+  if (typeof showToast === 'function') showToast(msg);
+}
+
+function getCardOverride(svcId) {
+  if (!svcId || !cardPrefs || !cardPrefs.overrides) return null;
+  return Object.prototype.hasOwnProperty.call(cardPrefs.overrides, svcId) ? cardPrefs.overrides[svcId] : null;
+}
+
+function getEffectiveService(svc) {
+  const ov = svc ? getCardOverride(svc.id) : null;
+  const defaultName = svc ? (svc.name || '') : '';
+  const defaultDesc = svc ? (svc.desc || '') : '';
+  const defaultUrl = svc ? (svc.url || '') : '';
+  const defaultHost = svc ? (svc.host || '') : '';
+  const parsedOvUrl = (ov && typeof ov.url === 'string') ? parseCardUrl(ov.url) : null;
+  const validOvUrl = parsedOvUrl ? parsedOvUrl.url : '';
+  const parsedOvIcon = (ov && typeof ov.icon === 'string') ? parseCardIcon(ov.icon) : null;
+  const validOvIcon = parsedOvIcon ? parsedOvIcon.value : '';
+  const validOvIconBg = (ov && typeof ov.iconBg === 'string' && isValidCardIconBg(ov.iconBg)) ? ov.iconBg.trim() : '';
+  const name = (ov && ov.name) ? ov.name : defaultName;
+  const desc = (ov && ov.desc) ? ov.desc : defaultDesc;
+  const url = validOvUrl || defaultUrl;
+  const icon = validOvIcon;
+  const iconMode = parsedOvIcon ? parsedOvIcon.mode : 'auto';
+  const iconBg = validOvIconBg;
+  const isCustomName = Boolean(ov && ov.name && svc && ov.name !== defaultName);
+  const isCustomDesc = Boolean(ov && ov.desc && svc && ov.desc !== defaultDesc);
+  const hasUrlOverride = Boolean(validOvUrl && validOvUrl !== defaultUrl);
+  const hasIconOverride = Boolean(validOvIcon || validOvIconBg);
+  const hasOverride = Boolean(ov && (ov.name || ov.desc || validOvUrl || validOvIcon || validOvIconBg));
+  const displayUrl = hasUrlOverride ? formatCardDisplayUrl(url, defaultHost) : (defaultHost || formatCardDisplayUrl(url, ''));
+  return {
+    name,
+    desc,
+    url,
+    icon,
+    iconMode,
+    iconBg,
+    displayUrl,
+    defaultName,
+    defaultDesc,
+    defaultUrl,
+    isCustomName,
+    isCustomDesc,
+    hasUrlOverride,
+    hasIconOverride,
+    hasOverride,
+    isCustomized: hasOverride
+  };
+}
+
+function getOrderedServicesForGroup(groupId, allSvcs) {
+  const list = allSvcs.filter(s => s.group === groupId);
+  const custom = cardPrefs && cardPrefs.order && Array.isArray(cardPrefs.order[groupId]) ? cardPrefs.order[groupId] : null;
+  if (!custom || !custom.length) return list;
+  const byId = new Map(list.map(s => [s.id, s]));
+  const ordered = [];
+  const seen = new Set();
+  for (const id of custom) {
+    const item = byId.get(id);
+    if (item && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(item);
+    }
+  }
+  for (const item of list) {
+    if (!seen.has(item.id)) ordered.push(item);
+  }
+  return ordered;
+}
+
+function hasCustomGroupOrder(groupId) {
+  return Boolean(cardPrefs && cardPrefs.order && Array.isArray(cardPrefs.order[groupId]) && cardPrefs.order[groupId].length > 0);
+}
+
+function validateCardOverride(rawName, rawDesc, rawUrl, rawIcon, rawIconBg) {
+  const nameStr = String(rawName ?? '');
+  const descStr = String(rawDesc ?? '');
+  const urlStr = String(rawUrl ?? '');
+  const iconStr = String(rawIcon ?? '');
+  const iconBgStr = String(rawIconBg ?? '');
+  if (/[\r\n]/.test(nameStr) || /\p{Cc}/u.test(nameStr)) {
+    return { ok: false, error: '卡片标题仅支持单行文本，且不能包含控制字符' };
+  }
+  if (/[\r\n]/.test(descStr) || /\p{Cc}/u.test(descStr)) {
+    return { ok: false, error: '卡片描述仅支持单行文本，且不能包含控制字符' };
+  }
+  if (/[\r\n]/.test(urlStr) || /\p{Cc}/u.test(urlStr)) {
+    return { ok: false, error: '点击进入网址不能包含换行或控制字符' };
+  }
+  if (/[\r\n]/.test(iconStr) || /\p{Cc}/u.test(iconStr)) {
+    return { ok: false, error: '卡片图标不能包含换行或控制字符' };
+  }
+  if (/[\r\n]/.test(iconBgStr) || /\p{Cc}/u.test(iconBgStr)) {
+    return { ok: false, error: '图标配色不能包含换行或控制字符' };
+  }
+  const name = nameStr.trim();
+  const desc = descStr.trim();
+  const url = urlStr.trim();
+  const rawIconTrim = iconStr.trim();
+  const iconBg = iconBgStr.trim();
+  if (name.length > 60) {
+    return { ok: false, error: '卡片标题不能超过 60 个字符（当前 ' + name.length + ' 字符）' };
+  }
+  if (desc.length > 160) {
+    return { ok: false, error: '卡片描述不能超过 160 个字符（当前 ' + desc.length + ' 字符）' };
+  }
+  if (url) {
+    if (url.length > 512) {
+      return { ok: false, error: '点击进入网址不能超过 512 个字符（当前 ' + url.length + ' 字符）' };
+    }
+    if (/\s/.test(url)) {
+      return { ok: false, error: '点击进入网址不能包含空白字符' };
+    }
+    if (!parseCardUrl(url)) {
+      return { ok: false, error: '点击进入网址格式无效，仅支持完整的 http:// 或 https:// 地址' };
+    }
+  }
+  let icon = '';
+  if (rawIconTrim) {
+    if (rawIconTrim.length > 512) {
+      return { ok: false, error: '卡片图标参数不能超过 512 个字符' };
+    }
+    const parsedIcon = parseCardIcon(rawIconTrim);
+    if (!parsedIcon) {
+      if (rawIconTrim.startsWith('emoji:')) {
+        return { ok: false, error: 'Emoji 图标须为 1~16 个安全字符，不能包含引号或尖括号' };
+      }
+      if (rawIconTrim.startsWith('url:')) {
+        return { ok: false, error: '图标图片网址无效，仅支持不含空格的 http:// 或 https:// 地址' };
+      }
+      if (rawIconTrim.startsWith('preset:')) {
+        return { ok: false, error: '内置图标标识无效' };
+      }
+      return { ok: false, error: '卡片图标格式不合法' };
+    }
+    icon = parsedIcon.value;
+  }
+  if (iconBg) {
+    if (iconBg.length > 160 || !isValidCardIconBg(iconBg)) {
+      return { ok: false, error: '图标底色渐变格式不合法，仅支持安全色值或线性渐变' };
+    }
+  }
+  return { ok: true, name, desc, url, icon, iconBg };
+}
+
+function getAllServices() {
+  const custom = (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.getCustomServices === 'function')
+    ? window.PortalMonitor.getCustomServices()
+    : [];
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  if (pc && typeof pc.mergeServices === 'function') {
+    return pc.mergeServices(SERVICES, custom, collabServices);
+  }
+  return SERVICES.concat(custom, collabServices);
+}
+
+function mapCollabItemToService(item) {
+  return {
+    id: item.id,
+    group: 'collab',
+    name: item.name,
+    hostChip: '@' + (item.egress || 'default'),
+    auth: '节点共享直连',
+    url: item.url,
+    host: item.host,
+    icon: 'globe',
+    bg: 'linear-gradient(135deg,#06b6d4,#6366f1)',
+    desc: item.desc || '外部共享服务',
+    detail: '通过 Tailscale 声明式节点共享直连共享者提供的 HTTPS 服务。',
+    tip: '共享服务不可达时仅显示黄色提示，不影响核心服务状态。可在设置中心调整共享服务清单配置。',
+    actions: [{ id: 'tailscale_status', label: '查尾网连通性' }],
+    cli: 'curl -I ' + item.url
+  };
+}
+
+function syncCollabServicesFromLive(live) {
+  const rawItems = (live && Array.isArray(live.collabItems)) ? live.collabItems : [];
+  const next = rawItems.map(mapCollabItemToService);
+  const sig = JSON.stringify(next.map(s => [s.id, s.name, s.desc, s.url, s.hostChip]));
+  if (sig === lastCollabSig) return;
+  lastCollabSig = sig;
+  collabServices = next;
+  if (collabServices.length === 0 && activeSvcFilter === 'collab') activeSvcFilter = 'all';
+  const cntEl = document.getElementById('cnt-services');
+  if (cntEl) cntEl.textContent = String(getAllServices().length);
+  if (typeof isCardDragging === 'function' && isCardDragging()) {
+    deferredDragRender = true;
+    return;
+  }
+  renderServices();
+  renderSubFilters();
+  applyFilters();
+}
+
+function renderSubFilters() {
+  const box = document.getElementById('sub-filter');
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  if (activeView === 'services') {
+    const allSvcs = getAllServices();
+    let items;
+    if (pc && typeof pc.getVisibleGroups === 'function') {
+      items = [{ id: 'all', label: '全部 (' + allSvcs.length + ')' }];
+      pc.getVisibleGroups(allSvcs).forEach(g => {
+        items.push({ id: g.id, label: (g.label || g.id) + ' (' + allSvcs.filter(s => s.group === g.id).length + ')' });
+      });
+    } else {
+      items = [
+        { id: 'all', label: '全部 (' + allSvcs.length + ')' },
+        { id: 'services', label: '服务 (' + allSvcs.filter(s => s.group === 'services').length + ')' },
+        { id: 'homelab', label: '家庭实验室 (' + allSvcs.filter(s => s.group === 'homelab').length + ')' },
+        { id: 'bookmarks', label: '书签 (' + allSvcs.filter(s => s.group === 'bookmarks').length + ')' }
+      ];
+      if (collabServices.length > 0) {
+        items.push({ id: 'collab', label: '共享服务 (' + collabServices.length + ')' });
+      }
+    }
+    const showOpsViews = !pc || pc.isModuleEnabled('controlPlaneViews');
+    if (showOpsViews) {
+      items.push({ id: 'containers', label: '容器概览' });
+      items.push({ id: 'tasks', label: '计划任务' });
+      items.push({ id: 'incidents', label: '告警事件' });
+    } else if (activeSvcFilter === 'containers' || activeSvcFilter === 'tasks' || activeSvcFilter === 'incidents') {
+      activeSvcFilter = 'all';
+    }
+    const showAddMon = !pc || pc.isModuleEnabled('customMonitors');
+    const addBtn = showAddMon ? '<button id="btn-add-monitor" class="btn-add-monitor" type="button">+ 新增监控</button>' : '';
+    box.innerHTML = items.map(x => '<button class="sub-pill' + (activeSvcFilter === x.id ? ' active' : '') + '" data-sub="' + x.id + '" type="button">' + esc(x.label) + '</button>').join('') + addBtn;
+  } else {
+    let cats;
+    let cmdsForCount = COMMANDS;
+    if (pc && typeof pc.getConsoleCategories === 'function') {
+      cmdsForCount = typeof pc.getMergedCommands === 'function' ? pc.getMergedCommands(COMMANDS) : COMMANDS;
+      cats = [{ id: 'all', label: '全部指令' }].concat(pc.getConsoleCategories().map(c => ({
+        id: c.id,
+        label: (c.icon ? (c.icon + ' ') : '') + (c.label || c.id)
+      })));
+    } else {
+      cats = CMD_CATS.slice();
+    }
+    if (!cats.some(c => c.id === activeCmdFilter)) activeCmdFilter = 'all';
+    box.innerHTML = cats.map(c => {
+      if (c.panelOnly) {
+        return '<button class="sub-pill' + (activeCmdFilter === c.id ? ' active' : '') + '" data-sub="' + c.id + '" type="button">' + esc(c.label) + '</button>';
+      }
+      const n = c.id === 'all' ? cmdsForCount.length : cmdsForCount.filter(x => x.cat === c.id).length;
+      return '<button class="sub-pill' + (activeCmdFilter === c.id ? ' active' : '') + '" data-sub="' + c.id + '" type="button">' + esc(c.label) + ' (' + n + ')</button>';
+    }).join('');
+  }
+}
+
+function sanitizeTileBg(raw) {
+  const fallback = 'linear-gradient(135deg,#0d9488,#0284c7)';
+  if (typeof raw !== 'string') return fallback;
+  const v = raw.trim();
+  return isValidCardIconBg(v) ? v : fallback;
+}
+
+function renderServiceIconTileHtml(svc, eff, opts) {
+  const s = svc || {};
+  const effective = eff || getEffectiveService(s);
+  const o = opts || {};
+  let rawIcon = o.overrideIcon !== undefined ? String(o.overrideIcon || '') : String((effective && effective.icon) || '');
+  if (!rawIcon && o.overrideIcon === undefined && typeof s.icon === 'string' && s.icon.trim()) {
+    const svcIcon = s.icon.trim();
+    if (parseCardIcon(svcIcon)) {
+      rawIcon = svcIcon;
+    } else if (!Object.prototype.hasOwnProperty.call(ICONS, svcIcon) && !/^[a-z0-9_-]+$/i.test(svcIcon) && parseCardIcon('emoji:' + svcIcon)) {
+      rawIcon = 'emoji:' + svcIcon;
+    }
+  }
+  const rawBg = o.overrideIconBg !== undefined ? String(o.overrideIconBg || '') : String((effective && effective.iconBg) || '');
+  const targetUrl = o.overrideUrl !== undefined ? String(o.overrideUrl || '') : String((effective && effective.url) || s.url || '');
+  const fallbackKey = (s.icon && Object.prototype.hasOwnProperty.call(ICONS, s.icon)) ? s.icon : 'globe';
+  const fallbackSvg = ICONS[fallbackKey] || ICONS.globe;
+  const tileBgStyle = 'style="--tile-bg:' + esc(sanitizeTileBg(rawBg || s.bg)) + '"';
+  const extraCls = o.extraClass ? (' ' + o.extraClass) : '';
+  const parsedIcon = rawIcon ? parseCardIcon(rawIcon) : null;
+  if (o.fallbackOnly) {
+    return '<div class="icon-tile is-icon-fallback' + extraCls + '" ' + tileBgStyle + '><span class="icon-fallback">' + fallbackSvg + '</span></div>';
+  }
+  if (parsedIcon && parsedIcon.mode === 'preset') {
+    const presetSvg = Object.prototype.hasOwnProperty.call(ICONS, parsedIcon.key) ? ICONS[parsedIcon.key] : fallbackSvg;
+    return '<div class="icon-tile is-icon-preset' + extraCls + '" ' + tileBgStyle + '>' + presetSvg + '</div>';
+  }
+  if (parsedIcon && parsedIcon.mode === 'emoji') {
+    return '<div class="icon-tile is-icon-emoji' + extraCls + '" ' + tileBgStyle + '><span class="icon-emoji">' + esc(parsedIcon.emoji) + '</span></div>';
+  }
+  if (parsedIcon && parsedIcon.mode === 'url') {
+    return '<div class="icon-tile is-favicon-custom' + extraCls + '" ' + tileBgStyle + '>' +
+      '<span class="icon-fallback">' + fallbackSvg + '</span>' +
+      '<img class="svc-favicon is-custom-img" src="' + esc(parsedIcon.url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
+    '</div>';
+  }
+  const parsedUrl = parseCardUrl(targetUrl);
+  if (!parsedUrl) {
+    return '<div class="icon-tile is-favicon-auto favicon-failed' + extraCls + '" ' + tileBgStyle + '><span class="icon-fallback">' + fallbackSvg + '</span></div>';
+  }
+  const bust = o.freshBust || (s.id && faviconRefreshSeqById[s.id]) || 0;
+  const favSrc = '/api/actions/favicon?v=2&url=' + encodeURIComponent(parsedUrl.url) + (bust ? ('&fresh=1&_r=' + encodeURIComponent(String(bust))) : '');
+  const directFallback = parsedUrl.protocol + '//' + parsedUrl.host + '/favicon.ico' + (bust ? ('?_r=' + encodeURIComponent(String(bust))) : '');
+  return '<div class="icon-tile is-favicon-auto' + extraCls + '" ' + tileBgStyle + '>' +
+    '<span class="icon-fallback">' + fallbackSvg + '</span>' +
+    '<img class="svc-favicon" src="' + esc(favSrc) + '" data-fallback-src="' + esc(directFallback) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
+  '</div>';
+}
+
+function handleServiceFaviconLoad(e) {
+  const img = e && e.target;
+  if (!img || !img.classList || !img.classList.contains('svc-favicon')) return;
+  if (img.naturalWidth > 0) {
+    const tile = typeof img.closest === 'function' ? img.closest('.icon-tile') : img.parentElement;
+    if (tile && tile.classList) {
+      tile.classList.remove('favicon-failed');
+      tile.classList.add('has-favicon');
+    }
+  } else {
+    handleServiceFaviconError(e);
+  }
+}
+
+function handleServiceFaviconError(e) {
+  const img = e && e.target;
+  if (!img || !img.classList || !img.classList.contains('svc-favicon')) return;
+  const fallbackSrc = (img.dataset && img.dataset.fallbackSrc) || (typeof img.getAttribute === 'function' ? img.getAttribute('data-fallback-src') : '') || '';
+  const triedDirect = (img.dataset && img.dataset.triedDirect) || (typeof img.getAttribute === 'function' ? img.getAttribute('data-tried-direct') : '') || '';
+  if (fallbackSrc && !triedDirect) {
+    if (img.dataset) img.dataset.triedDirect = '1';
+    if (typeof img.setAttribute === 'function') img.setAttribute('data-tried-direct', '1');
+    img.src = fallbackSrc;
+    return;
+  }
+  img.classList.add('favicon-failed');
+  const tile = typeof img.closest === 'function' ? img.closest('.icon-tile') : img.parentElement;
+  if (tile && tile.classList) {
+    tile.classList.remove('has-favicon');
+    tile.classList.add('favicon-failed');
+  }
+}
+
+function syncLoadedFavicons(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('img.svc-favicon').forEach(img => {
+    if (img.complete && img.naturalWidth > 0) {
+      handleServiceFaviconLoad({ target: img });
+    }
+  });
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('load', handleServiceFaviconLoad, true);
+  document.addEventListener('error', handleServiceFaviconError, true);
+}
+
+function renderServices() {
+  if (typeof isCardDragging === 'function' && isCardDragging()) {
+    deferredDragRender = true;
+    return;
+  }
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  const allSvcs = getAllServices();
+  let groups;
+  if (pc && typeof pc.getVisibleGroups === 'function') {
+    groups = pc.getVisibleGroups(allSvcs);
+  } else {
+    groups = [
+      { id: 'services', title: '服务' },
+      { id: 'homelab', title: '家庭实验室' },
+      { id: 'bookmarks', title: '书签' }
+    ];
+    if (collabServices.length > 0) {
+      groups.push({ id: 'collab', title: '共享服务' });
+    }
+  }
+  const showLiveProbes = !pc || pc.isModuleEnabled('liveProbes');
+  const paneEl = document.getElementById('pane-services');
+  if (allSvcs.length === 0) {
+    paneEl.innerHTML = '<div class="portal-empty-state"><h3>欢迎使用 Personal Portal</h3><p>还没有配置任何服务卡片或书签。点击下方快捷入口，几秒即可添加服务卡片、自定义探活监控、主机遥测或运维指令。</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm btn-primary" type="button" data-open-portal-settings="cards">+ 添加服务与书签</button><button class="btn btn-sm" type="button" data-open-portal-settings="monitor">🔔 主机遥测与通知</button><button class="btn btn-sm" type="button" data-open-portal-settings="modules">🧩 选择场景预设</button></div></div>';
+    return;
+  }
+  paneEl.innerHTML = groups.map(g => {
+    const groupSvcs = getOrderedServicesForGroup(g.id, allSvcs);
+    const cards = groupSvcs.map(s => {
+      const eff = getEffectiveService(s);
+      const isBookmark = s.kind === 'bookmark';
+      const authChip = isBookmark
+        ? ((s.badge ? '<span class="chip bookmark-badge">' + esc(s.badge) + '</span>' : '') + (Array.isArray(s.tags) ? s.tags.slice(0, 2).map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('') : ''))
+        : (s.auth === 'OIDC' ? '<span class="chip oidc">OIDC</span>' : (s.group === 'collab' ? '<span class="chip collab">直连</span>' : (s.custom ? '<span class="chip custom">自定义</span>' : '')));
+      const hay = [eff.name, eff.desc, eff.url, s.name || '', s.desc || '', s.url || '', s.host || '', s.hostChip || '', s.badge || '', Array.isArray(s.tags) ? s.tags.join(' ') : '', s.detail || '', s.tip || '', s.cli || ''].join(' ').toLowerCase();
+      const hbHtml = (!isBookmark && showLiveProbes && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.buildCardHeartbeatRowHtml === 'function')
+        ? window.PortalMonitor.buildCardHeartbeatRowHtml(s.id)
+        : '';
+      const hsStripHtml = '';
+      const urlCls = 'svc-host svc-url' + (eff.hasUrlOverride ? ' is-custom-url' : '');
+      const urlDot = eff.hasUrlOverride ? '<span class="svc-url-dot" aria-hidden="true"></span>' : '';
+      const cardCls = 'svc-card' + (isBookmark ? ' is-bookmark' : '');
+      const probeAttr = isBookmark ? '' : (' data-probe="' + esc(s.id) + '"');
+      const linkTarget = (isBookmark && s.openInNewTab === false) ? '_self' : '_blank';
+      const liveMarkup = (isBookmark || !showLiveProbes) ? '' : '<span class="live-dot unknown" title="正在实时探活..."></span><span class="svc-live-badge"></span>';
+      const hostChipHtml = (!isBookmark && s.hostChip) ? '<span class="chip">' + esc(s.hostChip) + '</span>' : '';
+      return '<div class="' + cardCls + '" data-svc-id="' + esc(s.id) + '" data-svc-group="' + esc(s.group) + '"' + probeAttr + ' data-search-hay="' + esc(hay) + '">' +
+        '<a class="svc-link" href="' + esc(eff.url) + '" target="' + linkTarget + '" rel="noopener" draggable="false">' +
+          renderServiceIconTileHtml(s, eff) +
+          '<div class="svc-body">' +
+            '<div class="svc-top"><span class="svc-name">' + esc(eff.name) + '</span>' + liveMarkup + '</div>' +
+            '<div class="svc-desc">' + esc(eff.desc) + '</div>' +
+            '<div class="svc-foot"><span class="' + urlCls + '" title="' + esc(eff.url || s.url || '') + '">' + urlDot + esc(eff.displayUrl) + '</span>' + authChip + hostChipHtml + '</div>' +
+            hbHtml +
+          '</div>' +
+        '</a>' +
+        hsStripHtml +
+        '<button class="info-btn" type="button" data-info="' + esc(s.id) + '" title="' + (isBookmark ? '查看或编辑书签' : '查看服务说明、监控策略与快捷操作') + '">i</button>' +
+      '</div>';
+    }).join('');
+    const resetBtn = hasCustomGroupOrder(g.id)
+      ? '<button class="btn-reset-order" type="button" data-reset-order="' + esc(g.id) + '" title="恢复该分组默认卡片顺序">恢复默认排序</button>'
+      : '';
+    return '<div class="sec-group" data-svc-sec="' + esc(g.id) + '"><div class="sec-title">' + esc(g.title || g.label || g.id) + resetBtn + '</div><div class="svc-grid" data-svc-grid="' + esc(g.id) + '">' + cards + '</div></div>';
+  }).join('');
+  syncLoadedFavicons(paneEl);
+  if (typeof updateServiceDots === 'function') updateServiceDots();
+}
+
+function renderConsole() {
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  const hasSettings = Boolean(typeof window !== 'undefined' && window.PortalSettings);
+  const useDynamic = Boolean(pc && typeof pc.getMergedCommands === 'function' && typeof pc.getConsoleCategories === 'function');
+  const allCmds = useDynamic ? pc.getMergedCommands(COMMANDS) : COMMANDS.map((c, i) => Object.assign({}, c, { id: c.action, builtinIdx: i, isCustom: false, isPinned: false, kind: 'builtin' }));
+  const cntEl = document.getElementById('cnt-console');
+  if (cntEl) cntEl.textContent = String(allCmds.length);
+
+  function buildCmdCardHtml(item, fallbackIdx) {
+    const idx = (item.builtinIdx !== undefined && item.builtinIdx !== null) ? String(item.builtinIdx) : ('custom-' + fallbackIdx);
+    let paramHtml = '';
+    let initialCmd = item.cmd || '';
+    if (item.paramType === 'container' && CONTAINERS.length > 0) {
+      paramHtml = '<select class="param-select" data-param-for="' + idx + '" data-param-key="container">' + CONTAINERS.map(c => '<option value="' + esc(c.v) + '">' + esc(c.l) + '</option>').join('') + '</select>';
+    } else if (item.paramType === 'scope_all') {
+      const defScope = item.defaultScope || 'infra-net';
+      initialCmd = formatScopedCmd(item.action, defScope) || item.cmd;
+      const opts = [
+        { v: 'all', l: '全部 (dev / infra-net / prod)' },
+        { v: 'infra-net', l: 'infra-net' },
+        { v: 'dev', l: 'dev' },
+        { v: 'prod', l: 'prod' }
+      ];
+      paramHtml = '<select class="param-select" data-param-for="' + idx + '" data-param-key="scope">' +
+        opts.map(o => '<option value="' + esc(o.v) + '"' + (o.v === defScope ? ' selected' : '') + '>' + esc(o.l) + '</option>').join('') +
+        '</select>';
+    } else if (item.paramType === 'scope') {
+      const defScope = item.defaultScope || 'infra-net';
+      initialCmd = formatScopedCmd(item.action, defScope) || item.cmd;
+      paramHtml = '<select class="param-select" data-param-for="' + idx + '" data-param-key="scope">' +
+        ['infra-net', 'dev', 'prod'].map(s => '<option value="' + s + '"' + (s === defScope ? ' selected' : '') + '>' + s + '</option>').join('') +
+        '</select>';
+    }
+    const runCls = item.confirm ? 'btn btn-sm btn-warn' : 'btn btn-sm btn-primary';
+    const kindBadgeHtml = item.isCustom
+      ? (item.kind === 'http'
+          ? '<span class="cmd-kind-badge is-http">HTTP' + (item.method ? (' ' + esc(item.method)) : '') + '</span>'
+          : '<span class="cmd-kind-badge is-shell">SHELL</span>')
+      : '';
+    const manageBtnsHtml = useDynamic
+      ? ('<button class="btn btn-sm cmd-icon-btn' + (item.isPinned ? ' is-pinned' : '') + '" type="button" data-cmd-pin="' + esc(item.id || item.action) + '" title="' + (item.isPinned ? '取消高频快捷置顶' : '置顶到高频快捷') + '" aria-label="' + (item.isPinned ? '取消置顶' : '置顶') + '">' + (item.isPinned ? '★' : '☆') + '</button>' +
+         (hasSettings ? '<button class="btn btn-sm cmd-icon-btn" type="button" data-cmd-edit="' + esc(item.id || item.action) + '" title="编辑此指令" aria-label="编辑指令">✎</button>' : ''))
+      : '';
+    const cmdHay = [item.title, initialCmd, item.desc, item.action, item.cat, item.kind || ''].join(' ').toLowerCase();
+    return '<div class="cmd-card" data-cmd-cat="' + esc(item.cat) + '" data-cmd-id="' + esc(item.id || item.action) + '" data-search-hay="' + esc(cmdHay) + '">' +
+      '<div class="cmd-top">' +
+        '<div class="cmd-title">' + kindBadgeHtml + '<span>' + esc(item.title) + '</span></div>' +
+        '<div class="cmd-actions">' +
+          manageBtnsHtml +
+          '<button class="' + runCls + '" type="button" data-run="' + esc(item.action) + '" data-idx="' + esc(idx) + '" data-confirm="' + (item.confirm ? '1' : '0') + '">▶ ' + (item.confirm ? '执行' : '直跑') + '</button>' +
+          '<button class="btn btn-sm" type="button" data-copy="' + esc(initialCmd) + '" data-cmd-copy="' + esc(idx) + '">复制</button>' +
+        '</div>' +
+      '</div>' +
+      (item.desc ? '<div class="cmd-desc">' + esc(item.desc) + '</div>' : '') +
+      '<div class="cmd-meta-row"><code class="cmd-pill" data-copy="' + esc(initialCmd) + '" data-cmd-display="' + esc(idx) + '" title="点击复制命令">' + esc(initialCmd) + '</code>' + paramHtml + '</div>' +
+      (item.action === 'health' ? '<div id="watchdog-cadence-box" class="cadence-box"></div>' : '') +
+    '</div>';
+  }
+
+  if (!useDynamic) {
+    const quickHtml = '<div class="quick-strip glass"><span class="quick-label">高频快捷</span>' +
+      QUICK_ACTIONS.map(a => '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '">' + esc(a.label) + '</button>').join('') +
+      '</div>';
+    const cmdHtml = '<div class="cmd-grid">' + allCmds.map((item, i) => buildCmdCardHtml(item, i)).join('') + '</div>';
+    const ttyHtml = TTY_CHEATS.length > 0 ? ('<details class="tty-details"><summary><span>终端交互命令备忘</span><span class="chip">展开 / 收起</span></summary><div class="tty-list">' +
+      TTY_CHEATS.map(t => '<div class="tty-item"><div style="font-size:12px;font-weight:650">' + esc(t.title) + '</div><code class="cmd-pill" data-copy="' + esc(t.cmd) + '">' + esc(t.cmd) + '</code></div>').join('') +
+      '</div></details>') : '';
+    document.getElementById('pane-console').innerHTML = quickHtml + cmdHtml + ttyHtml;
+    renderWatchdogCadenceWidget();
+    return;
+  }
+
+  const cats = pc.getConsoleCategories();
+  const cfg = typeof pc.get === 'function' ? pc.get() : null;
+  const hideAllBuiltins = Boolean(cfg && cfg.opsConsole && cfg.opsConsole.hideAllBuiltins);
+  const toolbarHtml = hasSettings
+    ? ('<div class="console-toolbar glass">' +
+        '<div class="console-toolbar-info">' +
+          '<span class="console-toolbar-title">⚡ 运维指令控制台</span>' +
+          '<span class="chip">共 ' + allCmds.length + ' 条指令 · ' + cats.length + ' 个分组</span>' +
+        '</div>' +
+        '<div class="console-toolbar-actions">' +
+          '<button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">+ 新增指令</button>' +
+          '<button class="btn btn-sm" type="button" data-cmd-cats="1">📁 管理分组</button>' +
+          '<button class="btn btn-sm" type="button" data-cmd-manage="1">⚙ 指令管理</button>' +
+        '</div>' +
+      '</div>')
+    : '';
+
+  const pinnedCmds = allCmds.filter(c => c.isPinned).sort((a, b) => (a.pinnedOrder || 0) - (b.pinnedOrder || 0));
+  const quickHtml = pinnedCmds.length > 0
+    ? ('<div class="quick-strip glass console-pinned-strip" data-pinned-strip="1">' +
+        '<span class="quick-label">⭐ 高频快捷</span>' +
+        pinnedCmds.map(a => {
+          const hay = [a.title, a.cmd, a.desc, a.action, a.cat].join(' ').toLowerCase();
+          const kindTag = a.isCustom ? (a.kind === 'http' ? 'HTTP' : 'SH') : '';
+          return '<span class="pinned-cmd-pill" data-pinned-cmd-id="' + esc(a.id) + '" data-cmd-cat="' + esc(a.cat) + '" data-search-hay="' + esc(hay) + '">' +
+            '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + esc(a.action) + '" data-confirm="' + (a.confirm ? '1' : '0') + '">▶ ' + (kindTag ? '[' + kindTag + '] ' : '') + esc(a.title) + '</button>' +
+            '<button class="pinned-unpin-btn" type="button" data-cmd-pin="' + esc(a.id) + '" title="从高频快捷取消置顶" aria-label="取消置顶">×</button>' +
+          '</span>';
+        }).join('') +
+      '</div>')
+    : '';
+
+  let bodyHtml = '';
+  if (allCmds.length === 0) {
+    bodyHtml = '<div class="console-empty-state glass">' +
+      '<div class="console-empty-ico">⚡</div>' +
+      '<div class="console-empty-title">暂无可用的运维指令</div>' +
+      '<div class="console-empty-desc">点击上方「+ 新增指令」添加你的第一条运维 / Webhook 指令，支持 HTTP Webhook / API 与本机 Shell 流式执行。</div>' +
+      (hasSettings ? '<div class="console-empty-actions"><button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">+ 新增第一条指令</button><button class="btn btn-sm" type="button" data-cmd-manage="1">⚙ 指令管理</button></div>' : '') +
+    '</div>';
+  } else {
+    let seq = 0;
+    bodyHtml = cats.map(cat => {
+      const items = allCmds.filter(x => x.cat === cat.id);
+      const cardsHtml = items.length > 0
+        ? ('<div class="cmd-grid">' + items.map(item => buildCmdCardHtml(item, seq++)).join('') + '</div>')
+        : ('<div class="console-cat-empty">该分组暂无指令' + (hasSettings ? ' · <button class="btn btn-sm" type="button" data-cmd-new="1" data-cmd-cat-default="' + esc(cat.id) + '">+ 在此分组新增指令</button>' : '') + '</div>');
+      return '<section class="console-cat-section" data-cmd-sec="' + esc(cat.id) + '" data-cmd-count="' + items.length + '">' +
+        '<div class="console-cat-head">' +
+          '<span class="console-cat-title">' + (cat.icon ? '<span class="console-cat-ico">' + esc(cat.icon) + '</span>' : '') + esc(cat.label) + '</span>' +
+          '<span class="chip">' + items.length + ' 项</span>' +
+        '</div>' +
+        cardsHtml +
+      '</section>';
+    }).join('');
+  }
+
+  const ttyHtml = (portalCapOn('actions') && !hideAllBuiltins && TTY_CHEATS.length > 0)
+    ? ('<details class="tty-details"><summary><span>终端交互命令备忘</span><span class="chip">展开 / 收起</span></summary><div class="tty-list">' +
+        TTY_CHEATS.map(t => '<div class="tty-item"><div style="font-size:12px;font-weight:650">' + esc(t.title) + '</div><code class="cmd-pill" data-copy="' + esc(t.cmd) + '">' + esc(t.cmd) + '</code></div>').join('') +
+      '</div></details>')
+    : '';
+
+  document.getElementById('pane-console').innerHTML = toolbarHtml + quickHtml + bodyHtml + ttyHtml;
+  renderWatchdogCadenceWidget();
+}
+
+function fmtClockHm(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function renderWatchdogCadenceWidget() {}
+async function loadWatchdogSchedule() {}
+
+function applyFilters() {
+  const term = qInput.value.trim().toLowerCase();
+  const isPanelOnly = isPanelOnlyConsoleView();
+  if (qInput) {
+    if (isPanelOnly) {
+      qInput.disabled = true;
+      qInput.placeholder = '当前为独立台账视图，请使用下方台账搜索框';
+    } else {
+      qInput.disabled = false;
+      qInput.placeholder = DEFAULT_Q_PLACEHOLDER;
+    }
+  }
+  const paneServices = document.getElementById('pane-services');
+  const paneOps = document.getElementById('pane-ops-views');
+  if (activeView === 'services') {
+    const isOpsView = activeSvcFilter === 'containers' || activeSvcFilter === 'tasks' || activeSvcFilter === 'incidents';
+    if (paneServices) paneServices.classList.toggle('hidden', isOpsView);
+    if (paneOps) paneOps.classList.toggle('hidden', !isOpsView);
+    if (typeof window !== 'undefined' && window.PortalOpsViews && typeof window.PortalOpsViews.activate === 'function') {
+      window.PortalOpsViews.activate(isOpsView ? activeSvcFilter : null);
+    }
+    if (!isOpsView) {
+      document.querySelectorAll('[data-svc-sec]').forEach(sec => {
+        const g = sec.getAttribute('data-svc-sec');
+        const gOk = activeSvcFilter === 'all' || activeSvcFilter === g;
+        let vis = 0;
+        sec.querySelectorAll('.svc-card').forEach(c => {
+          let hay = (c.dataset && c.dataset.searchHay) || (c.getAttribute && c.getAttribute('data-search-hay')) || '';
+          if (!hay) {
+            const svc = getAllServices().find(s => s.id === c.getAttribute('data-svc-id'));
+            const eff = svc ? getEffectiveService(svc) : null;
+            hay = (c.textContent + ' ' + (svc ? [eff ? eff.name : '', eff ? eff.desc : '', svc.name || '', svc.desc || '', svc.detail || '', svc.tip || '', svc.cli || ''].join(' ') : '')).toLowerCase();
+          }
+          const ok = gOk && (!term || hay.includes(term));
+          c.classList.toggle('hidden', !ok);
+          if (ok) vis++;
+        });
+        sec.classList.toggle('hidden', vis === 0);
+      });
+    }
+  } else {
+    if (paneOps) paneOps.classList.add('hidden');
+    if (typeof window !== 'undefined' && window.PortalOpsViews && typeof window.PortalOpsViews.activate === 'function') {
+      window.PortalOpsViews.activate(null);
+    }
+    const paneConsole = document.getElementById('pane-console');
+    if (paneConsole) {
+      paneConsole.querySelectorAll('.console-toolbar, .quick-strip, .console-cat-section, .console-empty-state, .cmd-grid, .tty-details').forEach(el => {
+        el.classList.toggle('hidden', isPanelOnly);
+      });
+      const pinStrip = paneConsole.querySelector('[data-pinned-strip]');
+      if (pinStrip && !isPanelOnly) {
+        let pinVis = 0;
+        pinStrip.querySelectorAll('.pinned-cmd-pill').forEach(p => {
+          const catOk = activeCmdFilter === 'all' || p.getAttribute('data-cmd-cat') === activeCmdFilter;
+          const hay = (p.dataset && p.dataset.searchHay) || (p.getAttribute && p.getAttribute('data-search-hay')) || p.textContent.toLowerCase();
+          const ok = catOk && (!term || hay.includes(term));
+          p.classList.toggle('hidden', !ok);
+          if (ok) pinVis++;
+        });
+        pinStrip.classList.toggle('hidden', pinVis === 0);
+      }
+    }
+    document.querySelectorAll('.cmd-card').forEach(c => {
+      const catOk = !isPanelOnly && (activeCmdFilter === 'all' || c.getAttribute('data-cmd-cat') === activeCmdFilter);
+      const hay = (c.dataset && c.dataset.searchHay) || (c.getAttribute && c.getAttribute('data-search-hay')) || c.textContent.toLowerCase();
+      const ok = catOk && (!term || hay.includes(term));
+      c.classList.toggle('hidden', !ok);
+    });
+    if (paneConsole && !isPanelOnly) {
+      paneConsole.querySelectorAll('.console-cat-section').forEach(sec => {
+        const secId = sec.getAttribute('data-cmd-sec');
+        const catMatch = activeCmdFilter === 'all' || activeCmdFilter === secId;
+        if (!catMatch) { sec.classList.add('hidden'); return; }
+        const cards = sec.querySelectorAll('.cmd-card');
+        if (cards.length === 0) {
+          sec.classList.toggle('hidden', activeCmdFilter === 'all' || Boolean(term));
+          return;
+        }
+        let vis = 0;
+        cards.forEach(c => { if (!c.classList.contains('hidden')) vis++; });
+        sec.classList.toggle('hidden', vis === 0);
+      });
+    }
+  }
+}
+
+function switchView(view) {
+  activeView = view;
+  document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === view));
+  document.getElementById('pane-services').classList.toggle('hidden', view !== 'services');
+  document.getElementById('pane-console').classList.toggle('hidden', view !== 'console');
+  renderSubFilters();
+  applyFilters();
+}
+
+// 7. Service Detail Slide-Over Sheet & Card Preferences Persistence
+const sheetEl = document.getElementById('service-sheet');
+const backdropEl = document.getElementById('sheet-backdrop');
+function isActiveSheetSession(reqSessionId, svcId) {
+  return reqSessionId === currentSheetSessionId && Boolean(sheetEl && sheetEl.classList.contains('open')) && currentSheetSvcId === svcId;
+}
+function closeSheet() {
+  currentSheetSessionId = ++sheetSessionSeq;
+  currentSheetSvcId = null;
+  sheetEditMode = false;
+  sheetSaving = false;
+  sheetEl.classList.remove('open');
+  backdropEl.classList.remove('open');
+  sheetEl.setAttribute('aria-hidden', 'true');
+  if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.onSheetClosed === 'function') {
+    window.PortalMonitor.onSheetClosed();
+  }
+}
+function setSheetEditError(msg) {
+  const errEl = document.getElementById('sheet-edit-error');
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+}
+function updateSheetSavingUi() {
+  const saveBtn = document.getElementById('btn-sheet-save-card');
+  const resetBtn = document.getElementById('btn-sheet-reset-card');
+  const cancelBtn = document.getElementById('btn-sheet-cancel-edit');
+  if (saveBtn) {
+    saveBtn.disabled = sheetSaving;
+    saveBtn.textContent = sheetSaving ? '保存中...' : '保存修改';
+  }
+  if (resetBtn) resetBtn.disabled = sheetSaving;
+  if (cancelBtn) cancelBtn.disabled = sheetSaving;
+}
+function getIconModeLabel(mode) {
+  if (mode === 'preset') return '内置矢量图标';
+  if (mode === 'emoji') return 'Emoji 图标';
+  if (mode === 'url') return '自定义图片网址';
+  return '自动探测网站图标';
+}
+function renderIconBgPickerHtml(selectedBg) {
+  const cur = String(selectedBg || '').trim();
+  const chips = ICON_BG_SWATCHES.map(sw => {
+    const active = cur === sw.bg ? ' active' : '';
+    return '<button type="button" class="icon-bg-swatch' + active + '" data-pick-icon-bg="' + esc(sw.bg) + '" style="--swatch-bg:' + esc(sw.bg) + '" title="' + esc(sw.label) + '" aria-label="' + esc(sw.label) + '"></button>';
+  }).join('');
+  return '<div class="icon-bg-picker">' +
+    '<span class="icon-bg-label">底色渐变</span>' +
+    '<button type="button" class="icon-bg-reset' + (!cur ? ' active' : '') + '" data-pick-icon-bg="">默认配色</button>' +
+    chips +
+  '</div>';
+}
+function buildSheetIconPreviewHtml(svc, eff, draft, opts) {
+  const d = draft || sheetIconDraft;
+  const o = opts || {};
+  const urlInput = document.getElementById('sheet-edit-url');
+  const liveUrlRaw = (urlInput && typeof urlInput.value === 'string' && urlInput.value.trim()) ? urlInput.value.trim() : '';
+  const liveParsedUrl = liveUrlRaw ? parseCardUrl(liveUrlRaw) : null;
+  const overrideUrl = liveParsedUrl ? liveParsedUrl.url : (eff ? eff.url : (svc ? svc.url : ''));
+  if (d.mode === 'preset') {
+    return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: 'preset:' + (d.preset || 'globe'), overrideIconBg: d.bg || '', overrideUrl });
+  }
+  if (d.mode === 'emoji') {
+    const em = String(d.emoji || '').trim();
+    const parsed = em ? parseCardIcon('emoji:' + em) : null;
+    if (parsed) {
+      return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: parsed.value, overrideIconBg: d.bg || '', overrideUrl });
+    }
+    return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: '', overrideIconBg: d.bg || '', overrideUrl, fallbackOnly: true });
+  }
+  if (d.mode === 'url') {
+    const u = String(d.url || '').trim();
+    const parsed = u ? parseCardIcon('url:' + u) : null;
+    if (parsed) {
+      return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: parsed.value, overrideIconBg: '', overrideUrl });
+    }
+    return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: '', overrideIconBg: '', overrideUrl, fallbackOnly: true });
+  }
+  return renderServiceIconTileHtml(svc, eff, { extraClass: 'icon-tile-lg', overrideIcon: '', overrideIconBg: '', overrideUrl, freshBust: o.freshBust || 0 });
+}
+function updateSheetIconPreview(opts) {
+  if (!currentSheetSvcId) return;
+  const s = getAllServices().find(x => x.id === currentSheetSvcId);
+  if (!s) return;
+  const eff = getEffectiveService(s);
+  const previewEl = document.getElementById('sheet-icon-preview');
+  if (previewEl) {
+    previewEl.innerHTML = buildSheetIconPreviewHtml(s, eff, sheetIconDraft, opts);
+    syncLoadedFavicons(previewEl);
+  }
+  const modeLabelEl = document.getElementById('sheet-icon-mode-label');
+  if (modeLabelEl) modeLabelEl.textContent = '当前模式：' + getIconModeLabel(sheetIconDraft.mode);
+}
+function setSheetIconMode(mode) {
+  const validModes = ['auto', 'preset', 'emoji', 'url'];
+  const nextMode = validModes.includes(mode) ? mode : 'auto';
+  sheetIconDraft.mode = nextMode;
+  if (sheetEl && typeof sheetEl.querySelectorAll === 'function') {
+    sheetEl.querySelectorAll('[data-icon-mode]').forEach(btn => {
+      const active = btn.getAttribute('data-icon-mode') === nextMode;
+      btn.classList.toggle('active', active);
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  for (const m of validModes) {
+    const panel = document.getElementById('sheet-icon-panel-' + m);
+    if (panel && panel.classList) panel.classList.toggle('hidden', m !== nextMode);
+  }
+  setSheetEditError('');
+  updateSheetIconPreview();
+}
+function syncSheetIconBgActive() {
+  if (!sheetEl || typeof sheetEl.querySelectorAll !== 'function') return;
+  const cur = String(sheetIconDraft.bg || '').trim();
+  sheetEl.querySelectorAll('[data-pick-icon-bg]').forEach(btn => {
+    btn.classList.toggle('active', (btn.getAttribute('data-pick-icon-bg') || '') === cur);
+  });
+}
+function syncSheetIconPresetActive() {
+  if (!sheetEl || typeof sheetEl.querySelectorAll !== 'function') return;
+  const cur = String(sheetIconDraft.preset || 'globe');
+  sheetEl.querySelectorAll('[data-pick-icon-preset]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-pick-icon-preset') === cur);
+  });
+}
+function syncSheetIconEmojiActive() {
+  if (!sheetEl || typeof sheetEl.querySelectorAll !== 'function') return;
+  const cur = String(sheetIconDraft.emoji || '').trim();
+  sheetEl.querySelectorAll('[data-pick-icon-emoji]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-pick-icon-emoji') === cur);
+  });
+}
+function refreshSheetServiceFavicon() {
+  if (!currentSheetSvcId) return;
+  faviconRefreshCounter += 1;
+  faviconRefreshSeqById[currentSheetSvcId] = faviconRefreshCounter;
+  updateSheetIconPreview({ freshBust: faviconRefreshCounter });
+  renderServices();
+  applyFilters();
+  cardPrefsToast('已重新探测网站图标');
+}
+function openSheet(svcId, opts) {
+  const s = getAllServices().find(x => x.id === svcId);
+  if (!s) return;
+  const eff = getEffectiveService(s);
+  currentSheetSessionId = ++sheetSessionSeq;
+  currentSheetSvcId = s.id;
+  sheetEditMode = Boolean(opts && opts.edit);
+  sheetSaving = false;
+  if (s.kind === 'bookmark') {
+    const tagsHtml = Array.isArray(s.tags) && s.tags.length
+      ? s.tags.map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('')
+      : '';
+    sheetEl.innerHTML = '<div class="sheet-head">' +
+      '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc || '自定义快捷书签') + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip bookmark-badge">书签</span>' + (s.badge ? '<span class="chip">' + esc(s.badge) + '</span>' : '') + tagsHtml + '</div></div>' +
+      '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-close">关闭</button></div>' +
+      '</div>' +
+      '<div class="sheet-section"><div class="sheet-label">访问地址</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code></div>' +
+      '<div class="sheet-section"><div class="sheet-label">说明</div><div class="sheet-text">' + esc(s.detail || s.desc || '自定义快捷书签卡片，不参与后台实时探活。') + '</div></div>' +
+      '<div class="sheet-actions">' +
+        '<a class="btn btn-primary" href="' + esc(eff.url) + '" target="' + (s.openInNewTab === false ? '_self' : '_blank') + '" rel="noopener">打开链接 ↗</a>' +
+        '<button class="btn btn-sm" type="button" data-sheet-bm-edit="' + esc(s.id) + '">✏ 编辑书签</button>' +
+        '<button class="btn btn-sm btn-danger" type="button" data-sheet-bm-delete="' + esc(s.id) + '">🗑 删除书签</button>' +
+      '</div>';
+    sheetEl.classList.add('open');
+    backdropEl.classList.add('open');
+    sheetEl.setAttribute('aria-hidden', 'false');
+    return;
+  }
+  const parsedEffIcon = eff.icon ? parseCardIcon(eff.icon) : null;
+  const defaultPresetKey = (s.icon && Object.prototype.hasOwnProperty.call(ICONS, s.icon)) ? s.icon : 'globe';
+  sheetIconDraft = {
+    mode: parsedEffIcon ? parsedEffIcon.mode : 'auto',
+    preset: (parsedEffIcon && parsedEffIcon.mode === 'preset' && Object.prototype.hasOwnProperty.call(ICONS, parsedEffIcon.key)) ? parsedEffIcon.key : defaultPresetKey,
+    emoji: (parsedEffIcon && parsedEffIcon.mode === 'emoji') ? parsedEffIcon.emoji : '',
+    url: (parsedEffIcon && parsedEffIcon.mode === 'url') ? parsedEffIcon.url : '',
+    bg: eff.iconBg || ''
+  };
+  const actBtns = (s.actions || []).map(a => {
+    const pAttr = a.params ? ' data-params-json="' + esc(JSON.stringify(a.params)) + '"' : '';
+    return '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '"' + pAttr + '>▶ ' + esc(a.label) + '</button>';
+  }).join('');
+  const authChipCls = s.auth === 'OIDC' ? ' oidc' : (s.group === 'collab' ? ' collab' : '');
+  const requestedTab = sheetEditMode ? 'edit' : ((opts && opts.tab) || 'overview');
+  const activeTab = requestedTab;
+  const deleteCustomBtn = s.custom ? ('<button class="btn btn-sm btn-danger" type="button" data-mon-delete="' + esc(s.id) + '">🗑 删除自定义监控</button>') : '';
+  const iconPreviewHtml = buildSheetIconPreviewHtml(s, eff, sheetIconDraft);
+  const iconModeBtnsHtml = [
+    { id: 'auto', label: '自动探测' },
+    { id: 'preset', label: '内置图标' },
+    { id: 'emoji', label: 'Emoji' },
+    { id: 'url', label: '图片网址' }
+  ].map(m => {
+    const active = sheetIconDraft.mode === m.id;
+    return '<button type="button" class="icon-mode-btn' + (active ? ' active' : '') + '" data-icon-mode="' + m.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + m.label + '</button>';
+  }).join('');
+  const presetGridHtml = Object.keys(ICONS).map(k => {
+    const active = sheetIconDraft.preset === k ? ' active' : '';
+    const lbl = ICON_PRESET_LABELS[k] || k;
+    return '<button type="button" class="icon-preset-btn' + active + '" data-pick-icon-preset="' + esc(k) + '" title="' + esc(lbl) + '" aria-label="' + esc(lbl) + '">' + ICONS[k] + '</button>';
+  }).join('');
+  const emojiPicksHtml = ICON_EMOJI_PICKS.map(em => {
+    const active = sheetIconDraft.emoji === em ? ' active' : '';
+    return '<button type="button" class="icon-emoji-btn' + active + '" data-pick-icon-emoji="' + esc(em) + '" title="选用 ' + esc(em) + '">' + esc(em) + '</button>';
+  }).join('');
+  const bgPickerHtml = renderIconBgPickerHtml(sheetIconDraft.bg);
+  const iconEditorHtml = '<div class="sheet-field sheet-icon-editor">' +
+    '<div class="icon-editor-head">' +
+      '<div id="sheet-icon-preview" class="sheet-icon-preview">' + iconPreviewHtml + '</div>' +
+      '<div class="icon-editor-meta">' +
+        '<div class="sheet-label">卡片图标</div>' +
+        '<div id="sheet-icon-mode-label" class="icon-mode-label">当前模式：' + esc(getIconModeLabel(sheetIconDraft.mode)) + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="icon-mode-seg" role="group" aria-label="卡片图标模式">' + iconModeBtnsHtml + '</div>' +
+    '<div id="sheet-icon-panel-auto" class="icon-mode-panel icon-auto-panel' + (sheetIconDraft.mode === 'auto' ? '' : ' hidden') + '">' +
+      '<div class="sheet-hint">默认自动探测并缓存当前网址图标（探测不到自动回退内置矢量图标）</div>' +
+      '<button type="button" class="btn btn-sm icon-refresh-btn" data-refresh-favicon="1">🔄 重新探测</button>' +
+    '</div>' +
+    '<div id="sheet-icon-panel-preset" class="icon-mode-panel' + (sheetIconDraft.mode === 'preset' ? '' : ' hidden') + '">' +
+      '<div class="icon-preset-grid">' + presetGridHtml + '</div>' +
+      bgPickerHtml +
+    '</div>' +
+    '<div id="sheet-icon-panel-emoji" class="icon-mode-panel' + (sheetIconDraft.mode === 'emoji' ? '' : ' hidden') + '">' +
+      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-emoji">Emoji 字符</label><span id="sheet-edit-icon-emoji-count" class="sheet-char-count">' + sheetIconDraft.emoji.length + '/16</span></div>' +
+      '<input id="sheet-edit-icon-emoji" class="sheet-input" type="text" maxlength="16" value="' + esc(sheetIconDraft.emoji) + '" placeholder="输入或点选下方 Emoji，如 🚀" autocomplete="off">' +
+      '<div class="icon-emoji-picks">' + emojiPicksHtml + '</div>' +
+      bgPickerHtml +
+    '</div>' +
+    '<div id="sheet-icon-panel-url" class="icon-mode-panel' + (sheetIconDraft.mode === 'url' ? '' : ' hidden') + '">' +
+      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-url">图标图片网址</label><span id="sheet-edit-icon-url-count" class="sheet-char-count">' + sheetIconDraft.url.length + '/512</span></div>' +
+      '<input id="sheet-edit-icon-url" class="sheet-input" type="url" maxlength="512" value="' + esc(sheetIconDraft.url) + '" placeholder="https://example.com/icon.png" autocomplete="off" spellcheck="false">' +
+      '<div class="sheet-hint">支持 http:// 或 https:// 图片地址，加载失败时自动回退内置矢量图标</div>' +
+    '</div>' +
+  '</div>';
+  const editPaneHtml = '<div id="sheet-pane-edit" class="sheet-tab-pane' + (activeTab === 'edit' ? '' : ' hidden') + '">' +
+    '<div class="sheet-section sheet-edit-box">' +
+      '<div class="sheet-label">编辑卡片信息</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-name">卡片标题</label><span id="sheet-edit-name-count" class="sheet-char-count">' + eff.name.length + '/60</span></div>' +
+        '<input id="sheet-edit-name" class="sheet-input" type="text" maxlength="60" value="' + esc(eff.name) + '" placeholder="' + esc(s.name) + '" autocomplete="off">' +
+        '<div class="sheet-hint">默认标题：' + esc(s.name) + '</div>' +
+      '</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-desc">卡片描述</label><span id="sheet-edit-desc-count" class="sheet-char-count">' + eff.desc.length + '/160</span></div>' +
+        '<input id="sheet-edit-desc" class="sheet-input" type="text" maxlength="160" value="' + esc(eff.desc) + '" placeholder="' + esc(s.desc) + '" autocomplete="off">' +
+        '<div class="sheet-hint">默认描述：' + esc(s.desc) + '</div>' +
+      '</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-url">点击进入网址（跳转地址）</label><span id="sheet-edit-url-count" class="sheet-char-count">' + eff.url.length + '/512</span></div>' +
+        '<input id="sheet-edit-url" class="sheet-input" type="url" maxlength="512" value="' + esc(eff.url) + '" placeholder="' + esc(s.url) + '" autocomplete="off" spellcheck="false">' +
+        '<div class="sheet-hint">仅修改点击卡片后打开的业务网址，不影响后台巡检探活地址</div>' +
+      '</div>' +
+      iconEditorHtml +
+      '<div id="sheet-edit-error" class="sheet-edit-error hidden"></div>' +
+      '<div class="sheet-edit-actions">' +
+        '<button id="btn-sheet-save-card" class="btn btn-sm btn-primary" type="button" data-sheet-save-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + (sheetSaving ? '保存中...' : '保存修改') + '</button>' +
+        (eff.hasOverride ? '<button id="btn-sheet-reset-card" class="btn btn-sm btn-warn" type="button" data-sheet-reset-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>恢复默认</button>' : '') +
+        '<button id="btn-sheet-cancel-edit" class="btn btn-sm" type="button" data-sheet-cancel-edit="1"' + (sheetSaving ? ' disabled' : '') + '>取消</button>' +
+        deleteCustomBtn +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  const tabsHtml = '<div class="sheet-tabs" role="tablist">' +
+    '<button class="sheet-tab-btn' + (activeTab === 'overview' ? ' active' : '') + '" type="button" data-sheet-tab="overview">概览与操作</button>' +
+    '<button class="sheet-tab-btn' + (activeTab === 'monitor' ? ' active' : '') + '" type="button" data-sheet-tab="monitor">监控与策略</button>' +
+    '<button class="sheet-tab-btn' + (activeTab === 'edit' ? ' active' : '') + '" type="button" data-sheet-tab="edit">编辑卡片</button>' +
+  '</div>';
+  const defaultUrlNote = eff.hasUrlOverride
+    ? '<div class="sheet-default-url-note"><span class="sheet-default-url-tag">默认入口：</span><code class="sheet-default-url-code" data-copy="' + esc(s.url) + '" title="点击复制默认入口地址">' + esc(s.url) + '</code></div>'
+    : '';
+  const overviewPaneHtml = '<div id="sheet-pane-overview" class="sheet-tab-pane' + (activeTab === 'overview' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px">' +
+    '<div id="sheet-monitor-overview" class="sheet-section"></div>' +
+    '<div class="sheet-section"><div class="sheet-label">访问地址' + (eff.hasUrlOverride ? ' <span class="chip custom-url-chip">已自定义</span>' : '') + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code>' + defaultUrlNote + '</div>' +
+    '<div class="sheet-section"><div class="sheet-label">功能介绍</div><div class="sheet-text">' + esc(s.detail) + '</div></div>' +
+    '<div class="sheet-section"><div class="sheet-label">使用与运维要点</div><div class="sheet-text">' + esc(s.tip) + '</div></div>' +
+    (s.cli ? '<div class="sheet-section"><div class="sheet-label">关联终端命令</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>' : '') +
+    '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">打开服务 ↗</a>' + actBtns + '</div>' +
+  '</div>';
+  const monitorPaneHtml = '<div id="sheet-pane-monitor" class="sheet-tab-pane' + (activeTab === 'monitor' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px"></div>';
+  sheetEl.innerHTML = '<div class="sheet-head">' +
+    '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + (s.hostChip ? ('<span class="chip">' + esc(s.hostChip) + '</span>') : '') + (s.auth ? ('<span class="chip' + authChipCls + '">' + esc(s.auth) + '</span>') : '') + '</div></div>' +
+    '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-edit-toggle" data-sheet-edit-toggle="1">' + (sheetEditMode ? '收起编辑' : '编辑卡片') + '</button><button class="btn btn-sm" type="button" id="btn-sheet-close">关闭</button></div>' +
+    '</div>' +
+    tabsHtml + overviewPaneHtml + monitorPaneHtml + editPaneHtml;
+  sheetEl.classList.add('open');
+  backdropEl.classList.add('open');
+  sheetEl.setAttribute('aria-hidden', 'false');
+  if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.onSheetOpened === 'function') {
+    window.PortalMonitor.onSheetOpened(s.id, activeTab);
+  }
+  syncLoadedFavicons(document.getElementById('sheet-icon-preview'));
+  if (sheetEditMode) {
+    const nameInput = document.getElementById('sheet-edit-name');
+    if (nameInput && typeof nameInput.focus === 'function') nameInput.focus();
+  }
+}
+backdropEl.addEventListener('click', closeSheet);
+if (sheetEl && typeof sheetEl.addEventListener === 'function') {
+  sheetEl.addEventListener('input', e => {
+    const target = e.target;
+    if (!target) return;
+    if (target.id === 'sheet-edit-name') {
+      const c = document.getElementById('sheet-edit-name-count');
+      if (c) c.textContent = String(target.value.length) + '/60';
+      setSheetEditError('');
+    } else if (target.id === 'sheet-edit-desc') {
+      const c = document.getElementById('sheet-edit-desc-count');
+      if (c) c.textContent = String(target.value.length) + '/160';
+      setSheetEditError('');
+    } else if (target.id === 'sheet-edit-url') {
+      const c = document.getElementById('sheet-edit-url-count');
+      if (c) c.textContent = String(target.value.length) + '/512';
+      setSheetEditError('');
+      if (sheetIconDraft.mode === 'auto') updateSheetIconPreview();
+    } else if (target.id === 'sheet-edit-icon-emoji') {
+      sheetIconDraft.emoji = String(target.value || '');
+      const c = document.getElementById('sheet-edit-icon-emoji-count');
+      if (c) c.textContent = String(target.value.length) + '/16';
+      syncSheetIconEmojiActive();
+      setSheetEditError('');
+      updateSheetIconPreview();
+    } else if (target.id === 'sheet-edit-icon-url') {
+      sheetIconDraft.url = String(target.value || '');
+      const c = document.getElementById('sheet-edit-icon-url-count');
+      if (c) c.textContent = String(target.value.length) + '/512';
+      setSheetEditError('');
+      updateSheetIconPreview();
+    }
+  });
+  sheetEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target && (e.target.id === 'sheet-edit-name' || e.target.id === 'sheet-edit-desc' || e.target.id === 'sheet-edit-url' || e.target.id === 'sheet-edit-icon-emoji' || e.target.id === 'sheet-edit-icon-url')) {
+      e.preventDefault();
+      if (currentSheetSvcId) saveCardOverrideFromSheet(currentSheetSvcId);
+    }
+  });
+}
+
+function renderCardPrefsGrid() {
+  if (typeof isCardDragging === 'function' && isCardDragging()) {
+    deferredDragRender = true;
+    return false;
+  }
+  renderServices();
+  applyFilters();
+  return true;
+}
+
+function syncCardPrefsUi(opts) {
+  if (!renderCardPrefsGrid()) return;
+  if (opts && opts.skipSheet) return;
+  if (currentSheetSvcId && sheetEl && sheetEl.classList.contains('open')) {
+    const curTab = (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.getState === 'function')
+      ? window.PortalMonitor.getState().activeSheetTab
+      : (sheetEditMode ? 'edit' : 'overview');
+    if ((opts && opts.forceSheet) || (!sheetEditMode && curTab !== 'edit')) {
+     const keepEdit = Boolean(opts && opts.keepEdit && sheetEditMode);
+     openSheet(currentSheetSvcId, {
+       edit: keepEdit,
+        tab: keepEdit ? 'edit' : ((curTab === 'monitor' || curTab === 'models') ? curTab : 'overview')
+     });
+   }
+  }
+}
+
+function recomputeCardPrefsFromConfirmed() {
+  const next = cloneCardPrefs(confirmedCardPrefs);
+  for (const item of cardPrefsPendingOptimistic) {
+    try { item.apply(next); } catch {}
+  }
+  cardPrefs = next;
+}
+
+async function postCardPrefs(payload) {
+  if (typeof fetchJsonWithTimeout !== 'function') throw new Error('接口不可用');
+  const { res, data } = await fetchJsonWithTimeout('/api/actions/card-prefs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Portal-Action': '1' },
+    body: JSON.stringify(payload)
+  }, 12000);
+  if (!res.ok || !data || !data.ok || !data.prefs) {
+    throw new Error((data && data.error) || ('HTTP ' + res.status));
+  }
+  return normalizeCardPrefs(data.prefs);
+}
+
+function persistCardPrefs(payload, opts) {
+  const applyOptimistic = opts && typeof opts.applyOptimistic === 'function' ? opts.applyOptimistic : null;
+  let opToken = null;
+  if (applyOptimistic) {
+    opToken = ++cardPrefsOpSeq;
+    cardPrefsPendingOptimistic.push({ token: opToken, apply: applyOptimistic });
+    applyOptimistic(cardPrefs);
+    syncCardPrefsUi({ forceSheet: false });
+  }
+  cardPrefsInFlightWrites += 1;
+  cardPrefsWriteSeq += 1;
+  const task = cardPrefsWriteQueue.then(async () => {
+    try {
+      const serverPrefs = await postCardPrefs(payload);
+      confirmedCardPrefs = cloneCardPrefs(serverPrefs);
+      saveCardPrefsToCache(confirmedCardPrefs);
+      if (opToken !== null) {
+        cardPrefsPendingOptimistic = cardPrefsPendingOptimistic.filter(x => x.token !== opToken);
+      }
+      recomputeCardPrefsFromConfirmed();
+      return cloneCardPrefs(confirmedCardPrefs);
+    } catch (err) {
+      if (opToken !== null) {
+        cardPrefsPendingOptimistic = cardPrefsPendingOptimistic.filter(x => x.token !== opToken);
+      }
+      recomputeCardPrefsFromConfirmed();
+      throw err;
+    } finally {
+      cardPrefsWriteSeq += 1;
+      cardPrefsInFlightWrites = Math.max(0, cardPrefsInFlightWrites - 1);
+    }
+  });
+  cardPrefsWriteQueue = task.then(() => {}, () => {});
+  return task;
+}
+
+async function loadCardPrefs() {
+  if (typeof fetchJsonWithTimeout !== 'function') return;
+  if (cardPrefsInFlightWrites > 0) return;
+  const reqSeq = cardPrefsWriteSeq;
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/card-prefs?t=' + Date.now(), {}, 10000);
+    if (!res.ok || !data || !data.ok || !data.prefs) return;
+    if (cardPrefsInFlightWrites > 0 || reqSeq !== cardPrefsWriteSeq) return;
+    const next = normalizeCardPrefs(data.prefs);
+    confirmedCardPrefs = cloneCardPrefs(next);
+    const changed = JSON.stringify(next) !== JSON.stringify(cardPrefs);
+    cardPrefs = cloneCardPrefs(next);
+    saveCardPrefsToCache(cardPrefs);
+    if (changed) {
+      if (typeof isCardDragging === 'function' && isCardDragging()) {
+        deferredDragRender = true;
+      } else {
+        syncCardPrefsUi({ forceSheet: false });
+      }
+    }
+  } catch {}
+}
+
+async function persistGroupOrder(group, nextOrder) {
+  const orderCopy = nextOrder.slice();
+  try {
+    await persistCardPrefs({ order: { [group]: orderCopy } }, {
+      applyOptimistic(prefs) {
+        prefs.order[group] = orderCopy.slice();
+      }
+    });
+    syncCardPrefsUi({ forceSheet: false });
+    cardPrefsToast('已保存卡片顺序');
+  } catch (e) {
+    syncCardPrefsUi({ forceSheet: false });
+    cardPrefsToast('保存卡片顺序失败：' + ((e && e.message) || '网络异常'));
+  }
+}
+
+async function resetGroupOrder(group, btnEl) {
+  if (!getAllowedCardPrefGroups().includes(group)) return;
+  if (btnEl && btnEl.disabled) return;
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '恢复中...'; }
+  try {
+    await persistCardPrefs({ reset: 'order', group });
+    syncCardPrefsUi({ forceSheet: false });
+    cardPrefsToast('已恢复默认排序');
+  } catch (e) {
+    syncCardPrefsUi({ forceSheet: false });
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '恢复默认排序'; }
+    cardPrefsToast('恢复默认排序失败：' + ((e && e.message) || '网络异常'));
+  }
+}
+
+async function saveCardOverrideFromSheet(svcId) {
+  if (sheetSaving) return;
+  const svc = getAllServices().find(x => x.id === svcId);
+  if (!svc) return;
+  const nameInput = document.getElementById('sheet-edit-name');
+  const descInput = document.getElementById('sheet-edit-desc');
+  const urlInput = document.getElementById('sheet-edit-url');
+  const emojiInput = document.getElementById('sheet-edit-icon-emoji');
+  const iconUrlInput = document.getElementById('sheet-edit-icon-url');
+  const rawName = nameInput ? nameInput.value : '';
+  const rawDesc = descInput ? descInput.value : '';
+  const rawUrl = urlInput ? urlInput.value : '';
+  const mode = (sheetIconDraft && sheetIconDraft.mode) || 'auto';
+  let rawIcon = '';
+  let rawIconBg = '';
+  if (mode === 'preset') {
+    rawIcon = 'preset:' + ((sheetIconDraft && sheetIconDraft.preset) || 'globe');
+    rawIconBg = (sheetIconDraft && sheetIconDraft.bg) ? sheetIconDraft.bg : '';
+  } else if (mode === 'emoji') {
+    const emojiVal = (emojiInput && typeof emojiInput.value === 'string' && emojiInput.value !== '') ? emojiInput.value : ((sheetIconDraft && sheetIconDraft.emoji) || '');
+    if (!emojiVal.trim()) {
+      const msg = '请输入 Emoji 图标或切换其他图标模式';
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    rawIcon = 'emoji:' + emojiVal.trim();
+    rawIconBg = (sheetIconDraft && sheetIconDraft.bg) ? sheetIconDraft.bg : '';
+  } else if (mode === 'url') {
+    const iconUrlVal = (iconUrlInput && typeof iconUrlInput.value === 'string' && iconUrlInput.value !== '') ? iconUrlInput.value : ((sheetIconDraft && sheetIconDraft.url) || '');
+    if (!iconUrlVal.trim()) {
+      const msg = '请输入图标图片网址（http:// 或 https://）';
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    rawIcon = 'url:' + iconUrlVal.trim();
+    rawIconBg = '';
+  }
+  const v = validateCardOverride(rawName, rawDesc, rawUrl, rawIcon, rawIconBg);
+  if (!v.ok) {
+    setSheetEditError(v.error);
+    cardPrefsToast(v.error);
+    return;
+  }
+  const sendName = (!v.name || v.name === svc.name) ? '' : v.name;
+  const sendDesc = (!v.desc || v.desc === svc.desc) ? '' : v.desc;
+  const sendUrl = (!v.url || v.url === svc.url) ? '' : v.url;
+  const sendIcon = v.icon || '';
+  const sendIconBg = v.iconBg || '';
+  const reqSessionId = currentSheetSessionId;
+  const targetSvcId = svc.id;
+  sheetSaving = true;
+  setSheetEditError('');
+  updateSheetSavingUi();
+  try {
+    await persistCardPrefs({ patchOverride: { id: targetSvcId, name: sendName, desc: sendDesc, url: sendUrl, icon: sendIcon, iconBg: sendIconBg } });
+    renderCardPrefsGrid();
+    if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+      sheetSaving = false;
+      sheetEditMode = false;
+      openSheet(targetSvcId, { edit: false });
+    }
+    cardPrefsToast('已保存卡片信息');
+  } catch (e) {
+    renderCardPrefsGrid();
+    const errMsg = (e && e.message) || '网络异常';
+    if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+      sheetSaving = false;
+      updateSheetSavingUi();
+      setSheetEditError('保存失败：' + errMsg);
+    }
+    cardPrefsToast('保存卡片信息失败：' + errMsg);
+  }
+}
+
+async function resetCardOverrideFromSheet(svcId) {
+  if (sheetSaving || !svcId) return;
+  const reqSessionId = currentSheetSessionId;
+  const targetSvcId = svcId;
+  sheetSaving = true;
+  setSheetEditError('');
+  updateSheetSavingUi();
+  try {
+    await persistCardPrefs({ reset: 'override', id: targetSvcId });
+    renderCardPrefsGrid();
+    if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+      sheetSaving = false;
+      sheetEditMode = false;
+      openSheet(targetSvcId, { edit: false });
+    }
+    cardPrefsToast('已保存卡片信息');
+  } catch (e) {
+    renderCardPrefsGrid();
+    const errMsg = (e && e.message) || '网络异常';
+    if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+      sheetSaving = false;
+      updateSheetSavingUi();
+      setSheetEditError('恢复默认失败：' + errMsg);
+    }
+    cardPrefsToast('恢复默认失败：' + errMsg);
+  }
+}
+
+// 8. Fetch Helpers & Live Execution Drawer
+async function fetchJsonWithTimeout(url, opts = {}, timeoutMs = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { cache: 'no-store', ...opts, signal: ctrl.signal });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : {}; } catch { data = { ok: false, error: '返回非 JSON（HTTP ' + res.status + '）' }; }
+    return { res, data };
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('请求超时（>' + Math.round(timeoutMs / 1000) + 's）');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function fmtAge(iso) {
+  if (!iso) return '未知';
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return '刚刚';
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return '刚刚';
+  if (mins < 60) return mins + '分钟前';
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + '小时' + (mins % 60 ? (mins % 60) + '分' : '') + '前';
+  return Math.floor(hrs / 24) + '天前';
+}
+function fmtClockSec(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+async function checkExecutorHealth() {
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  if (pc && !pc.isModuleEnabled('opsConsole')) return false;
+  const pill = document.getElementById('exec-pill');
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/health', {}, 5000);
+    if (res.ok && data && data.ok) {
+      pill.className = 'exec-pill ok';
+      pill.textContent = '执行器在线 · ' + data.actions + ' 项';
+      pill.title = '127.0.0.1:8089 已连通，运行中任务：' + (data.runningJobs || 0);
+      return true;
+    }
+    pill.className = 'exec-pill err';
+    pill.textContent = '执行器异常 (' + res.status + ')';
+    pill.title = (data && data.error) || '执行器返回异常';
+    return false;
+  } catch (e) {
+    pill.className = 'exec-pill err';
+    pill.textContent = '执行器不可达';
+    pill.title = e.message || '请检查门户后端服务与执行器状态';
+    return false;
+  }
+}
+function renderDrawer(job) {
+  const drawer = document.getElementById('runner-drawer');
+  const dock = typeof window !== 'undefined' ? window.PortalDock : null;
+  if (!dock || dock.shouldShowExpanded()) {
+    drawer.classList.add('open');
+  }
+  document.getElementById('term-title').textContent = job.title || job.actionId;
+  const st = document.getElementById('term-status');
+  st.className = 'term-status ' + job.status;
+  const statusText = job.status === 'running' ? '执行中...' :
+    (job.status === 'succeeded' ? '成功 (exit 0)' :
+      (job.status === 'warning' ? '巡检完成 · 有待处理项' :
+        (job.timedOut ? '超时终止 (exit 124)' : (job.cancelled ? '已手动终止' : '失败 (exit ' + job.exitCode + ')'))));
+  st.textContent = statusText;
+  document.getElementById('btn-stop-job').classList.toggle('hidden', !(job.status === 'running' && job.cancellable !== false));
+  const sec = ((job.durationMs || 0) / 1000).toFixed(1) + 's';
+  document.getElementById('term-meta').textContent = '#' + job.id + ' · ' + sec + (job.actor ? ' · ' + job.actor : '');
+  if (dock && typeof dock.syncJob === 'function') {
+    dock.syncJob(job, { forceOpen: false });
+  } else {
+    const pre = document.getElementById('term-out');
+    pre.textContent = job.output || (job.status === 'running' ? '⏳ 任务已启动，等待脚本输出...' : '(无输出)');
+    pre.scrollTop = pre.scrollHeight;
+  }
+}
+function renderHistory() {
+  document.getElementById('term-history').innerHTML = jobHistoryCache.slice(0, 8).map(j => {
+    const icon = j.status === 'running' ? '⏳' : (j.status === 'succeeded' ? '✓' : (j.status === 'warning' ? '⚠' : '✕'));
+    return '<button class="hist-pill' + (j.id === activeJobId ? ' active' : '') + '" data-job-id="' + esc(j.id) + '" type="button">' + icon + ' ' + esc(j.title) + '</button>';
+  }).join('');
+  if (typeof window !== 'undefined' && window.PortalDock && typeof window.PortalDock.syncHistory === 'function') {
+    window.PortalDock.syncHistory(jobHistoryCache.length);
+  }
+}
+async function hydrateJobs() {
+  if (!portalModOn('opsConsole')) return;
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/jobs', {}, 6000);
+    if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) return;
+    jobHistoryCache.length = 0;
+    data.items.slice(0, 8).forEach(j => jobHistoryCache.push(j));
+    renderHistory();
+    const running = jobHistoryCache.find(j => j.status === 'running');
+    if (running) {
+      activeJobId = running.id;
+      pollJob(running.id);
+    }
+  } catch {}
+}
+function applyIncomingJobUpdate(rawJob) {
+  if (!rawJob || !rawJob.id) return null;
+  const dock = typeof window !== 'undefined' ? window.PortalDock : null;
+  const idx = jobHistoryCache.findIndex(x => x.id === rawJob.id);
+  const prevJob = idx >= 0 ? jobHistoryCache[idx] : null;
+  const isDelta = typeof rawJob.outputDelta === 'string' && typeof rawJob.output !== 'string';
+  const incoming = Object.assign({}, prevJob || {}, rawJob);
+  if (isDelta) {
+    delete incoming.output;
+  }
+  let mergedOutput;
+  if (activeJobId === incoming.id) {
+    if (dock && typeof dock.syncJob === 'function') {
+      renderDrawer(incoming);
+      mergedOutput = typeof dock.getOutput === 'function' ? dock.getOutput(incoming.id) : incoming.output;
+    } else {
+      if (isDelta) {
+        const prevOut = (prevJob && typeof prevJob.output === 'string') ? prevJob.output : '';
+        const offset = Number(rawJob.outputOffset);
+        const resetFromStart = !Number.isFinite(offset) || offset === 0;
+        if (resetFromStart) mergedOutput = rawJob.outputDelta;
+        else if (offset >= prevOut.length) mergedOutput = prevOut + rawJob.outputDelta;
+        else if (offset + rawJob.outputDelta.length > prevOut.length) mergedOutput = prevOut + rawJob.outputDelta.slice(prevOut.length - offset);
+        else mergedOutput = prevOut;
+        incoming.output = mergedOutput;
+      } else {
+        mergedOutput = incoming.output;
+      }
+      renderDrawer(incoming);
+    }
+  } else if (isDelta) {
+    if (dock && typeof dock.mergeOutput === 'function') {
+      mergedOutput = dock.mergeOutput(incoming);
+    } else {
+      const prevOut = (prevJob && typeof prevJob.output === 'string') ? prevJob.output : '';
+      const offset = Number(rawJob.outputOffset);
+      const resetFromStart = !Number.isFinite(offset) || offset === 0;
+      if (resetFromStart) mergedOutput = rawJob.outputDelta;
+      else if (offset >= prevOut.length) mergedOutput = prevOut + rawJob.outputDelta;
+      else if (offset + rawJob.outputDelta.length > prevOut.length) mergedOutput = prevOut + rawJob.outputDelta.slice(prevOut.length - offset);
+      else mergedOutput = prevOut;
+    }
+  } else if (typeof rawJob.output === 'string') {
+    if (dock && typeof dock.mergeOutput === 'function') dock.mergeOutput(incoming);
+    mergedOutput = rawJob.output;
+  }
+  const cached = Object.assign({}, incoming);
+  if (typeof mergedOutput === 'string') cached.output = mergedOutput;
+  if (idx >= 0) jobHistoryCache[idx] = cached; else jobHistoryCache.unshift(cached);
+  renderHistory();
+  return { job: cached, prevStatus: prevJob ? prevJob.status : null };
+}
+async function loadJobFullDetail(jobId) {
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/jobs/' + encodeURIComponent(jobId), {}, 10000);
+    if (!res.ok || !data || !data.ok || !data.job) {
+      throw new Error((data && data.error) || ('HTTP ' + res.status));
+    }
+    applyIncomingJobUpdate(data.job);
+  } catch (e) {
+    if (activeJobId === jobId) {
+      showToast('加载历史任务输出失败：' + (e.message || '网络异常'));
+    }
+  }
+}
+async function pollJob(jobId) {
+  clearTimeout(pollTimer);
+  try {
+    const dock = typeof window !== 'undefined' ? window.PortalDock : null;
+    const curOffset = (dock && typeof dock.getOffset === 'function') ? dock.getOffset(jobId) : 0;
+    const pollUrl = '/api/actions/jobs/' + encodeURIComponent(jobId) + (curOffset > 0 ? ('?offset=' + curOffset) : '');
+    const { res, data } = await fetchJsonWithTimeout(pollUrl, {}, 10000);
+    if (!res.ok || !data || !data.ok || !data.job) {
+      throw new Error((data && data.error) || ('HTTP ' + res.status));
+    }
+    pollFailCount = 0;
+    const applied = applyIncomingJobUpdate(data.job);
+    const job = applied.job;
+    if (job.status === 'running') {
+      pollTimer = setTimeout(() => pollJob(jobId), 750);
+    } else if (applied.prevStatus === 'running' || applied.prevStatus === null) {
+      const label = job.status === 'succeeded' ? '执行成功：' : (job.status === 'warning' ? '巡检完成：' : (job.timedOut ? '执行超时：' : '执行失败：'));
+      showToast(label + job.title);
+      checkExecutorHealth();
+      if (job.refreshHealth) refreshAll(false, true);
+    }
+  } catch (e) {
+    pollFailCount++;
+    if (pollFailCount <= 6 && activeJobId === jobId) {
+      document.getElementById('term-meta').textContent = '网络波动，正在重连 (' + pollFailCount + '/6)...';
+      pollTimer = setTimeout(() => pollJob(jobId), 1500);
+    } else {
+      document.getElementById('term-status').className = 'term-status failed';
+      document.getElementById('term-status').textContent = '连接中断';
+      document.getElementById('btn-stop-job').classList.add('hidden');
+      showToast('拉取执行输出失败：' + e.message);
+    }
+  }
+}
+async function cancelActiveJob() {
+  if (!activeJobId) return;
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/jobs/' + encodeURIComponent(activeJobId) + '/cancel', {
+      method: 'POST',
+      headers: { 'X-Portal-Action': '1' }
+    }, 8000);
+    if (res.ok && data && data.job) {
+      showToast('已发送终止指令');
+      pollJob(activeJobId);
+    } else {
+      showToast((data && data.error) || '终止失败');
+    }
+  } catch (e) {
+    showToast('终止请求失败：' + e.message);
+  }
+}
+async function runAction(actionId, params = {}) {
+  closeSheet();
+  clearTimeout(pollTimer);
+  pollFailCount = 0;
+  const drawer = document.getElementById('runner-drawer');
+  if (typeof window !== 'undefined' && window.PortalDock && typeof window.PortalDock.onJobStart === 'function') {
+    window.PortalDock.onJobStart(actionId);
+  } else {
+    drawer.classList.add('open');
+  }
+  document.getElementById('term-title').textContent = actionId;
+  document.getElementById('term-status').className = 'term-status running';
+  document.getElementById('term-status').textContent = '提交中...';
+  document.getElementById('term-meta').textContent = 'POST /api/actions/run';
+  document.getElementById('btn-stop-job').classList.add('hidden');
+  document.getElementById('term-out').textContent = '⏳ 正在连接指令执行器并启动任务...';
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/actions/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Portal-Action': '1' },
+      body: JSON.stringify({ action: actionId, params })
+    }, 15000);
+    if (!res.ok || !data || !data.ok) {
+      document.getElementById('term-status').className = 'term-status failed';
+      document.getElementById('term-status').textContent = '拒绝 (' + res.status + ')';
+      document.getElementById('term-out').textContent = (data && data.error) || '请求被拒绝，请检查当前部署的鉴权状态或指令执行权限。';
+      return;
+    }
+    activeJobId = data.job.id;
+    const existingIdx = jobHistoryCache.findIndex(x => x.id === data.job.id);
+    const existing = existingIdx >= 0 ? jobHistoryCache[existingIdx] : null;
+    if (existing && typeof existing.output === 'string' && existing.output.length > (data.job.output || '').length) {
+      const mergedStart = Object.assign({}, data.job, { output: existing.output });
+      jobHistoryCache[existingIdx] = mergedStart;
+      renderDrawer(mergedStart);
+    } else {
+      if (existingIdx >= 0) jobHistoryCache[existingIdx] = data.job; else jobHistoryCache.unshift(data.job);
+      renderDrawer(data.job);
+    }
+    renderHistory();
+    pollJob(data.job.id);
+  } catch (e) {
+    document.getElementById('term-status').className = 'term-status failed';
+    document.getElementById('term-status').textContent = '连接失败';
+    document.getElementById('term-out').textContent = '无法连接指令执行器：' + e.message + '\n\n排查建议：\n1. 确认 Personal Portal 服务进程运行正常\n2. 如经反向代理访问，请核对反代与鉴权配置\n3. 检查 /api/actions 路由是否可达';
+    showToast('连接执行器失败：' + e.message);
+    checkExecutorHealth();
+  }
+}
+
+// 9. Real-Time Live Probing & Honest Health Telemetry
+function inferAlertAction(x) {
+  if (x.action_id) return { id: x.action_id, label: x.action_label || '快速执行' };
+  const raw = (x.raw || '') + ' ' + (x.fix || '');
+  if (/Daily-321|backup 321/i.test(raw)) return { id: 'backup_321', label: '补跑 3-2-1 备份' };
+  if (/Immich|immich/i.test(raw)) return { id: 'backup_immich', label: '补跑 Immich 备份' };
+  if (/Restore-Drill|backup drill/i.test(raw)) return { id: 'backup_drill', label: '立即还原演练' };
+  if (/memory limit|docker-limits/i.test(raw)) return { id: 'limits', label: '一键补齐限额' };
+  if (/Docker-Guard/i.test(raw)) return { id: 'docker_status', label: '查 Docker 守护' };
+  return { id: 'health', label: '立即复检' };
+}
+
+function updateServiceDots() {
+  const svcMap = latestLiveStatus && latestLiveStatus.services ? latestLiveStatus.services : null;
+  const tsLabel = latestLiveStatus ? fmtClockSec(latestLiveStatus.checkedAt) : '';
+  document.querySelectorAll('.svc-card[data-probe]').forEach(card => {
+    const id = card.getAttribute('data-probe');
+    const isCollab = card.getAttribute('data-svc-group') === 'collab';
+    const dot = card.querySelector('.live-dot');
+    const badge = card.querySelector('.svc-live-badge');
+    if (!dot) return;
+    dot.classList.remove('up', 'warn', 'down', 'unknown', 'paused', 'maintenance', 'pending');
+    card.classList.remove('is-down', 'is-collab-down');
+    if (badge) badge.innerHTML = '';
+    // Never show green if live probe failed or is unavailable
+    if (liveStatusError || !svcMap || !svcMap[id]) {
+      dot.classList.add('unknown');
+      dot.title = liveStatusError ? ('实时探活失败：' + liveStatusError) : '等待实时探活...';
+      return;
+    }
+    const st = svcMap[id];
+    const stState = st.paused ? 'paused' : (st.state || (st.ok ? 'up' : 'down'));
+    if (stState === 'paused') {
+      dot.classList.add('paused');
+      dot.title = '监控已暂停';
+      if (badge) badge.innerHTML = '<span class="chip paused">已暂停</span>';
+    } else if (stState === 'maintenance') {
+      dot.classList.add('maintenance');
+      dot.title = '维护静音中';
+      if (badge) badge.innerHTML = '<span class="chip maintenance">维护中</span>';
+    } else if (stState === 'pending') {
+      dot.classList.add('pending');
+      dot.title = '探测重试中 · ' + (st.error || ('HTTP ' + (st.status || ''))) + (tsLabel ? (' (' + tsLabel + ')') : '');
+      if (badge) badge.innerHTML = '<span class="chip warn" title="' + esc(st.error || '') + '">重试中</span>';
+    } else if (stState === 'unknown') {
+      dot.classList.add('unknown');
+      dot.title = '等待首次探测...';
+      if (badge) badge.innerHTML = '<span class="chip">待检</span>';
+    } else if (stState === 'up' || (st.ok && stState !== 'down')) {
+      dot.classList.add('up');
+      dot.title = '实时在线 · HTTP ' + st.status + ' · ' + st.latencyMs + 'ms (' + tsLabel + ')';
+      if (badge) badge.innerHTML = st.latencyMs != null ? ('<span class="chip latency">' + st.latencyMs + 'ms</span>') : '';
+    } else if (isCollab || st.tier === 'collab') {
+      dot.classList.add('warn');
+      card.classList.add('is-collab-down');
+      dot.title = '共享服务暂不可达 · ' + (st.error || ('HTTP ' + st.status)) + ' (' + tsLabel + ')';
+      if (badge) badge.innerHTML = '<span class="chip warn" title="' + esc(st.error || '') + '">暂不可达</span>';
+    } else {
+      dot.classList.add('down');
+      card.classList.add('is-down');
+      dot.title = '实时不可达 · ' + (st.error || ('HTTP ' + st.status)) + ' (' + tsLabel + ')';
+      if (badge) badge.innerHTML = '<span class="chip down" title="' + esc(st.error || '') + '">不可达</span>';
+    }
+  });
+  if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.patchAllCards === 'function') {
+    window.PortalMonitor.patchAllCards();
+  }
+}
+
+function isCollabSourceError(live) {
+  if (!live) return false;
+  if (!portalModOn('collabSites')) return false;
+  if (live.collabSource === 'error') return true;
+  const cfg = (typeof window !== 'undefined' && window.PortalConfig && typeof window.PortalConfig.get === 'function')
+    ? window.PortalConfig.get()
+    : null;
+  const collabMode = (cfg && cfg.collab && cfg.collab.mode) ? cfg.collab.mode : 'file';
+  return collabMode === 'file' && live.collabSource !== 'file';
+}
+
+function computeHeroPillState(live, d, liveStatusErr, snapshotStale) {
+  const liveOffline = live ? (live.offline || 0) : 0;
+  const collabTotal = live ? (live.collabTotal || 0) : 0;
+  const collabOnline = live ? (live.collabOnline || 0) : 0;
+  const collabOffline = live ? (live.collabOffline || 0) : 0;
+  const collabSourceError = isCollabSourceError(live);
+  const snapshotAlerts = d ? (d.alert_count || 0) : 0;
+  const snapshotExtAlerts = d ? (d.external_alert_count || 0) : 0;
+
+  if (liveStatusErr) {
+    return { className: 'status-pill alert', text: '实时探活不可达 · 无法确认服务在线（' + liveStatusErr + '）', collabSourceError: false };
+  }
+  if (live && liveOffline > 0) {
+    return { className: 'status-pill alert', text: '实时探活发现 ' + liveOffline + ' 项核心服务不可达（在线 ' + live.online + '/' + live.total + '）', collabSourceError };
+  }
+  if (d && snapshotAlerts > 0) {
+    return { className: 'status-pill alert', text: '实时服务 ' + (live ? (live.online + '/' + live.total + ' 在线') : '探测中') + ' · 巡检发现 ' + snapshotAlerts + ' 项待处理', collabSourceError };
+  }
+  if (live && liveOffline === 0 && snapshotAlerts === 0 && (collabOffline > 0 || collabSourceError || snapshotExtAlerts > 0)) {
+    if (collabSourceError) {
+      return { className: 'status-pill warn', text: '核心主权 ' + live.online + '/' + live.total + ' 在线 · 外部共享清单异常', collabSourceError: true };
+    }
+    const extReason = collabOffline > 0
+      ? ('共享服务 ' + collabOffline + ' 项不可达')
+      : ('巡检记录 ' + snapshotExtAlerts + ' 项异常');
+    return { className: 'status-pill warn', text: '核心主权 ' + live.online + '/' + live.total + ' 全部在线 · 外部共享故障（' + extReason + '）', collabSourceError: false };
+  }
+  if (!live && d && snapshotAlerts === 0 && snapshotExtAlerts > 0) {
+    return { className: 'status-pill warn', text: '外部共享故障 · 巡检记录 ' + snapshotExtAlerts + ' 项异常（实时探活中）', collabSourceError: false };
+  }
+  if (live && liveOffline === 0 && snapshotStale) {
+    return { className: 'status-pill warn', text: '实时探活 ' + live.online + '/' + live.total + ' 全部在线 · 深度巡检快照偏旧', collabSourceError: false };
+  }
+  if (live && liveOffline === 0) {
+    const text = collabTotal > 0
+      ? ('全链路健康 · 核心 ' + live.online + '/' + live.total + ' + 共享 ' + collabOnline + '/' + collabTotal + ' 全部在线')
+      : ('全链路健康 · 实时探活 ' + live.online + '/' + live.total + ' 全部在线');
+    return { className: 'status-pill ok', text, collabSourceError: false };
+  }
+  return { className: 'status-pill', text: '正在实时探测全部服务可达性...', collabSourceError: false };
+}
+
+function extractSnapshotCollabHost(item) {
+  if (!item || typeof item !== 'object') return null;
+  const titleText = String(item.title || '');
+  const causeText = String(item.cause || '');
+  const rawText = String(item.raw || '');
+  const isManifestIssue = /^\[COLLAB-SOURCE\]|MANIFEST|CATALOG/i.test(rawText) || /服务清单|共享清单|协作清单/.test(titleText);
+  if (isManifestIssue) return null;
+  if (typeof item.host === 'string' && item.host.trim()) {
+    return item.host.trim().toLowerCase();
+  }
+  if (typeof item.id === 'string' && /^collab:(.+)$/i.test(item.id.trim())) {
+    return item.id.trim().slice('collab:'.length).trim().toLowerCase();
+  }
+  const isCollabProbeItem = /^\[COLLAB\]/i.test(rawText) || /(?:共享|协作)服务不可达/.test(titleText);
+  if (!isCollabProbeItem) return null;
+  const rawHostMatch = rawText.match(/\(@[^\s·()]+\s*·\s*([A-Za-z0-9.-]+)\)/);
+  if (rawHostMatch) return rawHostMatch[1].toLowerCase();
+  const rawIdMatch = rawText.match(/\bcollab:([A-Za-z0-9.-]+)/i);
+  if (rawIdMatch) return rawIdMatch[1].toLowerCase();
+  const causeHostMatch = causeText.match(/@[^\s·()]+\s*·\s*([A-Za-z0-9.-]+)/);
+  if (causeHostMatch) return causeHostMatch[1].toLowerCase();
+  return null;
+}
+
+function filterExternalSnapshotAlerts(externalAlertsDetail, live, liveStatusErr) {
+  const items = Array.isArray(externalAlertsDetail) ? externalAlertsDetail : [];
+  const liveOfflineHosts = new Set();
+  const liveConfirmedOnlineHosts = new Set();
+  const collabSourceError = isCollabSourceError(live);
+  const canTrustLive = Boolean(!liveStatusErr && live && !collabSourceError);
+
+  if (canTrustLive && Array.isArray(live.collabOfflineList)) {
+    for (const entry of live.collabOfflineList) {
+      if (entry && typeof entry.host === 'string' && entry.host.trim()) {
+        liveOfflineHosts.add(entry.host.trim().toLowerCase());
+      }
+      if (entry && typeof entry.id === 'string' && /^collab:(.+)$/i.test(entry.id.trim())) {
+        liveOfflineHosts.add(entry.id.trim().slice('collab:'.length).trim().toLowerCase());
+      }
+    }
+  }
+
+  if (canTrustLive && live.collabSource === 'file' && live.services && typeof live.services === 'object') {
+    for (const [id, svc] of Object.entries(live.services)) {
+      if (/^collab:(.+)$/i.test(id) && svc && svc.ok === true) {
+        liveConfirmedOnlineHosts.add(id.slice('collab:'.length).trim().toLowerCase());
+      }
+    }
+  }
+
+  return items.filter(x => {
+    const host = extractSnapshotCollabHost(x);
+    if (!host) return true;
+    if (liveOfflineHosts.has(host) || liveConfirmedOnlineHosts.has(host)) return false;
+    return true;
+  });
+}
+
+function renderHeroSummary() {
+  const d = latestHealthData;
+  const live = latestLiveStatus;
+  const pill = document.getElementById('status-pill');
+  const checkedEl = document.getElementById('checked-at');
+  const al = document.getElementById('alerts');
+  al.innerHTML = '';
+
+  // 1. Graded live probe: core sovereign outages trigger red alert; collab-only outages degrade to amber warning
+  const collabTotal = live ? (live.collabTotal || 0) : 0;
+  const collabOnline = live ? (live.collabOnline || 0) : 0;
+  const collabSourceError = isCollabSourceError(live);
+  const snapshotAgeMs = d && d.checked_at ? (Date.now() - Date.parse(d.checked_at)) : null;
+    const snapshotStale = snapshotAgeMs !== null && snapshotAgeMs > (6.5 * 3600 * 1000);
+
+  const pillState = computeHeroPillState(live, d, liveStatusError, snapshotStale);
+  pill.className = pillState.className;
+  pill.innerHTML = '<span class="dot"></span>' + esc(pillState.text);
+
+  const metaParts = [];
+  if (live) {
+    const liveRatio = collabTotal > 0
+      ? ('核心 ' + live.online + '/' + live.total + ' · 共享 ' + collabOnline + '/' + collabTotal)
+      : (live.online + '/' + live.total);
+    metaParts.push('实时探活 ' + fmtClockSec(live.checkedAt) + ' (' + liveRatio + ' · ' + live.elapsedMs + 'ms)');
+  } else if (liveStatusError) metaParts.push('实时探活失败');
+  if (d && d.checked_at) {
+    metaParts.push('巡检快照 ' + fmtAge(d.checked_at) + ' (' + fmtTimeShort(d.checked_at) + ')');
+  }
+  checkedEl.textContent = metaParts.join('  |  ');
+
+  // Live outage alert banner (immediate, zero waiting for 6h health-check)
+  if (liveStatusError) {
+    const el = document.createElement('div');
+    el.className = 'alert-card';
+    el.innerHTML = '<div class="alert-main"><div class="alert-title">【实时探活中断】无法连接门户执行器 /api/actions/live-status</div><div class="alert-sub">错误：' + esc(liveStatusError) + '。此时所有卡片保持灰点，不再展示过期的绿色快照。</div></div>' +
+      '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+    al.appendChild(el);
+  } else {
+    if (live && live.offlineList && live.offlineList.length > 0) {
+      const names = live.offlineList.map(x => x.name + '（' + (x.error || '不可达') + '）').join('；');
+      const el = document.createElement('div');
+      el.className = 'alert-card';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">【实时掉线】当前有 ' + live.offlineList.length + ' 项长期服务不可达</div><div class="alert-sub">' + esc(names) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="service_watch" data-confirm="0">▶ 深度探活</button></div>';
+      al.appendChild(el);
+    }
+    if (collabSourceError) {
+      const el = document.createElement('div');
+      el.className = 'alert-card warn-card';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">【共享清单异常】外部共享服务清单读取失败（source=' + esc(live.collabSource || '(missing)') + '），无法确认共享服务可达性</div><div class="alert-sub">请检查共享服务清单配置及读取权限，恢复后点击重新探活。</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+      al.appendChild(el);
+    }
+    if (live && live.collabOfflineList && live.collabOfflineList.length > 0) {
+      const cNames = live.collabOfflineList.map(x => x.name + '（@' + (x.egress || 'default') + ' · ' + (x.error || '不可达') + '）').join('；');
+      const el = document.createElement('div');
+      el.className = 'alert-card warn-card';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">【共享服务不可达】当前有 ' + live.collabOfflineList.length + ' 项外部共享服务未响应（不影响核心服务）</div><div class="alert-sub">' + esc(cNames) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+      al.appendChild(el);
+    }
+  }
+
+  if (live && live.globalMutedUntil !== undefined && typeof window !== 'undefined' && window.PortalCharts && typeof window.PortalCharts.setGlobalMutedUntil === 'function') {
+    window.PortalCharts.setGlobalMutedUntil(live.globalMutedUntil);
+  }
+  const chartsRendered = (typeof window !== 'undefined' && window.PortalCharts && typeof window.PortalCharts.renderTelemetry === 'function')
+    ? window.PortalCharts.renderTelemetry({ health: d, beszel: latestBeszelHosts, live: live })
+    : false;
+  function renderMetricBar(label, pct, title) {
+    const hasVal = typeof pct === 'number' && Number.isFinite(pct);
+    const v = hasVal ? Math.max(0, Math.min(100, pct)) : 0;
+    const cls = !hasVal ? '' : (v >= 85 ? ' high' : (v >= 70 ? ' warn' : ''));
+    const txt = hasVal ? (Math.round(v) + '%') : '采集中';
+    return '<div class="m-row" title="' + esc(title || '') + '"><span class="m-label">' + esc(label) + '</span><div class="drive-bar"><div class="drive-fill' + cls + '" style="width:' + v.toFixed(1) + '%"></div></div><span class="m-val">' + esc(txt) + '</span></div>';
+  }
+  function renderHostCard(title, badgeCls, badgeText, cpuPct, memPct, diskPct, tooltips, metaLines, offlineMsg) {
+    const body = offlineMsg
+      ? ('<div style="padding:10px 0;color:var(--err)">' + esc(offlineMsg) + '</div>')
+      : (renderMetricBar('CPU', cpuPct, tooltips.cpu) + renderMetricBar('内存', memPct, tooltips.mem) + renderMetricBar('磁盘', diskPct, tooltips.disk));
+    const metaHtml = '<div class="t-meta">' + metaLines.map(ln => '<div class="t-meta-line" title="' + esc(ln) + '">' + esc(ln) + '</div>').join('') + '</div>';
+    const beszelCfg = getBeszelIntegrationConfig();
+    const rawBeszelUrl = (beszelCfg && beszelCfg.enabled && typeof beszelCfg.url === 'string') ? beszelCfg.url.trim() : '';
+    const beszelHref = (/^https?:\/\//i.test(rawBeszelUrl) || (rawBeszelUrl.startsWith('/') && !rawBeszelUrl.startsWith('//'))) ? rawBeszelUrl : '';
+    const headTitle = beszelHref
+      ? ('<a class="t-head-link" href="' + esc(beszelHref) + '" target="_blank" rel="noopener" title="打开 Beszel 查看详细曲线">' + esc(title) + '</a>')
+      : ('<span class="t-head-link">' + esc(title) + '</span>');
+    return '<div class="t-card"><div class="t-head">' + headTitle + '<span class="t-tag ' + badgeCls + '">' + esc(badgeText) + '</span></div><div class="t-body">' + body + metaHtml + '</div></div>';
+  }
+
+  function buildDynamicBackupCard(statusData) {
+    const items = Array.isArray(statusData && statusData.items) ? statusData.items : [];
+    const okCls = statusData.overallOk ? 'ok' : (items.some(x => x && x.status === 'error') ? 'err' : 'warn');
+    const okTxt = statusData.overallOk ? '全部正常' : '需关注';
+    const rowsHtml = items.map(it => {
+      const ageVal = (it.ageHours != null && Number.isFinite(Number(it.ageHours))) ? (Number(it.ageHours).toFixed(1) + 'h 前') : (it.status === 'ok' ? '正常' : '未知');
+      const stColor = it.status === 'ok' ? 'var(--ok)' : (it.status === 'error' ? 'var(--err)' : (it.status === 'warn' ? 'var(--warn)' : 'var(--text-dim)'));
+      return '<div class="kv-row" title="' + esc(it.detail || ('阈值 ' + (it.warnHours || '') + 'h')) + '"><span class="kv-key">' + esc(it.label || it.key) + '</span><span class="kv-val" style="color:' + stColor + '">' + esc(ageVal) + '</span></div>';
+    }).join('');
+    const srcLabel = statusData.mode === 'url' ? 'HTTP JSON' : '本地 JSON';
+    const updLine = statusData.updatedAt ? ('更新于 ' + esc(fmtTimeShort(statusData.updatedAt))) : '实时读取';
+    return '<div class="t-card" id="portal-custom-backup-card"><div class="t-head"><strong>3-2-1 备份</strong><span class="t-tag ' + okCls + '">' + esc(okTxt) + '</span></div><div class="t-body">' +
+      rowsHtml +
+      '<div class="t-meta"><div class="t-meta-line">来源：' + esc(srcLabel) + ' · ' + updLine + '</div></div>' +
+      '</div></div>';
+  }
+
+  const hasDynamicBackup = Boolean(latestBackupStatus && latestBackupStatus.enabled && Array.isArray(latestBackupStatus.items) && latestBackupStatus.items.length > 0);
+
+  if (d || Object.keys(latestBeszelHosts).length > 0) {
+    const h = d || {};
+    if (!chartsRendered) {
+      const cards = Object.values(latestBeszelHosts).map(bHost => {
+        const up = bHost && bHost.status === 'up';
+        const info = (bHost && bHost.info) || {};
+        const det = bHost && bHost.detail;
+        return renderHostCard(
+          bHost.name || bHost.id || 'Host',
+          up ? 'ok' : 'err',
+          up ? '在线' : '离线',
+          up && info.cpu != null ? Number(info.cpu) : null,
+          up && info.mp != null ? Number(info.mp) : null,
+          up && info.dp != null ? Number(info.dp) : null,
+          {
+            cpu: det ? (det.cores + '核 ' + det.threads + '线程 · Beszel') : 'CPU',
+            mem: det ? ('总内存 ' + det.memGb + ' GiB') : '内存占用',
+            disk: info.dp != null ? ('磁盘已用 ' + Number(info.dp).toFixed(1) + '%') : '磁盘占用'
+          },
+          [det && det.os ? det.os : 'Beszel 遥测节点'],
+          up ? null : '节点离线或探针未响应'
+        );
+      });
+      if (hasDynamicBackup) cards.push(buildDynamicBackupCard(latestBackupStatus));
+      if (cards.length > 0) document.getElementById('telemetry').innerHTML = cards.join('');
+    }
+
+    (h.alerts_detail || []).forEach(x => {
+      const act = inferAlertAction(x);
+      const el = document.createElement('div');
+      el.className = 'alert-card';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      al.appendChild(el);
+    });
+    (h.warnings_detail || []).forEach(x => {
+      const act = inferAlertAction(x);
+      const el = document.createElement('div');
+      el.className = 'alert-card warn-card';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      al.appendChild(el);
+    });
+    filterExternalSnapshotAlerts(h.external_alerts_detail, live, liveStatusError).forEach(x => {
+      const titleText = String(x.title || '');
+      const act = inferAlertAction(x);
+      const el = document.createElement('div');
+      el.className = 'alert-card warn-card';
+      const displayTitle = /外部(?:共享|协作)/.test(titleText) ? titleText : ('外部共享故障 · ' + titleText);
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(displayTitle) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause || x.raw || '')) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      al.appendChild(el);
+    });
+  } else if (hasDynamicBackup && !chartsRendered) {
+    const telEl = document.getElementById('telemetry');
+    if (telEl) telEl.innerHTML = buildDynamicBackupCard(latestBackupStatus);
+  }
+  if (hasDynamicBackup && chartsRendered) {
+    const telEl = document.getElementById('telemetry');
+    if (telEl && typeof document.createElement === 'function') {
+      const existingBkp = document.getElementById('portal-custom-backup-card');
+      if (existingBkp && existingBkp.parentNode) existingBkp.parentNode.removeChild(existingBkp);
+      const wrap = document.createElement('div');
+      wrap.innerHTML = buildDynamicBackupCard(latestBackupStatus);
+      if (wrap.firstChild) telEl.appendChild(wrap.firstChild);
+    }
+  }
+  updateServiceDots();
+}
+
+async function loadLiveStatus(forceFresh) {
+  try {
+    const url = '/api/actions/live-status' + (forceFresh ? '?fresh=1&t=' : '?t=') + Date.now();
+    const { res, data } = await fetchJsonWithTimeout(url, {}, 15000);
+    if (!res.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || ('HTTP ' + res.status));
+    }
+    latestLiveStatus = data;
+    liveStatusError = null;
+  } catch (e) {
+    latestLiveStatus = null;
+    liveStatusError = e.message || '网络不可达';
+  }
+}
+
+async function loadHealthSnapshot() {
+  try {
+    const { res, data } = await fetchJsonWithTimeout('/api/health-summary.json?t=' + Date.now(), {}, 8000);
+    if (res.ok && data && data.checked_at) latestHealthData = data;
+  } catch {}
+}
+
+function getBeszelIntegrationConfig() {
+  if (typeof window !== 'undefined' && window.PortalConfig && typeof window.PortalConfig.get === 'function') {
+    const cfg = window.PortalConfig.get();
+    if (cfg && cfg.integrations && cfg.integrations.beszel) return cfg.integrations.beszel;
+  }
+  return null;
+}
+
+function getBackupIntegrationConfig() {
+  if (typeof window !== 'undefined' && window.PortalConfig && typeof window.PortalConfig.get === 'function') {
+    const cfg = window.PortalConfig.get();
+    if (cfg && cfg.integrations && cfg.integrations.backup) return cfg.integrations.backup;
+  }
+  return null;
+}
+
+async function loadBackupStatus() {
+  const bCfg = getBackupIntegrationConfig();
+  if (!bCfg || !bCfg.enabled || bCfg.mode === 'disabled') {
+    latestBackupStatus = null;
+    return;
+  }
+  if (typeof window === 'undefined' || !window.PortalConfig || typeof window.PortalConfig.getBackupStatus !== 'function') {
+    latestBackupStatus = null;
+    return;
+  }
+  try {
+    const data = await window.PortalConfig.getBackupStatus();
+    latestBackupStatus = (data && data.ok) ? data : null;
+  } catch {
+    latestBackupStatus = null;
+  }
+}
+
+async function loadBeszelHosts() {
+  if (!portalModOn('telemetry')) return;
+  const beszelCfg = getBeszelIntegrationConfig();
+  if (!beszelCfg || !beszelCfg.enabled || !beszelCfg.url || !String(beszelCfg.url).trim()) return;
+  const baseUrl = String(beszelCfg.url).trim().replace(/\/+$/, '');
+  if (!(/^https?:\/\//i.test(baseUrl) || (baseUrl.startsWith('/') && !baseUrl.startsWith('//')))) return;
+  try {
+    const ts = Date.now();
+    const [sysRes, detRes] = await Promise.all([
+      fetchJsonWithTimeout(baseUrl + '/api/collections/systems/records?perPage=10&t=' + ts, {}, 6000),
+      fetchJsonWithTimeout(baseUrl + '/api/collections/system_details/records?perPage=10&t=' + ts, {}, 6000).catch(() => null)
+    ]);
+    if (!sysRes.res.ok || !sysRes.data || !Array.isArray(sysRes.data.items)) return;
+    const detBySys = {};
+    if (detRes && detRes.res.ok && detRes.data && Array.isArray(detRes.data.items)) {
+      for (const item of detRes.data.items) {
+        detBySys[item.system] = {
+          hostname: item.hostname, os: item.os_name, cores: item.cores, threads: item.threads,
+          memGb: item.memory ? (item.memory / 1073741824).toFixed(1) : '?'
+        };
+      }
+    }
+    const map = {};
+    for (const s of sysRes.data.items) {
+      map[s.name] = { id: s.id, name: s.name, status: s.status, info: s.info || {}, detail: detBySys[s.id] || null };
+    }
+    latestBeszelHosts = map;
+  } catch {}
+}
+
+async function refreshAll(manual, forceFresh) {
+  const ico = document.getElementById('refresh-ico');
+  if (manual && ico) ico.classList.add('spin');
+  const fresh = Boolean(forceFresh || manual);
+  const modOn = portalModOn;
+  const capOn = portalCapOn;
+  try {
+    const tasks = [loadCardPrefs()];
+    if (modOn('opsConsole')) {
+      tasks.push(checkExecutorHealth());
+      if (capOn('actions')) tasks.push(loadWatchdogSchedule(fresh).then(() => renderHeroSummary()));
+    }
+    if (modOn('liveProbes')) tasks.push(loadLiveStatus(fresh).then(() => { syncCollabServicesFromLive(latestLiveStatus); renderHeroSummary(); }));
+    if (modOn('backupMatrix')) {
+      const bCfg = getBackupIntegrationConfig();
+      if (bCfg && bCfg.enabled && bCfg.mode !== 'disabled') {
+        tasks.push(loadBackupStatus().then(() => renderHeroSummary()));
+      } else {
+        latestBackupStatus = null;
+      }
+      if (capOn('healthLogs')) {
+        tasks.push(loadHealthSnapshot().then(() => renderHeroSummary()));
+      }
+    }
+    const beszelCfg = getBeszelIntegrationConfig();
+    const beszelActive = Boolean(beszelCfg && beszelCfg.enabled && beszelCfg.url);
+    if (modOn('telemetry') && beszelActive) tasks.push(loadBeszelHosts().then(() => renderHeroSummary()));
+    if (modOn('telemetry') && typeof window !== 'undefined' && window.PortalCharts && typeof window.PortalCharts.load === 'function') {
+      tasks.push(window.PortalCharts.load());
+    }
+    if ((modOn('liveProbes') || modOn('customMonitors') || modOn('notifications')) && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.load === 'function') {
+      tasks.push(window.PortalMonitor.load());
+    }
+    await Promise.allSettled(tasks);
+    if (modOn('liveProbes')) syncCollabServicesFromLive(latestLiveStatus);
+    if (modOn('liveProbes') || modOn('backupMatrix') || modOn('telemetry')) renderHeroSummary();
+    if (manual) {
+      if (!modOn('liveProbes')) showToast('已刷新配置与卡片');
+      else if (liveStatusError) showToast('实时探活失败：' + liveStatusError);
+      else if (latestLiveStatus && latestLiveStatus.offline > 0) showToast('实时探活完成：发现 ' + latestLiveStatus.offline + ' 项核心服务不可达');
+      else if (isCollabSourceError(latestLiveStatus)) showToast('核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' 在线 · 外部共享清单异常');
+      else if (latestLiveStatus && latestLiveStatus.collabOffline > 0) showToast('核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' 在线 · 共享服务 ' + latestLiveStatus.collabOffline + ' 项不可达');
+      else if (latestLiveStatus && latestLiveStatus.collabTotal > 0) showToast('实时探活完成：核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' + 共享 ' + latestLiveStatus.collabOnline + '/' + latestLiveStatus.collabTotal + ' 全部在线');
+      else showToast('实时探活完成：' + (latestLiveStatus ? latestLiveStatus.online + '/' + latestLiveStatus.total : '') + ' 全部在线');
+    }
+  } finally {
+    if (manual && ico) setTimeout(() => ico.classList.remove('spin'), 320);
+  }
+}
+
+// 10. Event Wiring
+document.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => switchView(b.getAttribute('data-view'))));
+document.getElementById('sub-filter').addEventListener('click', e => {
+  const b = e.target.closest('.sub-pill');
+  if (!b) return;
+  const v = b.getAttribute('data-sub');
+  if (activeView === 'services') activeSvcFilter = v; else activeCmdFilter = v;
+  renderSubFilters();
+  applyFilters();
+});
+document.getElementById('pane-console').addEventListener('change', e => {
+
+  const sel = e.target && e.target.closest ? e.target.closest('select[data-param-for][data-param-key="scope"]') : null;
+  if (!sel) return;
+  const idx = sel.getAttribute('data-param-for');
+  const item = COMMANDS[Number(idx)];
+  if (!item) return;
+  const nextCmd = formatScopedCmd(item.action, sel.value);
+  if (nextCmd) {
+    const displayEl = document.querySelector('[data-cmd-display="' + idx + '"]');
+    if (displayEl) {
+      displayEl.textContent = nextCmd;
+      displayEl.setAttribute('data-copy', nextCmd);
+    }
+    const copyBtn = document.querySelector('[data-cmd-copy="' + idx + '"]');
+    if (copyBtn) copyBtn.setAttribute('data-copy', nextCmd);
+  }
+  const runBtn = document.querySelector('[data-run][data-idx="' + idx + '"]');
+  resetConfirmBtn(runBtn);
+});
+let qDebounceTimer = null;
+qInput.addEventListener('input', () => { clearTimeout(qDebounceTimer); qDebounceTimer = setTimeout(applyFilters, 120); });
+document.addEventListener('keydown', e => {
+  if (e.key === '/') {
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+    if (isPanelOnlyConsoleView()) {
+      const tlSearch = document.getElementById('tl-search-input');
+      if (tlSearch && document.activeElement !== tlSearch) { e.preventDefault(); tlSearch.focus(); }
+    } else if (!qInput.disabled && document.activeElement !== qInput) {
+      e.preventDefault();
+      qInput.focus();
+    }
+  }
+  if (e.key === 'Escape') {
+    if (typeof isCardDragging === 'function' && isCardDragging()) { cancelCardDrag({ waitForPointerUp: true }); return; }
+    if (typeof clearPendingLongPress === 'function' && clearPendingLongPress()) { return; }
+    const modalHost = document.getElementById('portal-modal-host');
+    if (modalHost && modalHost.innerHTML) { if (typeof window !== 'undefined' && window.PortalMonitor) window.PortalMonitor.closeAddMonitorModal(); else modalHost.innerHTML = ''; return; }
+    if (sheetEl.classList.contains('open')) { closeSheet(); return; }
+    if (document.activeElement === qInput) { qInput.value = ''; applyFilters(); qInput.blur(); }
+  }
+});
+document.getElementById('btn-refresh').addEventListener('click', () => refreshAll(true, true));
+document.getElementById('btn-stop-job').addEventListener('click', cancelActiveJob);
+document.getElementById('btn-close-term').addEventListener('click', () => { if (typeof window !== 'undefined' && window.PortalDock && typeof window.PortalDock.closeToIdle === 'function') window.PortalDock.closeToIdle(); else document.getElementById('runner-drawer').classList.remove('open'); });
+document.getElementById('btn-copy-out').addEventListener('click', e => copyText(document.getElementById('term-out').textContent || '', e.currentTarget));
+document.getElementById('term-history').addEventListener('click', e => {
+  const pill = e.target.closest('[data-job-id]');
+  if (!pill) return;
+  const id = pill.getAttribute('data-job-id');
+  activeJobId = id;
+  const found = jobHistoryCache.find(x => x.id === id);
+  if (typeof window !== 'undefined' && window.PortalDock && typeof window.PortalDock.expand === 'function') window.PortalDock.expand();
+  if (found) renderDrawer(found);
+  renderHistory();
+  if (!found || found.status === 'running') {
+    pollJob(id);
+  } else if (typeof found.output !== 'string') {
+    const outEl = document.getElementById('term-out');
+    if (outEl) outEl.textContent = '⏳ 正在加载历史任务输出...';
+    loadJobFullDetail(id);
+  }
+});
+
+document.addEventListener('click', e => {
+  if (e.target.closest('#btn-retry-live')) { refreshAll(true, true); return; }
+  const notifBtn = e.target.closest('#btn-feishu-settings');
+  if (notifBtn) {
+    e.preventDefault();
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.open === 'function') {
+      window.PortalSettings.open('notifications');
+    }
+    return;
+  }
+  if (e.target.closest('#btn-sheet-close')) { closeSheet(); return; }
+  const openSettingsBtn = e.target.closest('[data-open-portal-settings]');
+  if (openSettingsBtn) {
+    const tab = openSettingsBtn.getAttribute('data-open-portal-settings') || 'site';
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.open === 'function') {
+      window.PortalSettings.open(tab);
+    }
+    return;
+  }
+  const cmdNewBtn = e.target.closest('[data-cmd-new]');
+  if (cmdNewBtn) {
+    const defCat = cmdNewBtn.getAttribute('data-cmd-cat-default') || (activeCmdFilter !== 'all' ? activeCmdFilter : null);
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.openCommandEditor === 'function') {
+      window.PortalSettings.openCommandEditor(null, defCat);
+    }
+    return;
+  }
+  const cmdEditBtn = e.target.closest('[data-cmd-edit]');
+  if (cmdEditBtn) {
+    const cid = cmdEditBtn.getAttribute('data-cmd-edit');
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.openCommandEditor === 'function') {
+      window.PortalSettings.openCommandEditor(cid);
+    }
+    return;
+  }
+  const cmdCatsBtn = e.target.closest('[data-cmd-cats]');
+  if (cmdCatsBtn) {
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.openConsoleCategoriesEditor === 'function') {
+      window.PortalSettings.openConsoleCategoriesEditor();
+    }
+    return;
+  }
+  const cmdManageBtn = e.target.closest('[data-cmd-manage]');
+  if (cmdManageBtn) {
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.open === 'function') {
+      window.PortalSettings.open('cards', { subtab: 'commands' });
+    }
+    return;
+  }
+  const cmdPinBtn = e.target.closest('[data-cmd-pin]');
+  if (cmdPinBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const cid = cmdPinBtn.getAttribute('data-cmd-pin');
+    if (typeof window !== 'undefined' && window.PortalConfig && typeof window.PortalConfig.togglePinCommand === 'function') {
+      window.PortalConfig.togglePinCommand(cid).then(r => {
+        showToast(r && r.pinned ? '已置顶到「⭐ 高频快捷」' : '已从高频快捷取消置顶');
+      }).catch(err => showToast('置顶操作失败：' + ((err && err.message) || '网络异常')));
+    }
+    return;
+  }
+  const bmEditBtn = e.target.closest('[data-sheet-bm-edit]');
+  if (bmEditBtn) {
+    const bmId = bmEditBtn.getAttribute('data-sheet-bm-edit');
+    closeSheet();
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.openBookmarkEditor === 'function') {
+      window.PortalSettings.openBookmarkEditor(bmId);
+    }
+    return;
+  }
+  const bmDelBtn = e.target.closest('[data-sheet-bm-delete]');
+  if (bmDelBtn) {
+    const bmId = bmDelBtn.getAttribute('data-sheet-bm-delete');
+    if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.deleteBookmark === 'function') {
+      window.PortalSettings.deleteBookmark(bmId).then(() => closeSheet()).catch(err => showToast('删除失败：' + (err && err.message || '')));
+    }
+    return;
+  }
+  const resetOrderBtn = e.target.closest('[data-reset-order]');
+  if (resetOrderBtn) { e.preventDefault(); e.stopPropagation(); resetGroupOrder(resetOrderBtn.getAttribute('data-reset-order'), resetOrderBtn); return; }
+  if (e.target.closest('[data-sheet-edit-toggle]')) {
+    if (currentSheetSvcId) openSheet(currentSheetSvcId, { edit: !sheetEditMode });
+    return;
+  }
+  if (e.target.closest('[data-sheet-cancel-edit]')) {
+    if (currentSheetSvcId) openSheet(currentSheetSvcId, { edit: false });
+    return;
+  }
+  const iconModeBtn = e.target.closest('[data-icon-mode]');
+  if (iconModeBtn) { setSheetIconMode(iconModeBtn.getAttribute('data-icon-mode')); return; }
+  const refreshFavBtn = e.target.closest('[data-refresh-favicon]');
+  if (refreshFavBtn) { refreshSheetServiceFavicon(); return; }
+  const pickPresetBtn = e.target.closest('[data-pick-icon-preset]');
+  if (pickPresetBtn) {
+    const key = pickPresetBtn.getAttribute('data-pick-icon-preset');
+    if (key && Object.prototype.hasOwnProperty.call(ICONS, key)) {
+      sheetIconDraft.preset = key;
+      syncSheetIconPresetActive();
+      setSheetEditError('');
+      updateSheetIconPreview();
+    }
+    return;
+  }
+  const pickEmojiBtn = e.target.closest('[data-pick-icon-emoji]');
+  if (pickEmojiBtn) {
+    const em = pickEmojiBtn.getAttribute('data-pick-icon-emoji') || '';
+    sheetIconDraft.emoji = em;
+    const emInput = document.getElementById('sheet-edit-icon-emoji');
+    if (emInput) emInput.value = em;
+    const emCnt = document.getElementById('sheet-edit-icon-emoji-count');
+    if (emCnt) emCnt.textContent = String(em.length) + '/16';
+    syncSheetIconEmojiActive();
+    setSheetEditError('');
+    updateSheetIconPreview();
+    return;
+  }
+  const pickBgBtn = e.target.closest('[data-pick-icon-bg]');
+  if (pickBgBtn) {
+    const bg = pickBgBtn.getAttribute('data-pick-icon-bg') || '';
+    sheetIconDraft.bg = bg && isValidCardIconBg(bg) ? bg.trim() : '';
+    syncSheetIconBgActive();
+    setSheetEditError('');
+    updateSheetIconPreview();
+    return;
+  }
+  const saveCardBtn = e.target.closest('[data-sheet-save-card]');
+  if (saveCardBtn) { saveCardOverrideFromSheet(saveCardBtn.getAttribute('data-sheet-save-card')); return; }
+  const resetCardBtn = e.target.closest('[data-sheet-reset-card]');
+  if (resetCardBtn) { resetCardOverrideFromSheet(resetCardBtn.getAttribute('data-sheet-reset-card')); return; }
+  const infoBtn = e.target.closest('[data-info]');
+  if (infoBtn) { e.preventDefault(); e.stopPropagation(); openSheet(infoBtn.getAttribute('data-info')); return; }
+  const runBtn = e.target.closest('[data-run]');
+  if (runBtn) {
+    const actionId = runBtn.getAttribute('data-run');
+    const needConfirm = runBtn.getAttribute('data-confirm') === '1';
+    if (needConfirm && !runBtn.classList.contains('btn-confirming')) {
+      if (runBtn._confirmTimer) {
+        clearTimeout(runBtn._confirmTimer);
+        runBtn._confirmTimer = null;
+      }
+      runBtn.dataset.origLabel = runBtn.textContent;
+      runBtn.textContent = '点此确认';
+      runBtn.classList.add('btn-confirming');
+      runBtn._confirmTimer = setTimeout(() => {
+        runBtn._confirmTimer = null;
+        if (runBtn.classList.contains('btn-confirming')) {
+          runBtn.classList.remove('btn-confirming');
+          runBtn.textContent = runBtn.dataset.origLabel || '▶ 执行';
+        }
+      }, 3500);
+      return;
+    }
+    resetConfirmBtn(runBtn);
+    let params = {};
+    const rawJson = runBtn.getAttribute('data-params-json');
+    if (rawJson) { try { params = JSON.parse(rawJson); } catch {} }
+    const idx = runBtn.getAttribute('data-idx');
+    if (idx !== null) {
+      document.querySelectorAll('[data-param-for="' + idx + '"]').forEach(sel => {
+        params[sel.getAttribute('data-param-key')] = sel.value;
+      });
+    }
+    runAction(actionId, params);
+    return;
+  }
+  const copyEl = e.target.closest('[data-copy]');
+  if (copyEl) {
+    const cmd = copyEl.getAttribute('data-copy');
+    copyText(cmd, copyEl.classList.contains('btn') ? copyEl : null);
+  }
+});
+
+// Boot boundary marker for inline-script unit tests: document.getElementById('cnt-services')
+const __hasDeferredPortalConfig = Boolean(
+  (typeof window !== 'undefined' && window.PortalConfig) ||
+  (typeof document !== 'undefined' && (
+    document.readyState === 'loading' ||
+    (typeof document.querySelector === 'function' && document.querySelector('script[src*="portal-config.js"]'))
+  ))
+);
+let __portalBooted = false;
+function bootPortalRender() {
+  const cntSvc = document.getElementById('cnt-services');
+  if (cntSvc) cntSvc.textContent = String(getAllServices().length);
+  const cntCmd = document.getElementById('cnt-console');
+  if (cntCmd) {
+    const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+    cntCmd.textContent = String((pc && typeof pc.getMergedCommands === 'function') ? pc.getMergedCommands(COMMANDS).length : COMMANDS.length);
+  }
+  renderServices();
+  renderConsole();
+  renderSubFilters();
+  applyFilters();
+}
+function bootPortalInit() {
+  if (__portalBooted) return;
+  __portalBooted = true;
+  bootPortalRender();
+  refreshAll(false, /*init*/ false);
+  hydrateJobs();
+}
+if (!__hasDeferredPortalConfig) bootPortalRender();
+// Boot marker for inline-script unit tests: refreshAll(false, false);
+(function schedulePortalBoot() {
+  if (!__hasDeferredPortalConfig) {
+    __portalBooted = true;
+    refreshAll(false, /*init*/ false);
+    hydrateJobs();
+  } else if (typeof window !== 'undefined' && window.PortalConfig && window.PortalConfig.ready) {
+    window.PortalConfig.ready.then(bootPortalInit);
+  } else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('DOMContentLoaded', function () {
+      if (typeof window !== 'undefined' && window.PortalConfig && window.PortalConfig.ready) {
+        window.PortalConfig.ready.then(bootPortalInit);
+      } else {
+        bootPortalInit();
+      }
+    }, { once: true });
+  } else {
+    bootPortalInit();
+  }
+})();
+
+// 11. Long-Press Pointer Drag Reordering (Desktop Mouse + Mobile Touch)
+let pendingSuppressPointerId = null;
+let pendingSuppressCardEl = null;
+let pendingSuppressSvcId = null;
+let suppressNextClickCardEl = null;
+let suppressNextClickSvcId = null;
+let suppressNextClickTimer = null;
+const LONG_PRESS_MS = 320;
+const LONG_PRESS_MOVE_LIMIT = 8;
+const SUPPRESS_CLICK_FALLBACK_MS = 350;
+
+function isCardDragging() {
+  return Boolean(cardDragState && cardDragState.dragging);
+}
+
+function matchesSuppressedCard(target, cardEl, svcId) {
+  if (!target) return false;
+  if (cardEl && (target === cardEl || (typeof cardEl.contains === 'function' && cardEl.contains(target)))) {
+    return true;
+  }
+  const hitCard = typeof target.closest === 'function' ? target.closest('.svc-card') : null;
+  if (!hitCard) return false;
+  if (cardEl && hitCard === cardEl) return true;
+  if (cardEl && cardEl.isConnected === false && svcId && hitCard.getAttribute('data-svc-id') === svcId) {
+    return true;
+  }
+  return false;
+}
+
+function clearSuppressNextClick() {
+  if (suppressNextClickTimer) {
+    clearTimeout(suppressNextClickTimer);
+    suppressNextClickTimer = null;
+  }
+  suppressNextClickCardEl = null;
+  suppressNextClickSvcId = null;
+}
+
+function armSuppressNextClick(cardEl, svcId) {
+  clearSuppressNextClick();
+  if (!cardEl && !svcId) return;
+  suppressNextClickCardEl = cardEl || null;
+  suppressNextClickSvcId = svcId || null;
+  suppressNextClickTimer = setTimeout(() => {
+    clearSuppressNextClick();
+  }, SUPPRESS_CLICK_FALLBACK_MS);
+}
+
+function clearPendingSuppressPointer() {
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('pointerup', onPendingSuppressPointerEnd, true);
+    window.removeEventListener('pointercancel', onPendingSuppressPointerEnd, true);
+    window.removeEventListener('blur', onPendingSuppressBlur);
+  }
+  pendingSuppressPointerId = null;
+  pendingSuppressCardEl = null;
+  pendingSuppressSvcId = null;
+}
+
+function onPendingSuppressPointerEnd(e) {
+  if (pendingSuppressPointerId === null) return;
+  if (e && typeof e.pointerId === 'number' && e.pointerId !== pendingSuppressPointerId) return;
+  const cardEl = pendingSuppressCardEl;
+  const svcId = pendingSuppressSvcId;
+  clearPendingSuppressPointer();
+  armSuppressNextClick(cardEl, svcId);
+}
+
+function onPendingSuppressBlur() {
+  const cardEl = pendingSuppressCardEl;
+  const svcId = pendingSuppressSvcId;
+  clearPendingSuppressPointer();
+  if (cardEl || svcId) armSuppressNextClick(cardEl, svcId);
+}
+
+function beginPendingSuppressPointer(pointerId, cardEl, svcId) {
+  clearPendingSuppressPointer();
+  clearSuppressNextClick();
+  pendingSuppressPointerId = pointerId;
+  pendingSuppressCardEl = cardEl || null;
+  pendingSuppressSvcId = svcId || null;
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pointerup', onPendingSuppressPointerEnd, true);
+    window.addEventListener('pointercancel', onPendingSuppressPointerEnd, true);
+    window.addEventListener('blur', onPendingSuppressBlur);
+  }
+}
+
+function flushDeferredDragRender() {
+  if (!deferredDragRender) return;
+  deferredDragRender = false;
+  renderServices();
+  if (typeof renderSubFilters === 'function') renderSubFilters();
+  applyFilters();
+}
+
+function clearPendingLongPress() {
+  const st = cardDragState;
+  if (!st || st.dragging) return false;
+  if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+  teardownCardDragWindowListeners();
+  cardDragState = null;
+  return true;
+}
+
+function clearDraggedCardStyles(card) {
+  if (!card || !card.style) return;
+  card.classList.remove('is-dragging');
+  card.style.position = '';
+  card.style.left = '';
+  card.style.top = '';
+  card.style.width = '';
+  card.style.height = '';
+  card.style.margin = '';
+  card.style.zIndex = '';
+  card.style.transform = '';
+}
+
+function teardownCardDragWindowListeners() {
+  if (typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return;
+  window.removeEventListener('pointermove', onCardPointerMove);
+  window.removeEventListener('pointerup', onCardPointerUp);
+  window.removeEventListener('pointercancel', onCardPointerCancel);
+  window.removeEventListener('blur', onCardDragBlur);
+  window.removeEventListener('touchmove', onCardTouchMove, { passive: false });
+}
+
+function cancelCardDrag(opts) {
+  const st = cardDragState;
+  if (!st) return;
+  if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+  if (st.rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(st.rafId); st.rafId = null; }
+  teardownCardDragWindowListeners();
+  const wasDragging = Boolean(st.dragging);
+  if (wasDragging) {
+    if (st.placeholder && st.placeholder.parentNode) st.placeholder.parentNode.removeChild(st.placeholder);
+    clearDraggedCardStyles(st.card);
+    if (st.grid && st.grid.classList) st.grid.classList.remove('is-dragging');
+    if (document.body && document.body.classList) document.body.classList.remove('is-dragging-card');
+    if (opts && opts.waitForPointerUp) {
+      beginPendingSuppressPointer(st.pointerId, st.card, st.svcId);
+    } else {
+      armSuppressNextClick(st.card, st.svcId);
+    }
+  }
+  cardDragState = null;
+  if (wasDragging) {
+    flushDeferredDragRender();
+  }
+}
+
+function refreshCardDragRects(st) {
+  if (!st || !st.grid || !st.placeholder) return;
+  st.cachedPhRect = st.placeholder.getBoundingClientRect();
+  st.cachedGridRect = st.grid.getBoundingClientRect();
+  st.cachedSiblings = Array.from(st.grid.querySelectorAll('.svc-card'))
+    .filter(el => el !== st.card && !el.classList.contains('hidden'))
+    .map(el => ({ el, rect: el.getBoundingClientRect() }));
+}
+
+function updateCardDragFrame() {
+  const st = cardDragState;
+  if (!st || !st.dragging) return;
+  st.rafId = null;
+  const dx = st.lastX - st.startX;
+  const dy = st.lastY - st.startY;
+  st.card.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(1.03)';
+
+  const ph = st.placeholder;
+  if (!ph || ph.parentNode !== st.grid) return;
+  if (!st.cachedSiblings || !st.cachedPhRect) refreshCardDragRects(st);
+  const phRect = st.cachedPhRect;
+  if (st.lastX >= phRect.left && st.lastX <= phRect.right && st.lastY >= phRect.top && st.lastY <= phRect.bottom) {
+    return;
+  }
+  const siblings = st.cachedSiblings;
+  if (!siblings || !siblings.length) return;
+
+  let hit = null;
+  for (const item of siblings) {
+    const r = item.rect;
+    if (st.lastX >= r.left && st.lastX <= r.right && st.lastY >= r.top && st.lastY <= r.bottom) {
+      hit = item;
+      break;
+    }
+  }
+  if (hit) {
+    const phBefore = Boolean(ph.compareDocumentPosition(hit.el) & 4);
+    const sameRow = Math.abs((hit.rect.top + hit.rect.height / 2) - (phRect.top + phRect.height / 2)) <= Math.min(hit.rect.height, phRect.height) * 0.55;
+    let moved = false;
+    if (sameRow) {
+      if (phBefore && st.lastX >= hit.rect.left + hit.rect.width * 0.35) {
+        st.grid.insertBefore(ph, hit.el.nextSibling); moved = true;
+      } else if (!phBefore && st.lastX <= hit.rect.left + hit.rect.width * 0.65) {
+        st.grid.insertBefore(ph, hit.el); moved = true;
+      }
+    } else {
+      if (phBefore && st.lastY >= hit.rect.top + hit.rect.height * 0.35) {
+        st.grid.insertBefore(ph, hit.el.nextSibling); moved = true;
+      } else if (!phBefore && st.lastY <= hit.rect.top + hit.rect.height * 0.65) {
+        st.grid.insertBefore(ph, hit.el); moved = true;
+      }
+    }
+    if (moved) refreshCardDragRects(st);
+    return;
+  }
+  const gridRect = st.cachedGridRect;
+  if (st.lastY < gridRect.top - 120 || st.lastY > gridRect.bottom + 120) return;
+  const firstRect = siblings[0].rect;
+  const lastRect = siblings[siblings.length - 1].rect;
+  if (st.lastY < firstRect.top) {
+    st.grid.insertBefore(ph, siblings[0].el);
+    refreshCardDragRects(st);
+  } else if (st.lastY > lastRect.bottom || (st.lastY >= lastRect.top && st.lastY <= lastRect.bottom && st.lastX > lastRect.right)) {
+    st.grid.appendChild(ph);
+    refreshCardDragRects(st);
+  }
+}
+
+function activateCardDrag() {
+  const st = cardDragState;
+  if (!st || st.dragging) return;
+  st.timer = null;
+  if (qInput && qInput.value && qInput.value.trim()) {
+    const blockedPointerId = st.pointerId;
+    const blockedCardEl = st.card;
+    const blockedSvcId = st.svcId;
+    teardownCardDragWindowListeners();
+    cardDragState = null;
+    beginPendingSuppressPointer(blockedPointerId, blockedCardEl, blockedSvcId);
+    cardPrefsToast('请先清空搜索关键词，再长按调整卡片顺序');
+    return;
+  }
+  if (!st.card || !st.grid || st.card.parentNode !== st.grid) {
+    teardownCardDragWindowListeners();
+    cardDragState = null;
+    return;
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(18); } catch {}
+  }
+  if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+    try { window.getSelection().removeAllRanges(); } catch {}
+  }
+  const rect = st.card.getBoundingClientRect();
+  st.origOrder = Array.from(st.grid.querySelectorAll('.svc-card')).map(c => c.getAttribute('data-svc-id')).filter(Boolean);
+  st.dragging = true;
+
+  const ph = document.createElement('div');
+  ph.className = 'svc-drop-placeholder';
+  ph.style.height = Math.round(rect.height) + 'px';
+  st.placeholder = ph;
+  st.grid.insertBefore(ph, st.card);
+
+  st.card.classList.add('is-dragging');
+  st.card.style.position = 'fixed';
+  st.card.style.left = rect.left + 'px';
+  st.card.style.top = rect.top + 'px';
+  st.card.style.width = rect.width + 'px';
+  st.card.style.height = rect.height + 'px';
+  st.card.style.margin = '0';
+  st.card.style.zIndex = '55';
+  st.card.style.transform = 'translate3d(' + (st.lastX - st.startX) + 'px, ' + (st.lastY - st.startY) + 'px, 0) scale(1.03)';
+
+  st.grid.classList.add('is-dragging');
+  if (document.body && document.body.classList) document.body.classList.add('is-dragging-card');
+  refreshCardDragRects(st);
+}
+
+function onCardTouchMove(e) {
+  if (cardDragState && cardDragState.dragging && e.cancelable) {
+    e.preventDefault();
+  }
+}
+
+function onCardPointerMove(e) {
+  const st = cardDragState;
+  if (!st || e.pointerId !== st.pointerId) return;
+  st.lastX = e.clientX;
+  st.lastY = e.clientY;
+  if (!st.dragging) {
+    const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
+    if (dist > LONG_PRESS_MOVE_LIMIT) {
+      cancelCardDrag();
+    }
+    return;
+  }
+  if (e.cancelable) e.preventDefault();
+  if (!st.rafId) {
+    if (typeof requestAnimationFrame === 'function') {
+      st.rafId = requestAnimationFrame(updateCardDragFrame);
+    } else {
+      updateCardDragFrame();
+    }
+  }
+}
+
+function onCardPointerUp(e) {
+  const st = cardDragState;
+  if (!st || e.pointerId !== st.pointerId) return;
+  if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+  const hadPendingRaf = Boolean(st.rafId);
+  if (st.rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(st.rafId); st.rafId = null; }
+  teardownCardDragWindowListeners();
+  if (!st.dragging) {
+    cardDragState = null;
+    return;
+  }
+  const hasFinalCoords = typeof e.clientX === 'number' && Number.isFinite(e.clientX) &&
+    typeof e.clientY === 'number' && Number.isFinite(e.clientY);
+  if (hasFinalCoords) {
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+  }
+  if (hasFinalCoords || hadPendingRaf) {
+    updateCardDragFrame();
+  }
+  if (st.placeholder && st.placeholder.parentNode === st.grid) {
+    st.grid.insertBefore(st.card, st.placeholder);
+    st.placeholder.parentNode.removeChild(st.placeholder);
+  }
+  clearDraggedCardStyles(st.card);
+  if (st.grid && st.grid.classList) st.grid.classList.remove('is-dragging');
+  if (document.body && document.body.classList) document.body.classList.remove('is-dragging-card');
+  armSuppressNextClick(st.card, st.svcId);
+
+  const nextOrder = Array.from(st.grid.querySelectorAll('.svc-card')).map(c => c.getAttribute('data-svc-id')).filter(Boolean);
+  const origOrder = st.origOrder || [];
+  const changed = nextOrder.length === origOrder.length && nextOrder.some((id, idx) => id !== origOrder[idx]);
+  const group = st.group;
+  cardDragState = null;
+  if (changed && getAllowedCardPrefGroups().includes(group)) {
+    if (deferredDragRender) {
+      deferredDragRender = false;
+      if (typeof renderSubFilters === 'function') renderSubFilters();
+    }
+    persistGroupOrder(group, nextOrder);
+  } else {
+    flushDeferredDragRender();
+  }
+}
+
+function onCardPointerCancel(e) {
+  if (!cardDragState || e.pointerId !== cardDragState.pointerId) return;
+  cancelCardDrag();
+}
+
+function onCardDragBlur() {
+  cancelCardDrag();
+}
+
+function initCardDrag() {
+  const paneServices = document.getElementById('pane-services');
+  if (!paneServices || typeof paneServices.addEventListener !== 'function') return;
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+
+  document.addEventListener('click', e => {
+    if (e && e.pointerType === '' && e.detail === 0) return;
+    if (cardDragState && cardDragState.dragging && matchesSuppressedCard(e.target, cardDragState.card, cardDragState.svcId)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      return;
+    }
+    if ((suppressNextClickCardEl || suppressNextClickSvcId) && matchesSuppressedCard(e.target, suppressNextClickCardEl, suppressNextClickSvcId)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      clearSuppressNextClick();
+    }
+  }, true);
+
+  paneServices.addEventListener('dragstart', e => {
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('.svc-card')) {
+      e.preventDefault();
+    }
+  });
+
+  paneServices.addEventListener('contextmenu', e => {
+    if (
+      (cardDragState && (cardDragState.dragging || cardDragState.pointerType === 'touch')) ||
+      (pendingSuppressCardEl && matchesSuppressedCard(e.target, pendingSuppressCardEl, pendingSuppressSvcId)) ||
+      ((suppressNextClickCardEl || suppressNextClickSvcId) && matchesSuppressedCard(e.target, suppressNextClickCardEl, suppressNextClickSvcId))
+    ) {
+      e.preventDefault();
+    }
+  });
+
+  paneServices.addEventListener('pointerdown', e => {
+    if (typeof window !== 'undefined' && window.PortalConfig && !window.PortalConfig.isModuleEnabled('cardDragReorder')) return;
+    if (cardDragState && cardDragState.dragging) return;
+    clearSuppressNextClick();
+    if (typeof e.button === 'number' && e.button !== 0) return;
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+    if (target.closest('.info-btn, .btn-reset-order, button, input, textarea, select')) return;
+    const card = target.closest('.svc-card');
+    if (!card) return;
+    const grid = card.closest('.svc-grid');
+    if (!grid) return;
+    if (cardDragState) cancelCardDrag();
+    cardDragState = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType || 'mouse',
+      card,
+      grid,
+      group: card.getAttribute('data-svc-group') || '',
+      svcId: card.getAttribute('data-svc-id') || '',
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      dragging: false,
+      rafId: null,
+      placeholder: null,
+      origOrder: null,
+      timer: null
+    };
+    cardDragState.timer = setTimeout(activateCardDrag, LONG_PRESS_MS);
+    window.addEventListener('pointermove', onCardPointerMove);
+    window.addEventListener('pointerup', onCardPointerUp);
+    window.addEventListener('pointercancel', onCardPointerCancel);
+    window.addEventListener('blur', onCardDragBlur);
+    window.addEventListener('touchmove', onCardTouchMove, { passive: false });
+  });
+}
+initCardDrag();
+let heroLiveRefreshTimer = null;
+function scheduleHeroSummaryRefresh() {
+  if (heroLiveRefreshTimer) return;
+  heroLiveRefreshTimer = setTimeout(() => {
+    heroLiveRefreshTimer = null;
+    renderHeroSummary();
+  }, 250);
+}
+function applyMonitorLiveUpdate(mon) {
+  if (!mon || !mon.id || !latestLiveStatus || !latestLiveStatus.services) return;
+  if (mon.custom || mon.tier === 'custom') return;
+  const id = mon.id;
+  const prevEntry = latestLiveStatus.services[id];
+  if (!prevEntry) return;
+  const st = mon.paused ? 'paused' : (mon.state || prevEntry.state || 'unknown');
+  latestLiveStatus.services[id] = Object.assign({}, prevEntry, {
+    state: st,
+    paused: Boolean(mon.paused || st === 'paused'),
+    ok: st !== 'down',
+    status: mon.lastStatus !== undefined ? mon.lastStatus : prevEntry.status,
+    latencyMs: mon.lastLatencyMs !== undefined ? mon.lastLatencyMs : prevEntry.latencyMs,
+    error: mon.lastError !== undefined ? mon.lastError : prevEntry.error
+  });
+  latestLiveStatus.checkedAt = mon.lastCheckAt || new Date().toISOString();
+  let total = 0, online = 0, collabTotal = 0, collabOnline = 0;
+  const offlineList = [];
+  const collabOfflineList = [];
+  for (const [k, s] of Object.entries(latestLiveStatus.services)) {
+    if (!s) continue;
+    const isCollab = s.tier === 'collab' || /^collab:/i.test(k);
+    const sState = s.paused ? 'paused' : (s.state || (s.ok ? 'up' : 'down'));
+    if (isCollab) {
+      collabTotal++;
+      if (sState === 'up') collabOnline++;
+      if (sState === 'down') collabOfflineList.push({ id: k, name: s.name || k, host: s.host || k.slice(7), egress: s.egress || 'default', status: s.status || 0, error: s.error || '' });
+    } else {
+      total++;
+      if (sState === 'up') online++;
+      if (sState === 'down') offlineList.push({ id: k, name: s.name || k, host: s.host || '', status: s.status || 0, error: s.error || '' });
+    }
+  }
+  latestLiveStatus.total = total;
+  latestLiveStatus.online = online;
+  latestLiveStatus.offline = offlineList.length;
+  latestLiveStatus.offlineList = offlineList;
+  if (latestLiveStatus.collabSource === 'file' || collabTotal > 0) {
+    latestLiveStatus.collabTotal = collabTotal;
+    latestLiveStatus.collabOnline = collabOnline;
+    latestLiveStatus.collabOffline = collabOfflineList.length;
+    latestLiveStatus.collabOfflineList = collabOfflineList;
+  }
+  scheduleHeroSummaryRefresh();
+}
+if (typeof window !== 'undefined') {
+  window.showToast = showToast;
+  window.__portalCloseSheet = closeSheet;
+  window.__portalOpenSheet = openSheet;
+  window.__portalOnSheetTabChange = function (tab) {
+    sheetEditMode = (tab === 'edit');
+    const toggleBtn = document.getElementById('btn-sheet-edit-toggle');
+    if (toggleBtn) toggleBtn.textContent = sheetEditMode ? '收起编辑' : '编辑卡片';
+    if (sheetEditMode) {
+      const nameInput = document.getElementById('sheet-edit-name');
+      if (nameInput && typeof nameInput.focus === 'function') nameInput.focus();
+    }
+  };
+  window.__portalOnMonitorLiveUpdate = applyMonitorLiveUpdate;
+  window.__portalSyncServices = function () {
+    const cnt = document.getElementById('cnt-services');
+    if (cnt) cnt.textContent = String(getAllServices().length);
+    if (typeof isCardDragging === 'function' && isCardDragging()) {
+      deferredDragRender = true;
+      return;
+    }
+    renderServices();
+    renderSubFilters();
+    applyFilters();
+  };
+  window.__portalOnSseJobUpdate = function (payload) {
+    if (!payload || !payload.id) return;
+    const applied = applyIncomingJobUpdate(payload);
+    const job = applied && applied.job;
+    if (job && job.status && job.status !== 'running' && activeJobId === job.id) {
+      clearTimeout(pollTimer);
+      if (applied.prevStatus === 'running') {
+        const label = job.status === 'succeeded' ? '执行成功：' : (job.status === 'warning' ? '巡检完成：' : (job.timedOut ? '执行超时：' : '执行失败：'));
+        showToast(label + (job.title || job.actionId));
+        checkExecutorHealth();
+        if (job.refreshHealth) refreshAll(false, true);
+      }
+    }
+  };
+  window.__portalHooks = {
+    updateClock: updateClock,
+    switchView: switchView,
+    getActiveView: function () { return activeView; },
+    getAllServices: getAllServices,
+    getBuiltinServices: function () { return SERVICES.slice(); },
+    getBuiltinCommands: function () { return COMMANDS.slice(); },
+    renderServices: renderServices,
+    renderConsole: renderConsole,
+    renderSubFilters: renderSubFilters,
+    applyFilters: applyFilters,
+    refreshAll: refreshAll,
+    reloadCardPrefs: function () {
+      return loadCardPrefs().then(function () { renderServices(); });
+    },
+    syncAll: function () {
+      const cnt = document.getElementById('cnt-services');
+      if (cnt) cnt.textContent = String(getAllServices().length);
+      if (typeof isCardDragging === 'function' && isCardDragging()) {
+        deferredDragRender = true;
+        return;
+      }
+      renderServices();
+      renderConsole();
+      renderSubFilters();
+      applyFilters();
+    }
+  };
+}
+</script>
+<script defer src="/portal-config.js?v=1"></script>
+<script defer src="/portal-dock.js?v=1"></script>
+<script defer src="/portal-charts.js?v=1"></script>
+<script defer src="/portal-monitor.js?v=2"></script>
+<script defer src="/portal-ops-views.js?v=1"></script>
+<script defer src="/portal-settings.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "personal-portal",
+  "version": "1.0.0",
+  "description": "Zero-dependency self-hosted navigation dashboard, real-time telemetry, 9-channel per-card alerting, and visual ops console.",
+  "type": "module",
+  "private": false,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test --test-concurrency=4 tests/*.mjs"
+  }
+}
