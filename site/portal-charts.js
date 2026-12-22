@@ -107,6 +107,38 @@
     return !(window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled("backupMatrix"));
   }
 
+  function getBackupIntegrationConfig(cfg) {
+    const c = cfg || (window.PortalConfig && typeof window.PortalConfig.get === "function" ? window.PortalConfig.get() : null);
+    return (c && c.integrations && c.integrations.backup) ? c.integrations.backup : null;
+  }
+
+  function isBackupIntegrationEnabled(cfg) {
+    const b = getBackupIntegrationConfig(cfg);
+    return Boolean(b && b.enabled && b.mode && b.mode !== "disabled");
+  }
+
+  function computeBackupSignature(cfg) {
+    const b = getBackupIntegrationConfig(cfg);
+    const modOn = !(cfg && cfg.modules && cfg.modules.backupMatrix === false);
+    if (!b) return JSON.stringify({ modOn: modOn, enabled: false });
+    return JSON.stringify({
+      modOn: modOn,
+      enabled: Boolean(b.enabled),
+      mode: b.mode || "disabled",
+      summaryFilePath: b.summaryFilePath || "",
+      statusUrl: b.statusUrl || "",
+      maxAgeHours: b.maxAgeHours || 0,
+      targets: Array.isArray(b.targets) ? b.targets : []
+    });
+  }
+
+  function formatBackupTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
   function getConfiguredHosts() {
     if (!window.PortalConfig || typeof window.PortalConfig.get !== "function") return [];
     const cfg = window.PortalConfig.get();
@@ -171,7 +203,9 @@
     pendingHover: null,
     hoverRafId: null,
     stalenessTimer: null,
-    lastBackupHtml: "",
+    backupStatus: null,
+    backupLoading: false,
+    backupError: null,
     fallbackCtx: { health: null, beszel: {}, live: null },
     rafDrawId: null,
     initialized: false
@@ -688,35 +722,135 @@
     return true;
   }
 
-  function buildBackupCardHtml(d) {
-    const bkp = (d && d.hosts && d.hosts.backups) || (d && d.backups) || {};
-    const ageText = function (v) { return (v != null && Number.isFinite(Number(v))) ? ((Math.round(Number(v) * 10) / 10) + "h 前") : "暂未上报"; };
-    const ageSealed = bkp.baidu_sealed_age_hours != null ? bkp.baidu_sealed_age_hours : bkp.daily_321_age_h;
-    const ageIm = bkp.immich_age_hours != null ? bkp.immich_age_hours : bkp.immich_age_h;
-    const stalled = bkp.baidu_stalled_count != null ? bkp.baidu_stalled_count : 0;
-    const filesTxt = bkp.immich_files != null ? Number(bkp.immich_files).toLocaleString() : "暂未上报";
-    const hasAny = ageSealed != null || ageIm != null || bkp.baidu_running !== undefined || bkp.daily_task_result != null;
-    const bkpBad = bkp.baidu_running === false || stalled > 0 || (ageSealed != null && ageSealed > 30) || (ageIm != null && ageIm > 36);
-    const tagHtml = !hasAny
-      ? "<span class=\"shimmer-pill\">采集中</span>"
-      : ("<span class=\"t-tag " + (bkpBad ? "warn" : "ok") + "\">" + (bkp.baidu_running === false ? "网盘未启" : (bkpBad ? "需关注" : "正常")) + "</span>");
-    const rows = [
-      ["百度冷备", ageText(ageSealed)],
-      ["Immich 同步", ageText(ageIm)],
-      ["同步卡顿", stalled + " 项"],
-      ["相册归档", filesTxt]
-    ];
-    const dailyRes = bkp.daily_task_result === "0x0" ? "✓ 正常" : (bkp.daily_task_result || "暂未上报");
+  async function refreshBackupStatus() {
+    if (!isBackupMatrixEnabled() || !isBackupIntegrationEnabled()) {
+      state.backupStatus = null;
+      state.backupLoading = false;
+      state.backupError = null;
+      renderTelemetry();
+      return null;
+    }
+    if (!window.PortalConfig || typeof window.PortalConfig.getBackupStatus !== "function") {
+      state.backupError = "备份状态接口不可用";
+      state.backupStatus = { enabled: true, items: [], error: state.backupError };
+      state.backupLoading = false;
+      renderTelemetry();
+      return null;
+    }
+    state.backupLoading = true;
+    state.backupError = null;
+    try {
+      const data = await window.PortalConfig.getBackupStatus();
+      if (data && data.ok !== false) {
+        state.backupStatus = data;
+        state.backupError = null;
+      } else {
+        state.backupError = (data && data.error) ? String(data.error) : "读取备份状态失败";
+        state.backupStatus = { enabled: true, items: [], error: state.backupError };
+      }
+    } catch (err) {
+      state.backupError = (err && err.message) ? String(err.message) : "读取备份状态失败";
+      state.backupStatus = { enabled: true, items: [], error: state.backupError };
+    } finally {
+      state.backupLoading = false;
+      renderTelemetry();
+    }
+    return state.backupStatus;
+  }
+
+  function mapBackupItemStatus(rawStatus) {
+    const s = String(rawStatus || "").toLowerCase();
+    if (s === "ok") return { key: "ok", text: "正常", color: "var(--ok)" };
+    if (s === "warn" || s === "stale") return { key: "warn", text: "陈旧", color: "var(--warn)" };
+    if (s === "error" || s === "err" || s === "failed") return { key: "error", text: "异常", color: "var(--err)" };
+    return { key: "missing", text: "缺失", color: "var(--text-dim)" };
+  }
+
+  function buildBackupCardHtml() {
+    const integrationOn = isBackupIntegrationEnabled();
+    const bs = state.backupStatus;
+    if (integrationOn && state.backupLoading && !bs) {
+      return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span><span class=\"shimmer-pill\">读取中</span></div>" +
+        "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
+          "<div class=\"t-meta-line\" style=\"white-space:normal\">正在读取备份状态摘要...</div>" +
+          "<div class=\"t-meta-line\" style=\"margin-top:6px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 配置备份接入</button></div>" +
+        "</div>" +
+      "</div>";
+    }
+    if (!integrationOn || !bs || !bs.enabled) {
+      return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span><span class=\"t-tag\" style=\"background:var(--surface-sub);color:var(--text-dim)\">未接入</span></div>" +
+        "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
+          "<div class=\"t-meta-line\" style=\"white-space:normal;line-height:1.45\">尚未配置备份状态源，支持 Restic / Borg / rclone 或自定义 JSON 摘要</div>" +
+          "<div class=\"t-meta-line\" style=\"margin-top:8px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 配置备份接入</button></div>" +
+        "</div>" +
+      "</div>";
+    }
+    const targets = Array.isArray(bs.items) ? bs.items : (Array.isArray(bs.targets) ? bs.targets : []);
+    const readErr = state.backupError || (typeof bs.error === "string" && bs.error) || "";
+    if (readErr || targets.length === 0) {
+      const isErr = Boolean(readErr);
+      const badgeHtml = isErr ? "<span class=\"t-tag err\">异常</span>" : "<span class=\"t-tag warn\">待配置目标</span>";
+      const msgText = isErr ? readErr : "已启用备份状态源，但尚未配置或检测到任何备份目标";
+      return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span>" + badgeHtml + "</div>" +
+        "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
+          "<div class=\"t-meta-line\" style=\"white-space:normal;line-height:1.45\" title=\"" + esc(msgText) + "\">" + esc(msgText) + "</div>" +
+          "<div class=\"t-meta-line\" style=\"margin-top:8px;display:flex;gap:6px;flex-wrap:wrap\">" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 编辑备份目标</button>" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">↻ 刷新</button>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    }
+    let okCount = 0;
+    let warnCount = 0;
+    let errCount = 0;
+    const rowsHtml = targets.map(function (it) {
+      const item = it || {};
+      const label = item.label || item.key || item.id || "未命名目标";
+      const st = mapBackupItemStatus(item.status);
+      if (st.key === "ok") okCount++;
+      else if (st.key === "warn") warnCount++;
+      else if (st.key === "error") errCount++;
+      let metricText = "";
+      if (item.ageHours != null && Number.isFinite(Number(item.ageHours))) {
+        metricText = (Math.round(Number(item.ageHours) * 10) / 10) + "h 前";
+      } else if (item.updatedAt) {
+        metricText = formatBackupTime(item.updatedAt);
+      } else if (item.detail) {
+        metricText = String(item.detail);
+      }
+      const tipParts = [];
+      if (item.detail) tipParts.push(String(item.detail));
+      if (item.warnHours) tipParts.push("阈值 " + item.warnHours + "h");
+      if (item.updatedAt) tipParts.push("更新 " + formatBackupTime(item.updatedAt));
+      const valHtml = metricText && metricText !== st.text
+        ? ("<span style=\"color:var(--text-soft);font-weight:500\">" + esc(metricText) + "</span><span style=\"color:" + st.color + "\">" + esc(st.text) + "</span>")
+        : ("<span style=\"color:" + st.color + "\">" + esc(st.text) + "</span>");
+      return "<div class=\"t-kpi-pill full-span\" title=\"" + esc(tipParts.join(" · ") || label) + "\">" +
+        "<span class=\"t-kpi-lbl\" style=\"overflow:hidden;text-overflow:ellipsis\">" + esc(label) + "</span>" +
+        "<span class=\"t-kpi-val\" style=\"display:inline-flex;align-items:center;gap:6px\">" + valHtml + "</span>" +
+      "</div>";
+    }).join("");
+    const overallBadge = (bs.overallOk || (okCount === targets.length && errCount === 0 && warnCount === 0))
+      ? "<span class=\"t-tag ok\">正常</span>"
+      : (errCount > 0
+        ? "<span class=\"t-tag err\">异常</span>"
+        : (warnCount > 0 ? "<span class=\"t-tag warn\">陈旧</span>" : "<span class=\"t-tag warn\">缺失</span>"));
+    const srcLabel = bs.mode === "url" ? "HTTP JSON" : "本地 JSON";
+    const updPart = bs.updatedAt ? (" · " + formatBackupTime(bs.updatedAt)) : "";
+    const summaryLine = okCount + "/" + targets.length + " 正常 · " + srcLabel + updPart;
     return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
-      "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 加密备份矩阵</span>" + tagHtml + "</div>" +
-      "<div class=\"t-kpi-grid\">" +
-        rows.map(function (r) {
-          return "<div class=\"t-kpi-pill\"><span class=\"t-kpi-lbl\">" + esc(r[0]) + "</span><span class=\"t-kpi-val\">" + esc(r[1]) + "</span></div>";
-        }).join("") +
-      "</div>" +
+      "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span>" + overallBadge + "</div>" +
+      "<div class=\"t-kpi-grid\">" + rowsHtml + "</div>" +
       "<div class=\"t-meta\">" +
-        "<div class=\"t-meta-line\">每日任务：" + esc(dailyRes) + "</div>" +
-        "<div class=\"t-meta-line\" style=\"margin-top:4px\"><button class=\"btn btn-sm\" type=\"button\" data-run=\"backup_321\" data-confirm=\"1\">▶ 补跑 3-2-1</button></div>" +
+        "<div class=\"t-meta-line\" title=\"" + esc(summaryLine) + "\">" + esc(summaryLine) + "</div>" +
+        "<div class=\"t-meta-line\" style=\"margin-top:4px;display:flex;gap:6px;flex-wrap:wrap\">" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">↻ 刷新</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 编辑备份目标</button>" +
+        "</div>" +
       "</div>" +
     "</div>";
   }
@@ -1085,9 +1219,8 @@
       renderDetailPanel();
       return true;
     }
-    const d = (state.fallbackCtx && state.fallbackCtx.health) || {};
     if (!telOn) {
-      telEl.innerHTML = buildBackupCardHtml(d);
+      telEl.innerHTML = buildBackupCardHtml();
       state.expandedHost = null;
       renderDetailPanel();
       return true;
@@ -1096,7 +1229,7 @@
       return false; // allow graceful snapshot fallback when host-metrics endpoint is offline
     }
     const hostsHtml = getHostOrder().map(buildHostWaveCardHtml).join("");
-    telEl.innerHTML = hostsHtml + (backupOn ? buildBackupCardHtml(d) : "");
+    telEl.innerHTML = hostsHtml + (backupOn ? buildBackupCardHtml() : "");
     scheduleDraw();
     renderDetailPanel();
     return true;
@@ -1256,6 +1389,20 @@
         renderTelemetry();
         return;
       }
+      const openSettingsBtn = e.target && e.target.closest ? e.target.closest("[data-open-settings]") : null;
+      if (openSettingsBtn) {
+        const requestedTab = openSettingsBtn.getAttribute("data-open-settings") || "integrations";
+        const resolvedTab = requestedTab === "telemetry" ? "integrations" : requestedTab;
+        if (window.PortalSettings && typeof window.PortalSettings.open === "function") {
+          window.PortalSettings.open(resolvedTab);
+        }
+        return;
+      }
+      const refreshBackupBtn = e.target && e.target.closest ? e.target.closest("[data-refresh-backup]") : null;
+      if (refreshBackupBtn) {
+        refreshBackupStatus();
+        return;
+      }
     });
 
     document.addEventListener("change", function (e) {
@@ -1285,6 +1432,7 @@
     }
 
     let lastHostsSig = null;
+    let lastBackupSig = null;
     const applyCfgTelemetry = function (cfg) {
       const wm = cfg && cfg.telemetry && Number(cfg.telemetry.windowMinutes);
       let windowChanged = false;
@@ -1323,7 +1471,11 @@
         const nextSig = computeHostsSignature(cfg);
         const hostsChanged = lastHostsSig !== null && nextSig !== lastHostsSig;
         lastHostsSig = nextSig;
+        const nextBackupSig = computeBackupSignature(cfg);
+        const backupChanged = lastBackupSig !== null && nextBackupSig !== lastBackupSig;
+        lastBackupSig = nextBackupSig;
         if (hostsChanged) pruneRemovedHosts(cfg);
+        if (backupChanged) refreshBackupStatus();
         if (isTelemetryEnabled()) {
           if (!state.loaded || hostsChanged || winChanged) load();
           else renderTelemetry();
@@ -1341,6 +1493,10 @@
         const cfg = window.PortalConfig.get();
         applyCfgTelemetry(cfg);
         lastHostsSig = computeHostsSignature(cfg);
+        lastBackupSig = computeBackupSignature(cfg);
+      }
+      if (isBackupMatrixEnabled()) {
+        refreshBackupStatus();
       }
       if (isTelemetryEnabled()) {
         load();
@@ -1354,6 +1510,7 @@
   window.PortalCharts = {
     init: init,
     load: load,
+    refreshBackupStatus: refreshBackupStatus,
     ingestSample: ingestSample,
     applyConfig: function (cfg) {
       if (!cfg || typeof cfg !== "object") return;

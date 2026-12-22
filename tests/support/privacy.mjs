@@ -8,7 +8,9 @@ const aliases = [
   ['infra', '-ops'], ['infra', '-runtime'], ['Local', 'Ops'], ['Infra', 'Ops'], ['legacy-', 'h', 'cy'],
   ['feishu', '-bots'], ['feishu', '-notifier'], ['hindsight', '-models'], ['tailnet', '-lock'], ['vw', '-terminal'],
   ['watchdog', '-schedule'], ['post-action', '-health'], ['C:', '\\', 'Users'], ['E:', '\\'],
-  ['collab', '-sites.txt'], ['notifications', '.html'], ['compose', '.portable.yml'], ['services/', 'personal-portal']
+  ['collab', '-sites.txt'], ['notifications', '.html'], ['compose', '.portable.yml'], ['services/', 'personal-portal'],
+  ['百度', '冷备'], ['相册', '归档'], ['同步', '卡顿'], ['网盘', '未启'], ['核心', '主权'],
+  ['baidu', '_'], ['immich', '_'], ['backup', '_321'], ['backup', '_immich']
 ].map(parts => parts.join(''));
 const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const markerPattern = new RegExp(aliases.map(escaped).join('|'), 'ig');

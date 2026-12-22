@@ -34,16 +34,7 @@
     return ![0, 0x41300, 0x41301, 0x41303].includes(rc);
   }
 
-  function inferTaskAction(taskName) {
-    const n = String(taskName || "").toLowerCase();
-    if (n.includes("health-watchdog")) return { id: "health", label: "立即巡检" };
-    if (n.includes("service-watch")) return { id: "service_watch", label: "立即探活" };
-    if (n.includes("docker-guard")) return { id: "docker_guard", label: "跑守护自检", confirm: true };
-    if (n.includes("daily-321")) return { id: "backup_321", label: "补跑 3-2-1", confirm: true };
-    if (n.includes("immich")) return { id: "backup_immich", label: "补跑相册备", confirm: true };
-    if (n.includes("vaultwarden") || n.includes("backup-vw")) return { id: "backup_vw", label: "补跑密码备", confirm: true };
-    if (n.includes("restore-drill")) return { id: "backup_drill", label: "跑还原演练", confirm: true };
-    if (n.includes("weekly-gc")) return { id: "weekly_gc_dryrun", label: "预览清理" };
+  function inferTaskAction(_taskName) {
     return null;
   }
 

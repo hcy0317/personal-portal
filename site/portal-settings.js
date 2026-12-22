@@ -1953,7 +1953,7 @@
         : ((d && d.docker && d.docker.limits[state.editingLimitIdx]) || {});
       const bodyHtml =
         "<div class=\"ps-form-grid\">" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">容器名或正则 *</label><input id=\"ps-lim-name\" class=\"ps-input\" value=\"" + esc(r.name || "") + "\" placeholder=\"如 immich_server 或 ^media-.*\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\">容器名或正则 *</label><input id=\"ps-lim-name\" class=\"ps-input\" value=\"" + esc(r.name || "") + "\" placeholder=\"如 nginx-proxy 或 ^media-.*\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\">匹配方式</label><select id=\"ps-lim-match\" class=\"ps-select\"><option value=\"exact\"" + (r.matchType !== "regex" ? " selected" : "") + ">精确匹配 (exact)</option><option value=\"regex\"" + (r.matchType === "regex" ? " selected" : "") + ">正则匹配 (regex)</option></select></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\">内存上限 *</label><input id=\"ps-lim-mem\" class=\"ps-input\" value=\"" + esc(r.memory || "") + "\" placeholder=\"如 512m / 2g / 4G\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\">Swap 上限（可选）</label><input id=\"ps-lim-swap\" class=\"ps-input\" value=\"" + esc(r.memswap || "") + "\" placeholder=\"留空 / 同内存格式 / -1 不限\"></div>" +

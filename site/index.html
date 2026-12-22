@@ -2455,14 +2455,8 @@ async function runAction(actionId, params = {}) {
 
 // 9. Real-Time Live Probing & Honest Health Telemetry
 function inferAlertAction(x) {
-  if (x.action_id) return { id: x.action_id, label: x.action_label || '快速执行' };
-  const raw = (x.raw || '') + ' ' + (x.fix || '');
-  if (/Daily-321|backup 321/i.test(raw)) return { id: 'backup_321', label: '补跑 3-2-1 备份' };
-  if (/Immich|immich/i.test(raw)) return { id: 'backup_immich', label: '补跑 Immich 备份' };
-  if (/Restore-Drill|backup drill/i.test(raw)) return { id: 'backup_drill', label: '立即还原演练' };
-  if (/memory limit|docker-limits/i.test(raw)) return { id: 'limits', label: '一键补齐限额' };
-  if (/Docker-Guard/i.test(raw)) return { id: 'docker_status', label: '查 Docker 守护' };
-  return { id: 'health', label: '立即复检' };
+  if (x && x.action_id) return { id: x.action_id, label: x.action_label || '快速执行' };
+  return null;
 }
 
 function updateServiceDots() {
@@ -2553,12 +2547,12 @@ function computeHeroPillState(live, d, liveStatusErr, snapshotStale) {
   }
   if (live && liveOffline === 0 && snapshotAlerts === 0 && (collabOffline > 0 || collabSourceError || snapshotExtAlerts > 0)) {
     if (collabSourceError) {
-      return { className: 'status-pill warn', text: '核心主权 ' + live.online + '/' + live.total + ' 在线 · 外部共享清单异常', collabSourceError: true };
+      return { className: 'status-pill warn', text: '核心服务 ' + live.online + '/' + live.total + ' 在线 · 外部共享清单异常', collabSourceError: true };
     }
     const extReason = collabOffline > 0
       ? ('共享服务 ' + collabOffline + ' 项不可达')
       : ('巡检记录 ' + snapshotExtAlerts + ' 项异常');
-    return { className: 'status-pill warn', text: '核心主权 ' + live.online + '/' + live.total + ' 全部在线 · 外部共享故障（' + extReason + '）', collabSourceError: false };
+    return { className: 'status-pill warn', text: '核心服务 ' + live.online + '/' + live.total + ' 全部在线 · 外部共享故障（' + extReason + '）', collabSourceError: false };
   }
   if (!live && d && snapshotAlerts === 0 && snapshotExtAlerts > 0) {
     return { className: 'status-pill warn', text: '外部共享故障 · 巡检记录 ' + snapshotExtAlerts + ' 项异常（实时探活中）', collabSourceError: false };
@@ -2774,16 +2768,20 @@ function renderHeroSummary() {
       const act = inferAlertAction(x);
       const el = document.createElement('div');
       el.className = 'alert-card';
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      const ctaHtml = act
+        ? ('<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>')
+        : '';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' + ctaHtml;
       al.appendChild(el);
     });
     (h.warnings_detail || []).forEach(x => {
       const act = inferAlertAction(x);
       const el = document.createElement('div');
       el.className = 'alert-card warn-card';
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      const ctaHtml = act
+        ? ('<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>')
+        : '';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(x.title) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause)) + '</div></div>' + ctaHtml;
       al.appendChild(el);
     });
     filterExternalSnapshotAlerts(h.external_alerts_detail, live, liveStatusError).forEach(x => {
@@ -2792,8 +2790,10 @@ function renderHeroSummary() {
       const el = document.createElement('div');
       el.className = 'alert-card warn-card';
       const displayTitle = /外部(?:共享|协作)/.test(titleText) ? titleText : ('外部共享故障 · ' + titleText);
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(displayTitle) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause || x.raw || '')) + '</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>';
+      const ctaHtml = act
+        ? ('<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" data-run="' + esc(act.id) + '" data-confirm="0">▶ ' + esc(act.label) + '</button></div>')
+        : '';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(displayTitle) + '</div><div class="alert-sub">' + esc(cleanIsoText(x.cause || x.raw || '')) + '</div></div>' + ctaHtml;
       al.appendChild(el);
     });
   } else if (hasDynamicBackup && !chartsRendered) {
@@ -2802,7 +2802,7 @@ function renderHeroSummary() {
   }
   if (hasDynamicBackup && chartsRendered) {
     const telEl = document.getElementById('telemetry');
-    if (telEl && typeof document.createElement === 'function') {
+    if (telEl && typeof document.createElement === 'function' && !telEl.querySelector('[data-backup-card="1"]')) {
       const existingBkp = document.getElementById('portal-custom-backup-card');
       if (existingBkp && existingBkp.parentNode) existingBkp.parentNode.removeChild(existingBkp);
       const wrap = document.createElement('div');
@@ -2918,6 +2918,9 @@ async function refreshAll(manual, forceFresh) {
         tasks.push(loadBackupStatus().then(() => renderHeroSummary()));
       } else {
         latestBackupStatus = null;
+      }
+      if (typeof window !== 'undefined' && window.PortalCharts && typeof window.PortalCharts.refreshBackupStatus === 'function') {
+        tasks.push(window.PortalCharts.refreshBackupStatus());
       }
       if (capOn('healthLogs')) {
         tasks.push(loadHealthSnapshot().then(() => renderHeroSummary()));
