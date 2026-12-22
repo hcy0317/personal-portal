@@ -11,63 +11,100 @@
     if (typeof window.showToast === "function") window.showToast(msg);
   }
 
+  function i18nT(key, vars, fallback) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.t === "function") {
+      return window.PortalI18n.t(key, vars);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+  function tx(zh, en, vars) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.tx === "function") {
+      return window.PortalI18n.tx(zh, en, vars);
+    }
+    return zh;
+  }
+  function localizeDef(text) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.localizeDefaultText === "function") {
+      return window.PortalI18n.localizeDefaultText(text);
+    }
+    return text;
+  }
+
   function copyStr(text, msg) {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      navigator.clipboard.writeText(text).then(function () { toast(msg || "已复制到剪贴板"); }).catch(function () { toast(msg || "复制失败，请手动复制"); });
+      navigator.clipboard.writeText(text).then(function () { toast(msg || tx("已复制到剪贴板", "Copied to clipboard")); }).catch(function () { toast(msg || tx("复制失败，请手动复制", "Copy failed, please copy manually")); });
     } else {
-      toast("当前环境不支持剪贴板 API");
+      toast(tx("当前环境不支持剪贴板 API", "Clipboard API unavailable in this environment"));
     }
   }
 
-  const ACCENT_SWATCHES = [
-    { hex: "#60a5fa", label: "天蓝" },
-    { hex: "#34d399", label: "翡翠" },
-    { hex: "#a78bfa", label: "紫罗兰" },
-    { hex: "#fbbf24", label: "琥珀" },
-    { hex: "#fb7185", label: "玫瑰" },
-    { hex: "#2dd4bf", label: "青碧" }
-  ];
+  function getAccentSwatches() {
+    return [
+      { hex: "#60a5fa", label: tx("天蓝", "Sky Blue") },
+      { hex: "#34d399", label: tx("翡翠", "Emerald") },
+      { hex: "#a78bfa", label: tx("紫罗兰", "Violet") },
+      { hex: "#fbbf24", label: tx("琥珀", "Amber") },
+      { hex: "#fb7185", label: tx("玫瑰", "Rose") },
+      { hex: "#2dd4bf", label: tx("青碧", "Teal") }
+    ];
+  }
+  const ACCENT_SWATCHES = getAccentSwatches();
 
   const ICON_BG_PRESETS = [
-    { bg: "linear-gradient(135deg,#0ea5e9,#6366f1)", label: "海蓝靛" },
-    { bg: "linear-gradient(135deg,#10b981,#0d9488)", label: "翡翠青" },
-    { bg: "linear-gradient(135deg,#8b5cf6,#ec4899)", label: "紫霞粉" },
-    { bg: "linear-gradient(135deg,#f59e0b,#ef4444)", label: "暖阳橙" },
-    { bg: "linear-gradient(135deg,#334155,#0f172a)", label: "深岩灰" }
+    { bg: "linear-gradient(135deg,#0ea5e9,#6366f1)", label: "Ocean Indigo" },
+    { bg: "linear-gradient(135deg,#10b981,#0d9488)", label: "Emerald Teal" },
+    { bg: "linear-gradient(135deg,#8b5cf6,#ec4899)", label: "Nebula Pink" },
+    { bg: "linear-gradient(135deg,#f59e0b,#ef4444)", label: "Sunset" },
+    { bg: "linear-gradient(135deg,#334155,#0f172a)", label: "Slate" }
   ];
 
-  const FALLBACK_PRESETS = [
-    { id: "minimal-nav", name: "极简导航", badge: "轻量", desc: "纯粹的个人/团队导航首页，仅保留分组、书签、搜索与外观定制，零后台探测负担。" },
-    { id: "homelab-monitor", name: "Homelab 监控", badge: "推荐", desc: "导航 + 服务探活 + 自定义 HTTP/TCP 监控 + 主机遥测波形 + 通用告警通知渠道。" },
-    { id: "full-ops", name: "全功能运维", badge: "完整", desc: "开启控制平面视图、运维指令终端、备份矩阵、主机遥测与完整多渠道告警。" }
-  ];
+  function localizePreset(p) {
+    if (!p || !p.id) return p;
+    const id = p.id;
+    const known = ["starter", "minimal-nav", "homelab-monitor", "full-ops"].indexOf(id) >= 0;
+    if (!known) return p;
+    return Object.assign({}, p, {
+      name: i18nT("preset." + id + ".name", null, p.name || id),
+      badge: i18nT("preset." + id + ".badge", null, p.badge || ""),
+      desc: i18nT("preset." + id + ".desc", null, p.desc || "")
+    });
+  }
 
-  const MODULE_GROUPS = [
-    {
-      title: "核心展示与探活",
-      items: [
-        { key: "liveProbes", title: "实时服务探活", desc: "显示卡片在线圆点、延迟角标与 Hero 顶部状态条" },
-        { key: "telemetry", title: "主机性能遥测", desc: "在 Hero 区域展示多主机 CPU / 内存 / GPU / 网络实时波形" },
-        { key: "backupMatrix", title: "备份矩阵与深度巡检", desc: "显示备份/快照卡片与定时巡检周期状态" },
-        { key: "cardDragReorder", title: "卡片拖拽排序", desc: "允许在分组内长按卡片拖拽自定义排列顺序" }
-      ]
-    },
-    {
-      title: "监控与告警生态",
-      items: [
-        { key: "customMonitors", title: "自定义 HTTP / TCP 监控", desc: "允许创建和管理自定义探活监控卡片与心跳历史" },
-        { key: "notifications", title: "告警通知渠道", desc: "启用通用通知渠道（Webhook/飞书/Slack/Telegram 等）与提醒" },
-        { key: "collabSites", title: "外部共享服务发现", desc: "自动加载并展示协作共享站点清单" }
-      ]
-    },
-    {
-      title: "控制平面与运维控制台",
-      items: [
-        { key: "controlPlaneViews", title: "控制平面视图", desc: "启用容器概览、计划任务与告警事件子视图" },
-        { key: "opsConsole", title: "运维指令控制台", desc: "启用运维控制台标签页、自定义 HTTP Webhook / Shell 指令与浮动执行终端" }
-      ]
-    }
-  ];
+  function getFallbackPresets() {
+    return ["minimal-nav", "homelab-monitor", "full-ops"].map(function (id) {
+      return localizePreset({ id: id });
+    });
+  }
+  const FALLBACK_PRESETS = getFallbackPresets();
+
+  function getModuleGroups() {
+    return [
+      {
+        title: tx("核心展示与探活", "Core Dashboard & Probes"),
+        items: [
+          { key: "liveProbes", title: tx("实时服务探活", "Live Service Probes"), desc: tx("显示卡片在线圆点、延迟角标与 Hero 顶部状态条", "Show live status dots, latency badges, and Hero status pill") },
+          { key: "telemetry", title: tx("主机性能遥测", "Host Performance Telemetry"), desc: tx("在 Hero 区域展示多主机 CPU / 内存 / GPU / 网络实时波形", "Display multi-host CPU / RAM / GPU / Network live waveform charts") },
+          { key: "backupMatrix", title: tx("备份矩阵与深度巡检", "3-2-1 Backup Matrix & Audits"), desc: tx("显示备份/快照卡片与定时巡检周期状态", "Show backup/snapshot status cards and scheduled audit status") },
+          { key: "cardDragReorder", title: tx("卡片拖拽排序", "Drag-to-Reorder Cards"), desc: tx("允许在分组内长按卡片拖拽自定义排列顺序", "Long-press and drag cards within groups to customize order") }
+        ]
+      },
+      {
+        title: tx("监控与告警生态", "Monitoring & Alerting"),
+        items: [
+          { key: "customMonitors", title: tx("自定义 HTTP / TCP 监控", "Custom HTTP / TCP Monitors"), desc: tx("允许创建和管理自定义探活监控卡片与心跳历史", "Create and manage custom probe cards with heartbeat history") },
+          { key: "notifications", title: tx("告警通知渠道", "Alert Notification Channels"), desc: tx("启用通用通知渠道（Webhook/飞书/Slack/Telegram 等）与提醒", "Enable multi-channel alerts (Webhook/Feishu/Slack/Telegram, etc.)") },
+          { key: "collabSites", title: tx("外部共享服务发现", "Shared Services Discovery"), desc: tx("自动加载并展示协作共享站点清单", "Auto-load and display shared external service catalogs") }
+        ]
+      },
+      {
+        title: tx("控制平面与运维控制台", "Control Plane & Ops Console"),
+        items: [
+          { key: "controlPlaneViews", title: tx("控制平面视图", "Control Plane Views"), desc: tx("启用容器概览、计划任务与告警事件子视图", "Enable Containers, Scheduled Tasks, and Incidents views") },
+          { key: "opsConsole", title: tx("运维指令控制台", "Ops Command Console"), desc: tx("启用运维控制台标签页、自定义 HTTP Webhook / Shell 指令与浮动执行终端", "Enable Ops Console tab, custom HTTP/Shell commands, and floating runner") }
+        ]
+      }
+    ];
+  }
 
   const CHANNEL_TYPE_META = {
     webhook: { label: "通用 Webhook", fields: ["url", "bearerToken", "headers"] },
@@ -80,14 +117,18 @@
     wecom: { label: "企业微信机器人", fields: ["url"] },
     dingtalk: { label: "钉钉机器人", fields: ["url", "signingSecret", "keyword"] }
   };
+  function getChannelTypeLabel(type) {
+    const base = CHANNEL_TYPE_META[type];
+    return i18nT("channel.type." + type, null, base ? base.label : String(type || ""));
+  }
 
   const NAV_TABS = [
-    { id: "site", icon: "🎨", label: "站点与外观" },
-    { id: "modules", icon: "🧩", label: "功能模块与预设" },
-    { id: "cards", icon: "🗂", label: "分组与卡片" },
-    { id: "integrations", icon: "🔌", label: "外部集成与接入" },
-    { id: "monitor", icon: "🔔", label: "遥测与统一通知" },
-    { id: "backup", icon: "📦", label: "导入导出与分享部署" }
+    { id: "site", icon: "🎨", key: "settings.tab.site", label: "站点与外观" },
+    { id: "modules", icon: "🧩", key: "settings.tab.modules", label: "功能模块与预设" },
+    { id: "cards", icon: "🗂", key: "settings.tab.cards", label: "分组与卡片" },
+    { id: "integrations", icon: "🔌", key: "settings.tab.integrations", label: "外部集成与接入" },
+    { id: "monitor", icon: "🔔", key: "settings.tab.monitor", label: "遥测与统一通知" },
+    { id: "backup", icon: "📦", key: "settings.tab.backup", label: "导入导出与分享部署" }
   ];
 
   const TAB_ALIASES = {
@@ -501,14 +542,14 @@
       state.hostTestResult = {
         status: status,
         reachable: Boolean(res && res.reachable),
-        summary: (res && res.summary) || (status === "ok" ? "连通测试通过" : "检测完成"),
+        summary: (res && res.summary) || (status === "ok" ? tx("连通测试通过", "Connection test passed") : tx("检测完成", "Check complete")),
         detail: (res && res.detail) || ""
       };
       toast(state.hostTestResult.summary);
     } catch (err) {
-      const msg = (err && (err.friendlyHint || err.message)) || "连通测试失败";
-      state.hostTestResult = { status: "error", reachable: false, summary: "连通测试失败", detail: msg };
-      toast("连通测试失败：" + msg);
+      const msg = (err && (err.friendlyHint || err.message)) || tx("连通测试失败", "Connection test failed");
+      state.hostTestResult = { status: "error", reachable: false, summary: tx("连通测试失败", "Connection test failed"), detail: msg };
+      toast(tx("连通测试失败：{msg}", "Connection test failed: {msg}", { msg: msg }));
     } finally {
       state.hostTesting = false;
       render();
@@ -519,8 +560,8 @@
     const hintEl = document.getElementById("ps-site-dirty-hint");
     if (hintEl) {
       hintEl.textContent = state.siteDirty
-        ? "✨ 已开启实时预览，点击右侧保存使修改持久化"
-        : "所有外观改动均可即时在背景预览";
+        ? tx("✨ 已开启实时预览，点击右侧保存使修改持久化", "✨ Live preview active — click Save to persist changes")
+        : tx("所有外观改动均可即时在背景预览", "All visual edits preview live in the background");
     }
     const revBtn = document.getElementById("ps-site-revert-btn");
     if (revBtn) {
@@ -580,7 +621,12 @@
   }
 
   const CHANNEL_EVENT_KEYS = ["down", "recovery", "resend"];
-  const CHANNEL_EVENT_LABELS = { down: "故障", recovery: "恢复", resend: "重发" };
+  function getChannelEventLabel(k) {
+    if (k === "down") return i18nT("mon.evDown", null, "宕机");
+    if (k === "recovery") return i18nT("mon.evRecovery", null, "恢复");
+    if (k === "resend") return i18nT("mon.evResend", null, "周期重发");
+    return k;
+  }
 
   function normalizeChannelEvents(list) {
     if (!Array.isArray(list)) return [];
@@ -652,23 +698,23 @@
 
   function formatServiceEventsSummaryLine(serviceEventsMap) {
     const st = computeServiceEventsStats(serviceEventsMap);
-    return "已订阅 " + st.subscribed + " 项 · 故障 " + st.down + " / 恢复 " + st.recovery + " / 重发 " + st.resend;
+    return tx("已订阅 {s} 项 · 宕机 {d} / 恢复 {r} / 周期重发 {rs}", "{s} subscribed · Down {d} / Recovery {r} / Resend {rs}", { s: st.subscribed, d: st.down, r: st.recovery, rs: st.resend });
   }
 
   function formatChannelListScopeSummary(ch) {
     const isGlobal = !ch || !Array.isArray(ch.serviceIds) || ch.serviceIds.length === 0 || ch.serviceIds.includes("*");
     if (isGlobal) {
       const evs = normalizeChannelEvents(Array.isArray(ch && ch.events) && ch.events.length ? ch.events : ["down", "recovery"]);
-      const evText = evs.map(function (k) { return CHANNEL_EVENT_LABELS[k] || k; }).join(" / ") || "故障 / 恢复";
-      return "全局订阅 (*) · 事件：" + evText;
+      const evText = evs.map(getChannelEventLabel).join(" / ") || (getChannelEventLabel("down") + " / " + getChannelEventLabel("recovery"));
+      return tx("全局订阅 (*) · 事件：{evs}", "Global (*) · Events: {evs}", { evs: evText });
     }
     const st = computeServiceEventsStats(buildServiceEventsMap(ch));
-    if (st.subscribed === 0) return "0 项服务（未配置触发事件）";
+    if (st.subscribed === 0) return tx("0 项服务（未配置触发事件）", "0 services (no events configured)");
     const parts = [];
-    if (st.down > 0) parts.push("故障 " + st.down);
-    if (st.recovery > 0) parts.push("恢复 " + st.recovery);
-    if (st.resend > 0) parts.push("重发 " + st.resend);
-    return st.subscribed + " 项服务" + (parts.length ? ("（" + parts.join(" · ") + "）") : "");
+    if (st.down > 0) parts.push(getChannelEventLabel("down") + " " + st.down);
+    if (st.recovery > 0) parts.push(getChannelEventLabel("recovery") + " " + st.recovery);
+    if (st.resend > 0) parts.push(getChannelEventLabel("resend") + " " + st.resend);
+    return tx("{s} 项服务", "{s} service(s)", { s: st.subscribed }) + (parts.length ? (" (" + parts.join(" · ") + ")") : "");
   }
 
   function initEditingChannelFromItem(found) {
@@ -851,27 +897,30 @@
     if (!state.siteDraft) initSiteDraft();
     const d = state.siteDraft;
     const logoMode = getLogoMode(d);
-    const swatchesHtml = ACCENT_SWATCHES.map(function (sw) {
+    const curLocaleMode = (d.locale === "auto" || d.locale === "zh-CN" || d.locale === "en-US")
+      ? d.locale
+      : ((window.PortalI18n && typeof window.PortalI18n.getMode === "function") ? window.PortalI18n.getMode() : "auto");
+    const swatchesHtml = getAccentSwatches().map(function (sw) {
       const active = String(d.accentColor || "").toLowerCase() === sw.hex.toLowerCase() ? " active" : "";
       return "<button type=\"button\" class=\"ps-swatch" + active + "\" data-ps-accent=\"" + esc(sw.hex) + "\" style=\"background:" + esc(sw.hex) + "\" title=\"" + esc(sw.label + " " + sw.hex) + "\" aria-label=\"" + esc(sw.label) + "\"></button>";
     }).join("");
 
     return (
       "<div class=\"ps-section\">" +
-        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">站点身份与品牌</div><div class=\"ps-section-desc\">定制页面标题、副标题、Logo 与网络标识，修改后实时预览</div></div></div>" +
+        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">" + esc(i18nT("settings.site.identityTitle", null, "站点身份与品牌")) + "</div><div class=\"ps-section-desc\">" + esc(i18nT("settings.site.identityDesc", null, "定制页面标题、副标题、Logo 与网络标识，修改后实时预览")) + "</div></div></div>" +
         "<div class=\"ps-form-grid\">" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-title\">站点标题</label><input id=\"ps-site-title\" class=\"ps-input\" data-site-field=\"title\" value=\"" + esc(d.title || "") + "\" maxlength=\"64\" placeholder=\"例如：My Homelab Portal\"></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-short\">短标题（PWA 桌面名称）</label><input id=\"ps-site-short\" class=\"ps-input\" data-site-field=\"shortTitle\" value=\"" + esc(d.shortTitle || "") + "\" maxlength=\"24\" placeholder=\"例如：Homelab\"></div>" +
-          "<div class=\"ps-field span-2\"><label class=\"ps-label\" for=\"ps-site-sub\">顶部副标题</label><input id=\"ps-site-sub\" class=\"ps-input\" data-site-field=\"subtitle\" value=\"" + esc(d.subtitle || "") + "\" maxlength=\"120\" placeholder=\"个人导航与基础设施监控面板\"></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-net\">网络徽章（留空自动隐藏）</label><input id=\"ps-site-net\" class=\"ps-input\" data-site-field=\"networkBadge\" value=\"" + esc(d.networkBadge || "") + "\" maxlength=\"64\" placeholder=\"如 home.arpa 或留空\"></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-fav\">自定义 Favicon URL（可选）</label><input id=\"ps-site-fav\" class=\"ps-input\" data-site-field=\"faviconUrl\" value=\"" + esc(d.faviconUrl || "") + "\" placeholder=\"https://... 或 /icon-192.png\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-title\">" + esc(tx("站点标题", "Site Title")) + "</label><input id=\"ps-site-title\" class=\"ps-input\" data-site-field=\"title\" value=\"" + esc(d.title || "") + "\" maxlength=\"64\" placeholder=\"" + esc(tx("例如：My Homelab Portal", "e.g. My Homelab Portal")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-short\">" + esc(tx("短标题（PWA 桌面名称）", "Short Title (PWA Name)")) + "</label><input id=\"ps-site-short\" class=\"ps-input\" data-site-field=\"shortTitle\" value=\"" + esc(d.shortTitle || "") + "\" maxlength=\"24\" placeholder=\"" + esc(tx("例如：Homelab", "e.g. Homelab")) + "\"></div>" +
+          "<div class=\"ps-field span-2\"><label class=\"ps-label\" for=\"ps-site-sub\">" + esc(tx("顶部副标题", "Top Subtitle")) + "</label><input id=\"ps-site-sub\" class=\"ps-input\" data-site-field=\"subtitle\" value=\"" + esc(d.subtitle || "") + "\" maxlength=\"120\" placeholder=\"" + esc(tx("个人导航与基础设施监控面板", "Self-hosted navigation & observability dashboard")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-net\">" + esc(tx("网络徽章（留空自动隐藏）", "Network Badge (empty to hide)")) + "</label><input id=\"ps-site-net\" class=\"ps-input\" data-site-field=\"networkBadge\" value=\"" + esc(d.networkBadge || "") + "\" maxlength=\"64\" placeholder=\"" + esc(tx("如 home.arpa 或留空", "e.g. home.arpa or leave empty")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-site-fav\">" + esc(tx("自定义 Favicon URL（可选）", "Custom Favicon URL (optional)")) + "</label><input id=\"ps-site-fav\" class=\"ps-input\" data-site-field=\"faviconUrl\" value=\"" + esc(d.faviconUrl || "") + "\" placeholder=\"" + esc(tx("https://... 或 /icon-192.png", "https://... or /icon-192.png")) + "\"></div>" +
           "<div class=\"ps-field span-2\">" +
-            "<div class=\"ps-label\">品牌 Logo 模式</div>" +
+            "<div class=\"ps-label\">" + esc(tx("品牌 Logo 模式", "Brand Logo Mode")) + "</div>" +
             "<div class=\"ps-row\">" +
               "<div class=\"ps-seg\">" +
-                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "initials" ? " active" : "") + "\" data-ps-logo-mode=\"initials\">默认首字</button>" +
-                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "emoji" ? " active" : "") + "\" data-ps-logo-mode=\"emoji\">Emoji 图标</button>" +
-                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "url" ? " active" : "") + "\" data-ps-logo-mode=\"url\">图片 URL</button>" +
+                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "initials" ? " active" : "") + "\" data-ps-logo-mode=\"initials\">" + esc(tx("默认首字", "Initials")) + "</button>" +
+                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "emoji" ? " active" : "") + "\" data-ps-logo-mode=\"emoji\">" + esc(tx("Emoji 图标", "Emoji")) + "</button>" +
+                "<button type=\"button\" class=\"ps-seg-btn" + (logoMode === "url" ? " active" : "") + "\" data-ps-logo-mode=\"url\">" + esc(tx("图片 URL", "Image URL")) + "</button>" +
               "</div>" +
               (logoMode === "emoji" ? "<input id=\"ps-site-emoji\" class=\"ps-input\" style=\"max-width:140px\" data-site-field=\"logoEmoji\" value=\"" + esc(d.logoEmoji || "") + "\" placeholder=\"🚀 / 🏠\" maxlength=\"8\">" : "") +
               (logoMode === "url" ? "<input id=\"ps-site-logourl\" class=\"ps-input\" style=\"flex:1;min-width:200px\" data-site-field=\"logoUrl\" value=\"" + esc(d.logoUrl || "") + "\" placeholder=\"https://example.com/logo.png\">" : "") +
@@ -881,59 +930,67 @@
       "</div>" +
 
       "<div class=\"ps-section\">" +
-        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">主题与视觉排版</div><div class=\"ps-section-desc\">极光暗色 / 磨砂浅色双主题，自由调节强调色、密度与网格列数</div></div></div>" +
+        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">" + esc(i18nT("settings.site.themeTitle", null, "主题与视觉排版")) + "</div><div class=\"ps-section-desc\">" + esc(i18nT("settings.site.themeDesc", null, "极光暗色 / 磨砂浅色双主题，自由调节强调色、语言、密度与网格列数")) + "</div></div></div>" +
         "<div class=\"ps-form-grid\">" +
           "<div class=\"ps-field\">" +
-            "<div class=\"ps-label\">外观主题</div>" +
+            "<div class=\"ps-label\">" + esc(tx("外观主题", "Theme")) + "</div>" +
             "<div class=\"ps-seg\">" +
-              [["dark", "深色极光"], ["light", "浅色磨砂"], ["system", "跟随系统"]].map(function (it) {
-                return "<button type=\"button\" class=\"ps-seg-btn" + (d.theme === it[0] ? " active" : "") + "\" data-ps-site-set=\"theme\" data-ps-val=\"" + it[0] + "\">" + it[1] + "</button>";
+              [["dark", tx("深色极光", "Dark Aurora")], ["light", tx("浅色磨砂", "Light Frosted")], ["system", tx("跟随系统", "System")]].map(function (it) {
+                return "<button type=\"button\" class=\"ps-seg-btn" + (d.theme === it[0] ? " active" : "") + "\" data-ps-site-set=\"theme\" data-ps-val=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
               }).join("") +
             "</div>" +
           "</div>" +
           "<div class=\"ps-field\">" +
-            "<div class=\"ps-label\">强调色</div>" +
+            "<div class=\"ps-label\">" + esc(tx("强调色", "Accent Color")) + "</div>" +
             "<div class=\"ps-swatch-grid\">" + swatchesHtml +
-              "<input id=\"ps-accent-picker\" class=\"ps-color-picker\" type=\"color\" value=\"" + esc(d.accentColor || "#60a5fa") + "\" title=\"自定义强调色\">" +
+              "<input id=\"ps-accent-picker\" class=\"ps-color-picker\" type=\"color\" value=\"" + esc(d.accentColor || "#60a5fa") + "\" title=\"" + esc(tx("自定义强调色", "Custom accent color")) + "\">" +
               "<span class=\"ps-tag\">" + esc(d.accentColor || "#60a5fa") + "</span>" +
             "</div>" +
           "</div>" +
           "<div class=\"ps-field\">" +
-            "<div class=\"ps-label\">卡片密度</div>" +
+            "<div class=\"ps-label\">" + esc(tx("卡片密度", "Card Density")) + "</div>" +
             "<div class=\"ps-seg\">" +
-              [["compact", "紧凑"], ["comfortable", "舒适"], ["spacious", "宽松"]].map(function (it) {
-                return "<button type=\"button\" class=\"ps-seg-btn" + (d.density === it[0] ? " active" : "") + "\" data-ps-site-set=\"density\" data-ps-val=\"" + it[0] + "\">" + it[1] + "</button>";
+              [["compact", tx("紧凑", "Compact")], ["comfortable", tx("舒适", "Comfortable")], ["spacious", tx("宽松", "Spacious")]].map(function (it) {
+                return "<button type=\"button\" class=\"ps-seg-btn" + (d.density === it[0] ? " active" : "") + "\" data-ps-site-set=\"density\" data-ps-val=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
               }).join("") +
             "</div>" +
           "</div>" +
           "<div class=\"ps-field\">" +
-            "<div class=\"ps-label\">网格列数（桌面端）</div>" +
+            "<div class=\"ps-label\">" + esc(tx("网格列数（桌面端）", "Grid Columns (Desktop)")) + "</div>" +
             "<div class=\"ps-seg\">" +
-              [["auto", "自动"], ["2", "2 列"], ["3", "3 列"], ["4", "4 列"]].map(function (it) {
-                return "<button type=\"button\" class=\"ps-seg-btn" + (String(d.gridColumns) === it[0] ? " active" : "") + "\" data-ps-site-set=\"gridColumns\" data-ps-val=\"" + it[0] + "\">" + it[1] + "</button>";
+              [["auto", tx("自动", "Auto")], ["2", tx("2 列", "2 Cols")], ["3", tx("3 列", "3 Cols")], ["4", tx("4 列", "4 Cols")]].map(function (it) {
+                return "<button type=\"button\" class=\"ps-seg-btn" + (String(d.gridColumns) === it[0] ? " active" : "") + "\" data-ps-site-set=\"gridColumns\" data-ps-val=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
               }).join("") +
             "</div>" +
           "</div>" +
           "<div class=\"ps-field\">" +
-            "<div class=\"ps-label\">默认首页视图</div>" +
+            "<div class=\"ps-label\">" + esc(tx("默认首页视图", "Default Landing View")) + "</div>" +
             "<div class=\"ps-seg\">" +
-              [["services", "服务工作台"], ["console", "运维控制台"]].map(function (it) {
-                return "<button type=\"button\" class=\"ps-seg-btn" + (d.defaultView === it[0] ? " active" : "") + "\" data-ps-site-set=\"defaultView\" data-ps-val=\"" + it[0] + "\">" + it[1] + "</button>";
+              [["services", i18nT("nav.services", null, "服务工作台")], ["console", i18nT("nav.console", null, "运维控制台")]].map(function (it) {
+                return "<button type=\"button\" class=\"ps-seg-btn" + (d.defaultView === it[0] ? " active" : "") + "\" data-ps-site-set=\"defaultView\" data-ps-val=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
               }).join("") +
             "</div>" +
+          "</div>" +
+          "<div class=\"ps-field\">" +
+            "<label class=\"ps-label\" for=\"ps-site-locale\">" + esc(i18nT("settings.locale.label", null, "界面语言 / Language")) + "</label>" +
+            "<select id=\"ps-site-locale\" class=\"ps-select\" data-site-select=\"locale\">" +
+              "<option value=\"auto\"" + (curLocaleMode === "auto" ? " selected" : "") + ">" + esc(i18nT("settings.locale.auto", null, "跟随浏览器 (Auto)")) + "</option>" +
+              "<option value=\"zh-CN\"" + (curLocaleMode === "zh-CN" ? " selected" : "") + ">" + esc(i18nT("settings.locale.zhCN", null, "简体中文 (zh-CN)")) + "</option>" +
+              "<option value=\"en-US\"" + (curLocaleMode === "en-US" ? " selected" : "") + ">" + esc(i18nT("settings.locale.enUS", null, "English (en-US)")) + "</option>" +
+            "</select>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-module-grid\">" +
-          buildSwitchHtml("ps-site-hero", "显示顶部状态总览（Hero）", "展示实时探活状态条、主机遥测波形与告警横幅", d.showHero !== false, "data-site-toggle=\"showHero\"") +
-          buildSwitchHtml("ps-site-search", "显示顶栏搜索框", "支持 / 快捷键快速检索服务卡片与指令", d.showSearch !== false, "data-site-toggle=\"showSearch\"") +
+          buildSwitchHtml("ps-site-hero", tx("显示顶部状态总览（Hero）", "Show Hero Overview Panel"), tx("展示实时探活状态条、主机遥测波形与告警横幅", "Display live probe status bar, host telemetry charts, and alerts"), d.showHero !== false, "data-site-toggle=\"showHero\"") +
+          buildSwitchHtml("ps-site-search", tx("显示顶栏搜索框", "Show Topbar Search Box"), tx("支持 / 快捷键快速检索服务卡片与指令", "Supports / shortcut to quickly filter services and commands"), d.showSearch !== false, "data-site-toggle=\"showSearch\"") +
         "</div>" +
       "</div>" +
 
       "<div class=\"ps-sticky-save\">" +
-        "<div id=\"ps-site-dirty-hint\" class=\"ps-hint\">" + (state.siteDirty ? "✨ 已开启实时预览，点击右侧保存使修改持久化" : "所有外观改动均可即时在背景预览") + "</div>" +
+        "<div id=\"ps-site-dirty-hint\" class=\"ps-hint\">" + esc(state.siteDirty ? i18nT("settings.site.dirtyHint", null, "✨ 已开启实时预览，点击右侧保存使修改持久化") : i18nT("settings.site.cleanHint", null, "所有外观改动均可即时在背景预览")) + "</div>" +
         "<div class=\"ps-row\">" +
-          "<button id=\"ps-site-revert-btn\" type=\"button\" class=\"btn btn-sm" + (state.siteDirty ? "" : " hidden") + "\" data-ps-action=\"revert-site\">还原</button>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-site\"" + (state.busy ? " disabled" : "") + ">" + (state.busy ? "保存中..." : "💾 保存站点与外观") + "</button>" +
+          "<button id=\"ps-site-revert-btn\" type=\"button\" class=\"btn btn-sm" + (state.siteDirty ? "" : " hidden") + "\" data-ps-action=\"revert-site\">" + esc(i18nT("common.revert", null, "还原")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-site\"" + (state.busy ? " disabled" : "") + ">" + esc(state.busy ? i18nT("common.saving", null, "保存中...") : i18nT("settings.site.saveBtn", null, "💾 保存站点与外观")) + "</button>" +
         "</div>" +
       "</div>"
     );
@@ -960,7 +1017,7 @@
     const pc = getPC();
     const cfg = pc.get();
     const rt = pc.getRuntime();
-    const allPresets = Array.isArray(state.presets) && state.presets.length ? state.presets : FALLBACK_PRESETS;
+    const allPresets = Array.isArray(state.presets) && state.presets.length ? state.presets.map(localizePreset) : getFallbackPresets();
     const mainPresets = allPresets.slice();
 
     const presetsHtml = mainPresets.map(function (p) {
@@ -968,29 +1025,29 @@
         "<div class=\"ps-preset-card\">" +
           "<div class=\"ps-preset-head\"><span class=\"ps-preset-name\">" + esc(p.name) + "</span>" + (p.badge ? "<span class=\"ps-tag\">" + esc(p.badge) + "</span>" : "") + "</div>" +
           "<div class=\"ps-preset-desc\">" + esc(p.desc || "") + "</div>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-apply-preset=\"" + esc(p.id) + "\"" + (state.busy ? " disabled" : "") + ">应用此预设</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-apply-preset=\"" + esc(p.id) + "\"" + (state.busy ? " disabled" : "") + ">" + esc(tx("应用此预设", "Apply Preset")) + "</button>" +
         "</div>"
       );
     }).join("");
 
-    const groupsHtml = MODULE_GROUPS.map(function (grp) {
+    const groupsHtml = getModuleGroups().map(function (grp) {
       const cards = grp.items.map(function (it) {
         const on = Boolean(cfg.modules && cfg.modules[it.key]);
         const capUnavailable = Boolean(it.requiresCap && rt && rt.capabilities && rt.capabilities[it.requiresCap] === false);
-        return buildSwitchHtml("ps-mod-" + it.key, it.title, it.desc, on, "data-ps-module=\"" + esc(it.key) + "\"", capUnavailable ? "需宿主机代理" : "");
+        return buildSwitchHtml("ps-mod-" + it.key, it.title, it.desc, on, "data-ps-module=\"" + esc(it.key) + "\"", capUnavailable ? tx("需宿主机代理", "Host Agent Needed") : "");
       }).join("");
       return "<div class=\"ps-section\"><div class=\"ps-section-title\">" + esc(grp.title) + "</div><div class=\"ps-module-grid\">" + cards + "</div></div>";
     }).join("");
 
     return (
       "<div class=\"ps-callout\">" +
-        "<div><div class=\"ps-callout-title\">✨ 核心门户零外部依赖；以下模块全部按需开关</div><div class=\"ps-callout-sub\">无需安装 Beszel、Docker、Tailscale 或任何外部脚本即可作为纯粹导航站使用；需要外部系统时可在「🔌 外部集成与接入」逐项接入。</div></div>" +
-        "<button type=\"button\" class=\"btn btn-sm\" data-ps-tab=\"integrations\">🔌 前往外部集成与接入</button>" +
+        "<div><div class=\"ps-callout-title\">" + esc(tx("✨ 核心门户零外部依赖；以下模块全部按需开关", "✨ Zero external dependencies; toggle any module on demand")) + "</div><div class=\"ps-callout-sub\">" + esc(tx("无需安装 Beszel、Docker、Tailscale 或任何外部脚本即可作为纯粹导航站使用；需要外部系统时可在「🔌 外部集成与接入」逐项接入。", "Works standalone without Beszel, Docker, or Tailscale. Connect external tools anytime under Integrations.")) + "</div></div>" +
+        "<button type=\"button\" class=\"btn btn-sm\" data-ps-tab=\"integrations\">" + esc(tx("🔌 前往外部集成与接入", "🔌 Open Integrations")) + "</button>" +
       "</div>" +
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">场景预设</div><div class=\"ps-section-desc\">一键切换整套功能组合，当前档位：" + esc(cfg.profile) + "</div></div>" +
-          "<label class=\"ps-check\"><input type=\"checkbox\" id=\"ps-preserve-preset\"" + (state.preservePresetData ? " checked" : "") + ">保留现有卡片与站点信息</label>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("场景预设", "Scene Presets")) + "</div><div class=\"ps-section-desc\">" + esc(tx("一键切换整套功能组合，当前档位：", "Switch feature bundles in one click. Active profile: ")) + esc(cfg.profile) + "</div></div>" +
+          "<label class=\"ps-check\"><input type=\"checkbox\" id=\"ps-preserve-preset\"" + (state.preservePresetData ? " checked" : "") + ">" + esc(tx("保留现有卡片与站点信息", "Keep existing cards & site branding")) + "</label>" +
         "</div>" +
         "<div class=\"ps-preset-grid\">" + presetsHtml + "</div>" +
       "</div>" +
@@ -1007,9 +1064,9 @@
     const rt = pc.getRuntime();
     const activeSubtab = state.cardsSubtab === "commands" ? "commands" : "catalog";
     const subtabBarHtml =
-      "<div class=\"ps-subtabs\" role=\"tablist\" aria-label=\"目录与指令管理切换\">" +
-        "<button type=\"button\" class=\"ps-subtab-btn" + (activeSubtab === "catalog" ? " active" : "") + "\" data-ps-cards-subtab=\"catalog\">🗂 服务目录（分组与卡片）</button>" +
-        "<button type=\"button\" class=\"ps-subtab-btn" + (activeSubtab === "commands" ? " active" : "") + "\" data-ps-cards-subtab=\"commands\">⚡ 运维指令（分类与命令）</button>" +
+      "<div class=\"ps-subtabs\" role=\"tablist\" aria-label=\"" + esc(tx("目录与指令管理切换", "Catalog & Commands Switcher")) + "\">" +
+        "<button type=\"button\" class=\"ps-subtab-btn" + (activeSubtab === "catalog" ? " active" : "") + "\" data-ps-cards-subtab=\"catalog\">" + esc(tx("🗂 服务目录（分组与卡片）", "🗂 Service Catalog (Groups & Cards)")) + "</button>" +
+        "<button type=\"button\" class=\"ps-subtab-btn" + (activeSubtab === "commands" ? " active" : "") + "\" data-ps-cards-subtab=\"commands\">" + esc(tx("⚡ 运维指令（分类与命令）", "⚡ Ops Commands (Categories & Scripts)")) + "</button>" +
       "</div>";
     if (activeSubtab === "commands") {
       return subtabBarHtml + renderCommandsSubtab(cfg, rt);
@@ -1024,19 +1081,19 @@
       return (
         "<div class=\"ps-list-item\">" +
           "<div class=\"ps-list-main\">" +
-            "<div class=\"ps-list-title\">" + esc(g.label) +
+            "<div class=\"ps-list-title\">" + esc(localizeDef(g.label)) +
               "<span class=\"ps-tag\">" + esc(g.id) + "</span>" +
-              (g.builtin ? "<span class=\"ps-tag\">预置分组</span>" : "<span class=\"ps-tag ok\">自定义</span>") +
-              (g.hidden ? "<span class=\"ps-tag warn\">已隐藏</span>" : "") +
+              (g.builtin ? "<span class=\"ps-tag\">" + esc(tx("预置分组", "Built-in")) + "</span>" : "<span class=\"ps-tag ok\">" + esc(tx("自定义", "Custom")) + "</span>") +
+              (g.hidden ? "<span class=\"ps-tag warn\">" + esc(tx("已隐藏", "Hidden")) + "</span>" : "") +
             "</div>" +
-            (g.subtitle ? "<div class=\"ps-list-meta\">" + esc(g.subtitle) + "</div>" : "") +
+            (g.subtitle ? "<div class=\"ps-list-meta\">" + esc(localizeDef(g.subtitle)) + "</div>" : "") +
           "</div>" +
           "<div class=\"ps-list-actions\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-move=\"" + esc(g.id) + ":-1\"" + (idx === 0 ? " disabled" : "") + " title=\"上移\">↑</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-move=\"" + esc(g.id) + ":1\"" + (idx === groups.length - 1 ? " disabled" : "") + " title=\"下移\">↓</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-toggle=\"" + esc(g.id) + "\">" + (g.hidden ? "显示" : "隐藏") + "</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-edit=\"" + esc(g.id) + "\">编辑</button>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-grp-del=\"" + esc(g.id) + "\"" + (groups.length <= 1 ? " disabled title=\"至少保留一个分组\"" : "") + ">删除</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-move=\"" + esc(g.id) + ":-1\"" + (idx === 0 ? " disabled" : "") + " title=\"" + esc(tx("上移", "Move Up")) + "\">↑</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-move=\"" + esc(g.id) + ":1\"" + (idx === groups.length - 1 ? " disabled" : "") + " title=\"" + esc(tx("下移", "Move Down")) + "\">↓</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-toggle=\"" + esc(g.id) + "\">" + esc(g.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-grp-edit=\"" + esc(g.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-grp-del=\"" + esc(g.id) + "\"" + (groups.length <= 1 ? " disabled title=\"" + esc(tx("至少保留一个分组", "Keep at least 1 group")) + "\"" : "") + ">" + esc(i18nT("common.delete", null, "删除")) + "</button>" +
           "</div>" +
         "</div>"
       );
@@ -1080,18 +1137,18 @@
     groups.forEach(function (g) { groupMap[g.id] = g.label; });
 
     function renderCardRow(r) {
-      const kindTag = r.kind === "bookmark" ? "<span class=\"ps-tag ok\">书签</span>" : (r.kind === "monitor" ? "<span class=\"ps-tag\">监控</span>" : "<span class=\"ps-tag\">历史预置</span>");
-      const grpTag = "<span class=\"ps-tag\">" + esc(groupMap[r.group] || r.group) + "</span>";
-      const hideTag = r.hidden ? "<span class=\"ps-tag warn\">已隐藏</span>" : "";
+      const kindTag = r.kind === "bookmark" ? "<span class=\"ps-tag ok\">" + esc(tx("书签", "Bookmark")) + "</span>" : (r.kind === "monitor" ? "<span class=\"ps-tag\">" + esc(tx("监控", "Monitor")) + "</span>" : "<span class=\"ps-tag\">" + esc(tx("预置", "Built-in")) + "</span>");
+      const grpTag = "<span class=\"ps-tag\">" + esc(localizeDef(groupMap[r.group] || r.group)) + "</span>";
+      const hideTag = r.hidden ? "<span class=\"ps-tag warn\">" + esc(tx("已隐藏", "Hidden")) + "</span>" : "";
       let btns = "";
       if (r.kind === "bookmark") {
-        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bm-edit=\"" + esc(r.id) + "\">编辑</button>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-bm-del=\"" + esc(r.id) + "\">删除</button>";
+        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bm-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-bm-del=\"" + esc(r.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>";
       } else if (r.kind === "monitor") {
-        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-open=\"" + esc(r.id) + "\">策略/详情</button>";
+        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-open=\"" + esc(r.id) + "\">" + esc(tx("策略/详情", "Policy / Details")) + "</button>";
       } else {
-        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-edit=\"" + esc(r.id) + "\">编辑</button>" +
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-toggle=\"" + esc(r.id) + "\"" + (cardsCfg.hideAllBuiltins ? " disabled" : "") + ">" + (hiddenSet.has(r.id) ? "显示" : "隐藏") + "</button>";
+        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-toggle=\"" + esc(r.id) + "\"" + (cardsCfg.hideAllBuiltins ? " disabled" : "") + ">" + esc(hiddenSet.has(r.id) ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>";
       }
       return (
         "<div class=\"ps-list-item\">" +
@@ -1106,18 +1163,18 @@
 
     const cardListHtml = filteredUserRows.length
       ? filteredUserRows.map(renderCardRow).join("")
-      : "<div class=\"ps-hint\">当前暂无自定义卡片，点击上方「+ 新增书签卡片」即可开始打造你的专属门户。</div>";
+      : "<div class=\"ps-hint\">" + esc(tx("当前暂无自定义卡片，点击上方「+ 新增书签卡片」即可开始打造你的专属门户。", "No custom cards yet. Click + Add Bookmark above to build your dashboard.")) + "</div>";
 
     const legacySectionHtml = (showBuiltins && builtinRows.length > 0) ? (
       "<details class=\"ps-collapsible\">" +
-        "<summary>📦 预置卡片（" + builtinRows.length + " 项）</summary>" +
+        "<summary>" + esc(tx("📦 预置卡片（{n} 项）", "📦 Built-in Cards ({n})", { n: builtinRows.length })) + "</summary>" +
         "<div class=\"ps-list\">" + builtinRows.map(renderCardRow).join("") + "</div>" +
       "</details>"
     ) : "";
 
     const cleanCatalogBanner = ("<div class=\"ps-callout ps-callout-clean\">" +
-      "<div><div class=\"ps-callout-title\">✨ 自由定制你的导航目录</div><div class=\"ps-callout-sub\">所有分组、书签与自定义监控均可自由增删改排，修改实时通过 SSE 同步到全部标签页。</div></div>" +
-      "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"clean-catalog\">🧹 重置默认分组</button>" +
+      "<div><div class=\"ps-callout-title\">" + esc(tx("✨ 自由定制你的导航目录", "✨ Customize Your Dashboard Catalog")) + "</div><div class=\"ps-callout-sub\">" + esc(tx("所有分组、书签与自定义监控均可自由增删改排，修改实时通过 SSE 同步到全部标签页。", "Add, edit, or reorder groups, bookmarks, and monitors. Changes sync across tabs in real time via SSE.")) + "</div></div>" +
+      "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"clean-catalog\">" + esc(tx("🧹 重置默认分组", "🧹 Reset Default Groups")) + "</button>" +
     "</div>");
 
     return (
@@ -1125,23 +1182,23 @@
       cleanCatalogBanner +
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">分组管理</div><div class=\"ps-section-desc\">所有分组均可编辑、排序、显隐与删除（至少保留 1 个分组）</div></div>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-group\">+ 新增分组</button>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("分组管理", "Groups")) + "</div><div class=\"ps-section-desc\">" + esc(tx("所有分组均可编辑、排序、显隐与删除（至少保留 1 个分组）", "Edit, reorder, hide, or delete groups (keep at least 1 group).")) + "</div></div>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-group\">" + esc(tx("+ 新增分组", "+ Add Group")) + "</button>" +
         "</div>" +
         "<div class=\"ps-list\">" + groupListHtml + "</div>" +
       "</div>" +
 
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">我的卡片目录</div><div class=\"ps-section-desc\">默认仅展示你的自定义书签与自定义监控，零作者个人基建干扰</div></div>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("我的卡片目录", "My Cards")) + "</div><div class=\"ps-section-desc\">" + esc(tx("自由管理你的自定义书签与自定义探活监控卡片", "Manage your custom bookmarks and HTTP/TCP monitor cards.")) + "</div></div>" +
           "<div class=\"ps-row\">" +
-            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-bookmark\">+ 新增书签卡片</button>" +
-            (pc.isModuleEnabled("customMonitors") ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"open-add-monitor\">+ 新增监控卡片</button>" : "") +
+            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-bookmark\">" + esc(tx("+ 新增书签卡片", "+ Add Bookmark")) + "</button>" +
+            (pc.isModuleEnabled("customMonitors") ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"open-add-monitor\">" + esc(tx("+ 新增监控卡片", "+ Add Monitor")) + "</button>" : "") +
           "</div>" +
         "</div>" +
         "<div class=\"ps-seg\">" +
-          [["all", "全部 (" + userRows.length + ")"], ["bookmark", "自定义书签 (" + bookmarks.length + ")"], ["monitor", "自定义监控 (" + customMons.length + ")"]].map(function (it) {
-            return "<button type=\"button\" class=\"ps-seg-btn" + (effectiveFilter === it[0] ? " active" : "") + "\" data-ps-card-filter=\"" + it[0] + "\">" + it[1] + "</button>";
+          [["all", tx("全部", "All") + " (" + userRows.length + ")"], ["bookmark", tx("自定义书签", "Bookmarks") + " (" + bookmarks.length + ")"], ["monitor", tx("自定义监控", "Monitors") + " (" + customMons.length + ")"]].map(function (it) {
+            return "<button type=\"button\" class=\"ps-seg-btn" + (effectiveFilter === it[0] ? " active" : "") + "\" data-ps-card-filter=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
           }).join("") +
         "</div>" +
         "<div class=\"ps-list\">" + cardListHtml + "</div>" +
@@ -1189,17 +1246,17 @@
       return (
         "<div class=\"ps-list-item\">" +
           "<div class=\"ps-list-main\">" +
-            "<div class=\"ps-list-title\">" + (c.icon ? esc(c.icon) + " " : "") + esc(c.label || c.id) +
+            "<div class=\"ps-list-title\">" + (c.icon ? esc(c.icon) + " " : "") + esc(localizeDef(c.label || c.id)) +
               "<span class=\"ps-tag\">" + esc(c.id) + "</span>" +
-              "<span class=\"ps-tag\">" + count + " 条</span>" +
-              (c.hidden ? "<span class=\"ps-tag warn\">已隐藏</span>" : "") +
+              "<span class=\"ps-tag\">" + esc(tx("{n} 条", "{n} items", { n: count })) + "</span>" +
+              (c.hidden ? "<span class=\"ps-tag warn\">" + esc(tx("已隐藏", "Hidden")) + "</span>" : "") +
             "</div>" +
           "</div>" +
           "<div class=\"ps-list-actions\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-move=\"" + esc(c.id) + ":-1\"" + (idx === 0 ? " disabled" : "") + " title=\"上移\">↑</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-move=\"" + esc(c.id) + ":1\"" + (idx === cats.length - 1 ? " disabled" : "") + " title=\"下移\">↓</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-toggle=\"" + esc(c.id) + "\">" + (c.hidden ? "显示" : "隐藏") + "</button>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-ccat-del=\"" + esc(c.id) + "\"" + (cats.length <= 1 ? " disabled title=\"至少保留 1 个分类\"" : "") + ">删除</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-move=\"" + esc(c.id) + ":-1\"" + (idx === 0 ? " disabled" : "") + " title=\"" + esc(tx("上移", "Move Up")) + "\">↑</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-move=\"" + esc(c.id) + ":1\"" + (idx === cats.length - 1 ? " disabled" : "") + " title=\"" + esc(tx("下移", "Move Down")) + "\">↓</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ccat-toggle=\"" + esc(c.id) + "\">" + esc(c.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-ccat-del=\"" + esc(c.id) + "\"" + (cats.length <= 1 ? " disabled title=\"" + esc(tx("至少保留 1 个分类", "Keep at least 1 category")) + "\"" : "") + ">" + esc(i18nT("common.delete", null, "删除")) + "</button>" +
           "</div>" +
         "</div>"
       );
@@ -1255,62 +1312,62 @@
 
     const cmdRowsHtml = filteredRows.length > 0 ? filteredRows.map(function (r) {
       const catObj = catMap[r.cat];
-      const catLabel = catObj ? ((catObj.icon ? catObj.icon + " " : "") + catObj.label) : r.cat;
+      const catLabel = catObj ? ((catObj.icon ? catObj.icon + " " : "") + localizeDef(catObj.label)) : r.cat;
       const kindTag = r.isCustom
         ? (r.kind === "http" ? "<span class=\"ps-tag ok\">HTTP</span>" : "<span class=\"ps-tag\">SHELL</span>")
-        : "<span class=\"ps-tag\">预置</span>";
+        : "<span class=\"ps-tag\">" + esc(tx("预置", "Built-in")) + "</span>";
       return (
         "<div class=\"ps-list-item\">" +
           "<div class=\"ps-list-main\">" +
             "<div class=\"ps-list-title\">" + esc(r.title) +
               kindTag +
               "<span class=\"ps-tag\">" + esc(catLabel) + "</span>" +
-              (r.isPinned ? "<span class=\"ps-tag ok\">★ 高频快捷</span>" : "") +
-              (r.hasOverride ? "<span class=\"ps-tag\">已自定义</span>" : "") +
-              (r.isHidden ? "<span class=\"ps-tag warn\">已隐藏</span>" : "") +
+              (r.isPinned ? "<span class=\"ps-tag ok\">" + esc(tx("★ 高频快捷", "★ Pinned")) + "</span>" : "") +
+              (r.hasOverride ? "<span class=\"ps-tag\">" + esc(tx("已自定义", "Customized")) + "</span>" : "") +
+              (r.isHidden ? "<span class=\"ps-tag warn\">" + esc(tx("已隐藏", "Hidden")) + "</span>" : "") +
             "</div>" +
             "<div class=\"ps-list-sub\">" + esc(r.preview) + (r.desc ? (" · " + esc(r.desc)) : "") + "</div>" +
           "</div>" +
           "<div class=\"ps-list-actions\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-pin=\"" + esc(r.id) + "\" title=\"" + (r.isPinned ? "取消置顶" : "置顶到高频快捷") + "\">" + (r.isPinned ? "★" : "☆") + "</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-edit=\"" + esc(r.id) + "\">编辑</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-pin=\"" + esc(r.id) + "\" title=\"" + esc(r.isPinned ? tx("取消置顶", "Unpin") : tx("置顶到高频快捷", "Pin to quick actions")) + "\">" + (r.isPinned ? "★" : "☆") + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
             (r.isCustom
-              ? "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-cmd-del=\"" + esc(r.id) + "\">删除</button>"
-              : ("<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-toggle-hide=\"" + esc(r.id) + "\">" + (r.individuallyHidden ? "恢复显示" : "隐藏") + "</button>" +
-                 (r.hasOverride ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-reset=\"" + esc(r.id) + "\">恢复默认</button>" : ""))) +
+              ? "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-cmd-del=\"" + esc(r.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>"
+              : ("<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-toggle-hide=\"" + esc(r.id) + "\">" + esc(r.individuallyHidden ? tx("恢复显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+                 (r.hasOverride ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-cmd-reset=\"" + esc(r.id) + "\">" + esc(tx("恢复默认", "Reset")) + "</button>" : ""))) +
           "</div>" +
         "</div>"
       );
-    }).join("") : "<div class=\"ps-hint\">当前筛选条件下暂无指令，点击「+ 新增指令」添加 HTTP Webhook 或本机 Shell 指令。</div>";
+    }).join("") : "<div class=\"ps-hint\">" + esc(tx("当前筛选条件下暂无指令，点击「+ 新增指令」添加 HTTP Webhook 或本机 Shell 指令。", "No commands match the current filter. Click + Add Command to add an HTTP webhook or shell command.")) + "</div>";
 
     return (
-      (!customShell ? "<div class=\"ps-alert-warn\">⚠️ 当前部署未开启本机 Shell 自定义指令（<code>capabilities.customShell = false</code>），但 HTTP Webhook / API 指令始终可用。如需开启 Shell 指令，请启用门户鉴权或设置 <code>PORTAL_ALLOW_CUSTOM_SHELL=1</code>。</div>" : "") +
+      (!customShell ? "<div class=\"ps-alert-warn\">" + tx("⚠️ 当前部署未开启本机 Shell 自定义指令（<code>capabilities.customShell = false</code>），但 HTTP Webhook / API 指令始终可用。如需开启 Shell 指令，请启用门户鉴权或设置 <code>PORTAL_ALLOW_CUSTOM_SHELL=1</code>。", "⚠️ Custom local shell commands are disabled (<code>capabilities.customShell = false</code>), while HTTP Webhook / API commands remain available. Enable portal auth or set <code>PORTAL_ALLOW_CUSTOM_SHELL=1</code> to allow shell commands.") + "</div>" : "") +
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">控制台指令分组</div><div class=\"ps-section-desc\">自由增删、重命名、改图标、排序与隐藏分组（至少保留 1 个分类）</div></div>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"open-console-cats\">📁 管理分组</button>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("控制台指令分组", "Console Categories")) + "</div><div class=\"ps-section-desc\">" + esc(tx("自由增删、重命名、改图标、排序与隐藏分组（至少保留 1 个分类）", "Create, rename, reorder, or hide command categories (keep at least 1).")) + "</div></div>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"open-console-cats\">" + esc(tx("📁 管理分组", "📁 Manage Categories")) + "</button>" +
         "</div>" +
         "<div class=\"ps-list\">" + catRowsHtml + "</div>" +
       "</div>" +
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">指令目录与预置控制</div><div class=\"ps-section-desc\">管理全部自定义 HTTP/Shell 指令与预置运维指令，支持高频快捷置顶</div></div>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("指令目录与预置控制", "Commands & Built-ins")) + "</div><div class=\"ps-section-desc\">" + esc(tx("管理全部自定义 HTTP/Shell 指令与预置运维指令，支持高频快捷置顶", "Manage custom HTTP/Shell commands and built-in actions, including pinned shortcuts.")) + "</div></div>" +
           "<div class=\"ps-row\">" +
-            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-command\">+ 新增指令</button>" +
-            (hasActions && hasAnyOverride ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"reset-all-cmd-overrides\">↺ 重置预置覆盖</button>" : "") +
+            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-command\">" + esc(tx("+ 新增指令", "+ Add Command")) + "</button>" +
+            (hasActions && hasAnyOverride ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"reset-all-cmd-overrides\">" + esc(tx("↺ 重置预置覆盖", "↺ Reset Overrides")) + "</button>" : "") +
           "</div>" +
         "</div>" +
         "<div class=\"ps-switch-row\" style=\"margin-bottom:10px\">" +
-          "<div><div class=\"ps-switch-title\">隐藏全部预置指令</div><div class=\"ps-switch-desc\">" + (hasActions ? "开启后控制台仅展示你自定义的指令，隐藏全部内置运维脚本" : "当前为独立/精简模式，未加载宿主机内置运维脚本，仅自定义指令可用") + "</div></div>" +
+          "<div><div class=\"ps-switch-title\">" + esc(tx("隐藏全部预置指令", "Hide All Built-in Commands")) + "</div><div class=\"ps-switch-desc\">" + esc(hasActions ? tx("开启后控制台仅展示你自定义的指令，隐藏全部内置运维脚本", "Show only your custom commands and hide built-in host scripts.") : tx("当前为独立/精简模式，未加载宿主机内置运维脚本，仅自定义指令可用", "Standalone mode: built-in host scripts are not loaded; only custom commands are available.")) + "</div></div>" +
           "<label class=\"ps-switch\"><input type=\"checkbox\" data-ps-hide-all-builtins-cmd=\"1\"" + (ops.hideAllBuiltins ? " checked" : "") + "><span class=\"ps-slider\"></span></label>" +
         "</div>" +
         "<div class=\"ps-row-between\" style=\"gap:8px;flex-wrap:wrap;margin-bottom:10px\">" +
           "<div class=\"ps-seg\">" +
-            [["all", "全部 (" + allRows.length + ")"], ["custom", "自定义 (" + customCmds.length + ")"], ["pinned", "★ 高频 (" + allRows.filter(function (x) { return x.isPinned; }).length + ")"], ["builtin", "预置 (" + (hasActions ? builtins.length : 0) + ")"], ["hidden", "已隐藏"]].map(function (it) {
-              return "<button type=\"button\" class=\"ps-seg-btn" + (state.cmdFilter === it[0] ? " active" : "") + "\" data-ps-cmd-filter=\"" + it[0] + "\">" + it[1] + "</button>";
+            [["all", tx("全部", "All") + " (" + allRows.length + ")"], ["custom", tx("自定义", "Custom") + " (" + customCmds.length + ")"], ["pinned", tx("★ 高频", "★ Pinned") + " (" + allRows.filter(function (x) { return x.isPinned; }).length + ")"], ["builtin", tx("预置", "Built-in") + " (" + (hasActions ? builtins.length : 0) + ")"], ["hidden", tx("已隐藏", "Hidden")]].map(function (it) {
+              return "<button type=\"button\" class=\"ps-seg-btn" + (state.cmdFilter === it[0] ? " active" : "") + "\" data-ps-cmd-filter=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
             }).join("") +
           "</div>" +
-          "<input id=\"ps-cmd-search\" class=\"ps-input\" style=\"max-width:220px\" value=\"" + esc(state.cmdSearch) + "\" placeholder=\"搜索指令名 / 命令 / 分组…\">" +
+          "<input id=\"ps-cmd-search\" class=\"ps-input\" style=\"max-width:220px\" value=\"" + esc(state.cmdSearch) + "\" placeholder=\"" + esc(tx("搜索指令名 / 命令 / 分组…", "Search name / command / category…")) + "\">" +
         "</div>" +
         "<div class=\"ps-list\">" + cmdRowsHtml + "</div>" +
       "</div>"
@@ -1322,19 +1379,24 @@
   // ==========================================================================
   function statusBadgeHtml(entry, fallbackEnabled) {
     const st = (entry && entry.status) || (fallbackEnabled ? "warn" : "disabled");
-    const labelMap = { ok: "● 已连通", warn: "▲ 需关注", error: "✕ 不可达", disabled: "○ 未启用" };
+    const labelMap = {
+      ok: tx("● 已连通", "● Connected"),
+      warn: tx("▲ 需关注", "▲ Attention"),
+      error: tx("✕ 不可达", "✕ Unreachable"),
+      disabled: tx("○ 未启用", "○ Disabled")
+    };
     const cls = ["ok", "warn", "error", "disabled"].includes(st) ? st : "disabled";
-    return "<span class=\"ps-status-pill " + cls + "\">" + esc((entry && entry.summary) || labelMap[cls] || "未检测") + "</span>";
+    return "<span class=\"ps-status-pill " + cls + "\">" + esc((entry && entry.summary) || labelMap[cls] || tx("未检测", "Unchecked")) + "</span>";
   }
 
   function renderIntegrationFeedback(key) {
     const res = state.integrationTestResults[key];
     if (!res) return "";
     const cls = ["ok", "warn", "error"].includes(res.status) ? res.status : "";
-    const sampleTxt = (res.sample && typeof res.sample === "object") ? ("<div class=\"ps-list-meta\" style=\"margin-top:4px\">样本：" + esc(JSON.stringify(res.sample).slice(0, 220)) + "</div>") : "";
+    const sampleTxt = (res.sample && typeof res.sample === "object") ? ("<div class=\"ps-list-meta\" style=\"margin-top:4px\">" + esc(tx("样本：", "Sample: ")) + esc(JSON.stringify(res.sample).slice(0, 220)) + "</div>") : "";
     return (
       "<div class=\"ps-int-feedback " + cls + "\">" +
-        "<div><strong>" + esc(res.summary || (res.reachable ? "连通正常" : "检测结果")) + "</strong></div>" +
+        "<div><strong>" + esc(res.summary || (res.reachable ? tx("连通正常", "Connected") : tx("检测结果", "Check Result"))) + "</strong></div>" +
         (res.detail ? "<div class=\"ps-list-meta\">" + esc(res.detail) + "</div>" : "") +
         sampleTxt +
       "</div>"
@@ -1352,9 +1414,9 @@
     const capLabels = [
       ["beszel", "Beszel"],
       ["docker", "Docker"],
-      ["backup", "3-2-1 备份"],
+      ["backup", i18nT("backup.shortTitle", null, "3-2-1 备份")],
       ["tailscale", "Tailscale"],
-      ["tasks", "计划任务"]
+      ["tasks", i18nT("nav.tasks", null, "计划任务")]
     ];
     const envPillsHtml = capLabels.map(function (pair) {
       const item = env[pair[0]];
@@ -1419,19 +1481,19 @@
     return (
       "<div class=\"ps-env-bar\">" +
         "<div class=\"ps-row-between\">" +
-          "<div><div class=\"ps-section-title\">🔍 运行环境与外部能力自检</div><div class=\"ps-section-desc\">所有外部工具均为可选插件：没装可直接保持关闭，装了可在此自定义地址并测试连通</div></div>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("🔍 运行环境与外部能力自检", "🔍 Runtime & Integration Diagnostics")) + "</div><div class=\"ps-section-desc\">" + esc(tx("所有外部工具均为可选插件：没装可直接保持关闭，装了可在此自定义地址并测试连通", "All external integrations are optional — keep them off or configure endpoints and test connectivity here.")) + "</div></div>" +
           "<div class=\"ps-row\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"check-integrations-env\"" + (state.integrationsStatusLoading ? " disabled" : "") + ">" + (state.integrationsStatusLoading ? "检测中..." : "🔍 检测当前环境") + "</button>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-integrations\">💾 保存集成配置</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"check-integrations-env\"" + (state.integrationsStatusLoading ? " disabled" : "") + ">" + esc(state.integrationsStatusLoading ? tx("检测中...", "Checking...") : tx("🔍 检测当前环境", "🔍 Check Environment")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-integrations\">" + esc(tx("💾 保存集成配置", "💾 Save Integrations")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-env-meta\">" +
-          "<span class=\"ps-env-chip\">系统：" + esc(platformVal) + "</span>" +
-          "<span class=\"ps-env-chip\">鉴权模式：" + esc(authModeVal) + "</span>" +
-          "<span class=\"ps-env-chip\">部署形态：" + (standaloneVal ? "独立版 (Standalone)" : "集成执行器") + "</span>" +
-          (st && st.ownerLoginsCount !== undefined ? "<span class=\"ps-env-chip\">Owner 账号：" + esc(st.ownerLoginsCount) + "</span>" : "") +
-          (st ? "<span class=\"ps-env-chip\">允许 Origin：" + esc(originsCount || "默认同源") + "</span>" : "") +
-          (yamlCount !== null ? "<span class=\"ps-env-chip\">YAML 限额规则：" + esc(yamlCount) + " 条</span>" : "") +
+          "<span class=\"ps-env-chip\">" + esc(tx("系统：", "OS: ")) + esc(platformVal) + "</span>" +
+          "<span class=\"ps-env-chip\">" + esc(tx("鉴权模式：", "Auth: ")) + esc(authModeVal) + "</span>" +
+          "<span class=\"ps-env-chip\">" + esc(tx("部署形态：", "Mode: ")) + esc(standaloneVal ? tx("独立版 (Standalone)", "Standalone") : tx("集成执行器", "Integrated")) + "</span>" +
+          (st && st.ownerLoginsCount !== undefined ? "<span class=\"ps-env-chip\">" + esc(tx("Owner 账号：", "Owners: ")) + esc(st.ownerLoginsCount) + "</span>" : "") +
+          (st ? "<span class=\"ps-env-chip\">" + esc(tx("允许 Origin：", "Origins: ")) + esc(originsCount || tx("默认同源", "Same-origin")) + "</span>" : "") +
+          (yamlCount !== null ? "<span class=\"ps-env-chip\">" + esc(tx("YAML 限额规则：", "YAML Limits: ")) + esc(yamlCount) + "</span>" : "") +
         "</div>" +
         "<div class=\"ps-env-pills\">" + envPillsHtml + "</div>" +
         (state.integrationsStatusError ? "<div class=\"ps-err-box\">" + esc(state.integrationsStatusError) + "</div>" : "") +
@@ -1441,12 +1503,12 @@
       "<div class=\"ps-int-card\">" +
         "<div class=\"ps-int-head\">" +
           "<div class=\"ps-int-title-wrap\">" +
-            "<div class=\"ps-int-title-row\">📊 Beszel 主机监控 " + statusBadgeHtml(state.integrationTestResults.beszel || env.beszel, d.beszel.enabled) + "</div>" +
-            "<div class=\"ps-section-desc\">可选：对接已有 Beszel Hub 展示扩展主机曲线与硬件细节</div>" +
+            "<div class=\"ps-int-title-row\">" + esc(tx("📊 Beszel 主机监控 ", "📊 Beszel Host Monitor ")) + statusBadgeHtml(state.integrationTestResults.beszel || env.beszel, d.beszel.enabled) + "</div>" +
+            "<div class=\"ps-section-desc\">" + esc(tx("可选：对接已有 Beszel Hub 展示扩展主机曲线与硬件细节", "Optional: Connect an existing Beszel Hub for extended host charts and hardware details.")) + "</div>" +
           "</div>" +
           "<div class=\"ps-row\">" +
-            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"beszel.enabled\"" + (d.beszel.enabled ? " checked" : "") + ">启用</label>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"beszel\"" + (state.integrationTesting.beszel ? " disabled" : "") + ">" + (state.integrationTesting.beszel ? "测试中..." : "⚡ 测试连通") + "</button>" +
+            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"beszel.enabled\"" + (d.beszel.enabled ? " checked" : "") + ">" + esc(tx("启用", "Enable")) + "</label>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"beszel\"" + (state.integrationTesting.beszel ? " disabled" : "") + ">" + esc(state.integrationTesting.beszel ? tx("测试中...", "Testing...") : tx("⚡ 测试连通", "⚡ Test")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-form-grid\">" +
@@ -1463,12 +1525,12 @@
       "<div class=\"ps-int-card\">" +
         "<div class=\"ps-int-head\">" +
           "<div class=\"ps-int-title-wrap\">" +
-            "<div class=\"ps-int-title-row\">🐳 Docker 容器与自动限额 " + statusBadgeHtml(state.integrationTestResults.docker || env.docker, d.docker.enabled) + "</div>" +
-            "<div class=\"ps-section-desc\">监控容器状态、直达 Dozzle 日志，并可视化管理容器内存/CPU 自动限额规则</div>" +
+            "<div class=\"ps-int-title-row\">" + esc(tx("🐳 Docker 容器与自动限额 ", "🐳 Docker & Auto-Limits ")) + statusBadgeHtml(state.integrationTestResults.docker || env.docker, d.docker.enabled) + "</div>" +
+            "<div class=\"ps-section-desc\">" + esc(tx("监控容器状态、直达 Dozzle 日志，并可视化管理容器内存/CPU 自动限额规则", "Inspect containers, jump to Dozzle logs, and manage container memory/CPU limits.")) + "</div>" +
           "</div>" +
           "<div class=\"ps-row\">" +
-            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"docker.enabled\"" + (d.docker.enabled ? " checked" : "") + ">启用</label>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"docker\"" + (state.integrationTesting.docker ? " disabled" : "") + ">" + (state.integrationTesting.docker ? "测试中..." : "⚡ 测试连通") + "</button>" +
+            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"docker.enabled\"" + (d.docker.enabled ? " checked" : "") + ">" + esc(tx("启用", "Enable")) + "</label>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"docker\"" + (state.integrationTesting.docker ? " disabled" : "") + ">" + esc(state.integrationTesting.docker ? tx("测试中...", "Testing...") : tx("⚡ 测试连通", "⚡ Test")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-form-grid\">" +
@@ -1505,29 +1567,29 @@
       "<div class=\"ps-int-card\">" +
         "<div class=\"ps-int-head\">" +
           "<div class=\"ps-int-title-wrap\">" +
-            "<div class=\"ps-int-title-row\">🛡 3-2-1 备份监控 " + statusBadgeHtml(state.integrationTestResults.backup || env.backup, d.backup.enabled) + "</div>" +
-            "<div class=\"ps-section-desc\">通用备份新鲜度监控：不绑定任何特定网盘，支持本地 JSON 文件或 HTTP JSON 接口</div>" +
+            "<div class=\"ps-int-title-row\">" + esc(tx("🛡 3-2-1 备份监控 ", "🛡 3-2-1 Backup Monitor ")) + statusBadgeHtml(state.integrationTestResults.backup || env.backup, d.backup.enabled) + "</div>" +
+            "<div class=\"ps-section-desc\">" + esc(tx("通用备份新鲜度监控：支持本地 JSON 文件或 HTTP JSON 接口", "Generic backup freshness monitoring via local JSON file or HTTP JSON endpoint.")) + "</div>" +
           "</div>" +
           "<div class=\"ps-row\">" +
-            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"backup.enabled\"" + (d.backup.enabled ? " checked" : "") + ">启用</label>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"backup\"" + (state.integrationTesting.backup ? " disabled" : "") + ">" + (state.integrationTesting.backup ? "读取中..." : "🔍 测试读取") + "</button>" +
+            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"backup.enabled\"" + (d.backup.enabled ? " checked" : "") + ">" + esc(tx("启用", "Enable")) + "</label>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"backup\"" + (state.integrationTesting.backup ? " disabled" : "") + ">" + esc(state.integrationTesting.backup ? tx("读取中...", "Reading...") : tx("🔍 测试读取", "🔍 Test Read")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-form-grid\">" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">数据源模式</label><select id=\"ps-int-backup-mode\" class=\"ps-select\" data-ps-int-select=\"backup.mode\">" +
-            "<option value=\"disabled\"" + (d.backup.mode === "disabled" ? " selected" : "") + ">关闭（不读取备份状态）</option>" +
-            "<option value=\"file\"" + (d.backup.mode === "file" ? " selected" : "") + ">本地 JSON 文件</option>" +
-            "<option value=\"url\"" + (d.backup.mode === "url" ? " selected" : "") + ">HTTP(S) JSON 接口</option>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("数据源模式", "Data Source Mode")) + "</label><select id=\"ps-int-backup-mode\" class=\"ps-select\" data-ps-int-select=\"backup.mode\">" +
+            "<option value=\"disabled\"" + (d.backup.mode === "disabled" ? " selected" : "") + ">" + esc(tx("关闭（不读取备份状态）", "Disabled")) + "</option>" +
+            "<option value=\"file\"" + (d.backup.mode === "file" ? " selected" : "") + ">" + esc(tx("本地 JSON 文件", "Local JSON File")) + "</option>" +
+            "<option value=\"url\"" + (d.backup.mode === "url" ? " selected" : "") + ">" + esc(tx("HTTP(S) JSON 接口", "HTTP(S) JSON Endpoint")) + "</option>" +
           "</select></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">全局过期告警阈值（小时，1–720）</label><input id=\"ps-int-backup-maxage\" class=\"ps-input\" type=\"number\" min=\"1\" max=\"720\" data-ps-int-num=\"backup.maxAgeHours\" value=\"" + esc(d.backup.maxAgeHours || 26) + "\"></div>" +
-          (d.backup.mode === "file" ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">本地 JSON 文件路径（留空回退默认 health-summary.json）</label><input id=\"ps-int-backup-file\" class=\"ps-input\" data-ps-int-field=\"backup.summaryFilePath\" value=\"" + esc(d.backup.summaryFilePath || "") + "\" placeholder=\"如 /var/lib/portal/backup-status.json 或 C:\\backup\\status.json\"></div>" : "") +
-          (d.backup.mode === "url" ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">HTTP(S) JSON 状态地址</label><input id=\"ps-int-backup-url\" class=\"ps-input\" data-ps-int-field=\"backup.statusUrl\" value=\"" + esc(d.backup.statusUrl || "") + "\" placeholder=\"如 https://nas.example.com/backup-status.json\"></div>" : "") +
+          "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("全局过期告警阈值（小时，1–720）", "Global Max Age Threshold (hours, 1–720)")) + "</label><input id=\"ps-int-backup-maxage\" class=\"ps-input\" type=\"number\" min=\"1\" max=\"720\" data-ps-int-num=\"backup.maxAgeHours\" value=\"" + esc(d.backup.maxAgeHours || 26) + "\"></div>" +
+          (d.backup.mode === "file" ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">" + esc(tx("本地 JSON 文件路径（留空回退默认 health-summary.json）", "Local JSON File Path")) + "</label><input id=\"ps-int-backup-file\" class=\"ps-input\" data-ps-int-field=\"backup.summaryFilePath\" value=\"" + esc(d.backup.summaryFilePath || "") + "\" placeholder=\"" + esc(tx("如 /var/lib/portal/backup-status.json", "e.g. /var/lib/portal/backup-status.json")) + "\"></div>" : "") +
+          (d.backup.mode === "url" ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">" + esc(tx("HTTP(S) JSON 状态地址", "HTTP(S) JSON Status URL")) + "</label><input id=\"ps-int-backup-url\" class=\"ps-input\" data-ps-int-field=\"backup.statusUrl\" value=\"" + esc(d.backup.statusUrl || "") + "\" placeholder=\"https://nas.example.com/backup-status.json\"></div>" : "") +
         "</div>" +
         renderIntegrationFeedback("backup") +
         "<div class=\"ps-int-subsection\">" +
           "<div class=\"ps-section-head\">" +
-            "<div><div class=\"ps-section-title\">自定义备份监控项（" + d.backup.targets.length + " / 20）</div><div class=\"ps-section-desc\">配置要在首页 Hero 展示的备份条目及其对应的 JSON 键名</div></div>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-backup-target\">+ 新增备份项</button>" +
+            "<div><div class=\"ps-section-title\">" + esc(tx("自定义备份监控项（{n} / 20）", "Custom Backup Targets ({n} / 20)", { n: d.backup.targets.length })) + "</div><div class=\"ps-section-desc\">" + esc(tx("配置要在首页 Hero 展示的备份条目及其对应的 JSON 键名", "Configure backup targets displayed on the Hero dashboard card.")) + "</div></div>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-backup-target\">" + esc(tx("+ 新增备份项", "+ Add Target")) + "</button>" +
           "</div>" +
           "<div class=\"ps-list\">" + btListHtml + "</div>" +
         "</div>" +
@@ -1543,11 +1605,11 @@
       "<div class=\"ps-int-card\">" +
         "<div class=\"ps-int-head\">" +
           "<div class=\"ps-int-title-wrap\">" +
-            "<div class=\"ps-int-title-row\">🔐 Tailscale 与访问鉴权 " + statusBadgeHtml(state.integrationTestResults.tailscale || env.tailscale, Boolean(d.tailscale.tailnetName)) + "</div>" +
-            "<div class=\"ps-section-desc\">Tailscale 仅为可选鉴权与组网方案；局域网、反代 Header 与 Cloudflare Access 均原生支持</div>" +
+            "<div class=\"ps-int-title-row\">" + esc(tx("🔐 Tailscale 与访问鉴权 ", "🔐 Tailscale & Access Auth ")) + statusBadgeHtml(state.integrationTestResults.tailscale || env.tailscale, Boolean(d.tailscale.tailnetName)) + "</div>" +
+            "<div class=\"ps-section-desc\">" + esc(tx("Tailscale 仅为可选鉴权与组网方案；局域网、反代 Header 与 Cloudflare Access 均原生支持", "Optional overlay & auth; LAN, reverse-proxy headers, and Cloudflare Access work natively.")) + "</div>" +
           "</div>" +
           "<div class=\"ps-row\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"tailscale\"" + (state.integrationTesting.tailscale ? " disabled" : "") + ">" + (state.integrationTesting.tailscale ? "检测中..." : "⚡ 测试连通") + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"tailscale\"" + (state.integrationTesting.tailscale ? " disabled" : "") + ">" + esc(state.integrationTesting.tailscale ? tx("检测中...", "Checking...") : tx("⚡ 测试连通", "⚡ Test")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-env-meta\">" +
@@ -1573,12 +1635,12 @@
       "<div class=\"ps-int-card\">" +
         "<div class=\"ps-int-head\">" +
           "<div class=\"ps-int-title-wrap\">" +
-            "<div class=\"ps-int-title-row\">🗓 Windows 计划任务 " + statusBadgeHtml(state.integrationTestResults.tasks || env.tasks, d.tasks.enabled) + "</div>" +
-            "<div class=\"ps-section-desc\">可选运维扩展：按任务名前缀查看 Windows Task Scheduler 定时任务状态（非 Windows 主机直接保持关闭）</div>" +
+            "<div class=\"ps-int-title-row\">" + esc(tx("🗓 Windows 计划任务 ", "🗓 Windows Scheduled Tasks ")) + statusBadgeHtml(state.integrationTestResults.tasks || env.tasks, d.tasks.enabled) + "</div>" +
+            "<div class=\"ps-section-desc\">" + esc(tx("可选运维扩展：按任务名前缀查看 Windows Task Scheduler 定时任务状态（非 Windows 主机直接保持关闭）", "Optional: Monitor Windows Task Scheduler tasks by prefix (keep disabled on non-Windows hosts).")) + "</div>" +
           "</div>" +
           "<div class=\"ps-row\">" +
-            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"tasks.enabled\"" + (d.tasks.enabled ? " checked" : "") + ">启用</label>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"tasks\"" + (state.integrationTesting.tasks ? " disabled" : "") + ">" + (state.integrationTesting.tasks ? "测试中..." : "⚡ 测试") + "</button>" +
+            "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-int-toggle=\"tasks.enabled\"" + (d.tasks.enabled ? " checked" : "") + ">" + esc(tx("启用", "Enable")) + "</label>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-int-test=\"tasks\"" + (state.integrationTesting.tasks ? " disabled" : "") + ">" + esc(state.integrationTesting.tasks ? tx("测试中...", "Testing...") : tx("⚡ 测试", "⚡ Test")) + "</button>" +
           "</div>" +
         "</div>" +
         (isNonWindows ? "<div class=\"ps-hint\">ℹ️ 检测到当前服务器为 " + esc(st.platform) + "（非 Windows），Windows 计划任务监控自动不可用，保持关闭即可。</div>" : "") +
@@ -1595,8 +1657,8 @@
       "<div class=\"ps-preview-bar\">" +
         "<span class=\"ps-hint\">" + (state.integrationsDirty ? "✨ 有未保存的集成修改，点击右侧保存生效" : "所有外部集成均可随时单独启停并实时测试连通性") + "</span>" +
         "<div class=\"ps-row\">" +
-          (state.integrationsDirty ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"revert-integrations\">放弃修改</button>" : "") +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-integrations\">💾 保存全部集成配置</button>" +
+          (state.integrationsDirty ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"revert-integrations\">" + esc(tx("放弃修改", "Discard")) + "</button>" : "") +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-integrations\">" + esc(tx("💾 保存全部集成配置", "💾 Save All Integrations")) + "</button>" +
         "</div>" +
       "</div>"
     );
@@ -1617,76 +1679,75 @@
         "<div class=\"ps-list-item\">" +
           "<div class=\"ps-list-main\">" +
             "<div class=\"ps-list-title\">" + esc(h.label || h.id) +
-              "<span class=\"ps-tag\">" + (h.type === "ssh" ? "远端 SSH" : "本机 local") + "</span>" +
-              (h.enabled !== false ? "<span class=\"ps-tag ok\">已启用</span>" : "<span class=\"ps-tag warn\">已停用</span>") +
+              "<span class=\"ps-tag\">" + esc(h.type === "ssh" ? tx("远端 SSH", "Remote SSH") : tx("本机 local", "Local")) + "</span>" +
+              (h.enabled !== false ? "<span class=\"ps-tag ok\">" + esc(i18nT("common.enabled", null, "已启用")) + "</span>" : "<span class=\"ps-tag warn\">" + esc(i18nT("common.disabled", null, "已停用")) + "</span>") +
             "</div>" +
             "<div class=\"ps-list-meta\">ID: " + esc(h.id) + " · " + esc(connSummary) + " · GPU: " + esc(formatHostGpuLabel(h.gpu)) + "</div>" +
           "</div>" +
           "<div class=\"ps-list-actions\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-host-toggle=\"" + idx + "\">" + (h.enabled !== false ? "停用" : "启用") + "</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-host-edit=\"" + idx + "\">编辑</button>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-host-del=\"" + idx + "\">删除</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-host-toggle=\"" + idx + "\">" + esc(h.enabled !== false ? tx("停用", "Disable") : tx("启用", "Enable")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-host-edit=\"" + idx + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-host-del=\"" + idx + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>" +
           "</div>" +
         "</div>"
       );
-    }).join("") : "<div class=\"ps-hint\">当前未配置自定义主机列表（将使用服务端默认主机探测）。</div>";
+    }).join("") : "<div class=\"ps-hint\">" + esc(tx("当前未配置自定义主机列表（将使用服务端默认主机探测）。", "No custom hosts configured (using server default host probe).")) + "</div>";
 
     // Channels section
     const chItemsHtml = state.channels.map(function (ch) {
-      const meta = CHANNEL_TYPE_META[ch.type] || { label: ch.type };
       const fb = state.channelTestFeedback[ch.id];
       const lastDel = fb || ch.lastDelivery;
-      const delHtml = lastDel ? ("<div class=\"ps-list-meta\">最近测试：" + (lastDel.ok ? "✅ 成功" : "❌ 失败") + (lastDel.statusCode ? " (HTTP " + lastDel.statusCode + ")" : "") + (lastDel.detail ? " · " + esc(lastDel.detail) : "") + "</div>") : "";
-      const maskLine = (ch.urlMasked || (ch.config && ch.config.urlMasked) || (ch.config && ch.config.chatId ? "Chat: " + ch.config.chatId : "")) || "已配置";
-      const secTags = (ch.hasSecret ? "<span class=\"ps-tag\">已设签名密钥</span>" : "") + (ch.hasToken ? "<span class=\"ps-tag\">已设 Token</span>" : "");
+      const delHtml = lastDel ? ("<div class=\"ps-list-meta\">" + esc(tx("最近测试：", "Last test: ")) + (lastDel.ok ? esc(tx("✅ 成功", "✅ OK")) : esc(tx("❌ 失败", "❌ Failed"))) + (lastDel.statusCode ? " (HTTP " + lastDel.statusCode + ")" : "") + (lastDel.detail ? " · " + esc(lastDel.detail) : "") + "</div>") : "";
+      const maskLine = (ch.urlMasked || (ch.config && ch.config.urlMasked) || (ch.config && ch.config.chatId ? "Chat: " + ch.config.chatId : "")) || tx("已配置", "Configured");
+      const secTags = (ch.hasSecret ? "<span class=\"ps-tag\">" + esc(tx("已设签名密钥", "Signed")) + "</span>" : "") + (ch.hasToken ? "<span class=\"ps-tag\">" + esc(tx("已设 Token", "Token Set")) + "</span>" : "");
       const scopeSummary = formatChannelListScopeSummary(ch);
       return (
         "<div class=\"ps-list-item\">" +
           "<div class=\"ps-list-main\">" +
             "<div class=\"ps-list-title\">" + esc(ch.name) +
-              "<span class=\"ps-tag\">" + esc(meta.label) + "</span>" +
-              (ch.enabled !== false ? "<span class=\"ps-tag ok\">已启用</span>" : "<span class=\"ps-tag warn\">已停用</span>") +
+              "<span class=\"ps-tag\">" + esc(getChannelTypeLabel(ch.type)) + "</span>" +
+              (ch.enabled !== false ? "<span class=\"ps-tag ok\">" + esc(i18nT("common.enabled", null, "已启用")) + "</span>" : "<span class=\"ps-tag warn\">" + esc(i18nT("common.disabled", null, "已停用")) + "</span>") +
               secTags +
             "</div>" +
             "<div class=\"ps-list-meta\">" + esc(maskLine) + " · " + esc(scopeSummary) + "</div>" +
             delHtml +
           "</div>" +
           "<div class=\"ps-list-actions\">" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-test=\"" + esc(ch.id) + "\">🔔 测试发送</button>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-edit=\"" + esc(ch.id) + "\">编辑</button>" +
-            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-ch-del=\"" + esc(ch.id) + "\">删除</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-test=\"" + esc(ch.id) + "\">" + esc(tx("🔔 测试发送", "🔔 Test")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-edit=\"" + esc(ch.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-ch-del=\"" + esc(ch.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>" +
           "</div>" +
         "</div>"
       );
     });
 
     const chListHtml = (state.channelsError ? "<div class=\"ps-err-box\">" + esc(state.channelsError) + "</div>" : "") +
-      (chItemsHtml.length ? chItemsHtml.join("") : (state.channelsError ? "" : "<div class=\"ps-hint\">尚未配置告警通知渠道，点击右上角新增（支持 Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企业微信 / 钉钉）。</div>"));
+      (chItemsHtml.length ? chItemsHtml.join("") : (state.channelsError ? "" : "<div class=\"ps-hint\">" + esc(tx("尚未配置告警通知渠道，点击右上角新增（支持 Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企业微信 / 钉钉）。", "No alert channels configured yet. Click + Add Channel (supports Webhook / Feishu / Slack / Discord / Telegram / ntfy / Bark / WeCom / DingTalk).")) + "</div>"));
 
     return (
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">本机 / SSH 主机遥测配置</div><div class=\"ps-section-desc\">无需安装 Beszel，本机指标开箱即用；远端主机只需配置 SSH 免密即可采集</div></div>" +
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"new-host-item\">+ 添加主机</button>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("本机 / SSH 主机遥测配置", "Local / SSH Host Telemetry")) + "</div><div class=\"ps-section-desc\">" + esc(tx("无需安装 Beszel，本机指标开箱即用；远端主机只需配置 SSH 免密即可采集", "Local host metrics work out-of-the-box; remote hosts collect via passwordless SSH.")) + "</div></div>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"new-host-item\">" + esc(tx("+ 添加主机", "+ Add Host")) + "</button>" +
         "</div>" +
-        buildSwitchHtml("ps-tel-enabled", "启用主机遥测", "定时采集 CPU / 内存 / 磁盘 / GPU / 网络速率", tel.enabled !== false, "data-ps-tel-toggle=\"1\"") +
+        buildSwitchHtml("ps-tel-enabled", tx("启用主机遥测", "Enable Host Telemetry"), tx("定时采集 CPU / 内存 / 磁盘 / GPU / 网络速率", "Periodically collect CPU / RAM / Disk / GPU / Network metrics"), tel.enabled !== false, "data-ps-tel-toggle=\"1\"") +
         "<div class=\"ps-form-grid\">" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">采样间隔</label><select id=\"ps-tel-interval\" class=\"ps-select\">" +
-            [3, 5, 10, 15, 30, 60].map(function (iv) { return "<option value=\"" + iv + "\"" + (Number(tel.intervalSec) === iv ? " selected" : "") + ">每 " + iv + " 秒</option>"; }).join("") +
+          "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("采样间隔", "Sampling Interval")) + "</label><select id=\"ps-tel-interval\" class=\"ps-select\">" +
+            [3, 5, 10, 15, 30, 60].map(function (iv) { return "<option value=\"" + iv + "\"" + (Number(tel.intervalSec) === iv ? " selected" : "") + ">" + esc(tx("每 {s} 秒", "Every {s}s", { s: iv })) + "</option>"; }).join("") +
           "</select></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">默认波形时间窗</label><select id=\"ps-tel-window\" class=\"ps-select\">" +
-            [[5, "最近 5 分钟"], [15, "最近 15 分钟"], [60, "最近 60 分钟"]].map(function (w) { return "<option value=\"" + w[0] + "\"" + (Number(tel.windowMinutes) === w[0] ? " selected" : "") + ">" + w[1] + "</option>"; }).join("") +
+          "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("默认波形时间窗", "Default Chart Window")) + "</label><select id=\"ps-tel-window\" class=\"ps-select\">" +
+            [[5, tx("最近 5 分钟", "Last 5 min")], [15, tx("最近 15 分钟", "Last 15 min")], [60, tx("最近 60 分钟", "Last 60 min")]].map(function (w) { return "<option value=\"" + w[0] + "\"" + (Number(tel.windowMinutes) === w[0] ? " selected" : "") + ">" + esc(w[1]) + "</option>"; }).join("") +
           "</select></div>" +
         "</div>" +
         "<div class=\"ps-list\">" + hostsHtml + "</div>" +
-        "<div class=\"ps-row\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-telemetry\">💾 保存主机遥测配置</button></div>" +
+        "<div class=\"ps-row\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-telemetry\">" + esc(tx("💾 保存主机遥测配置", "💾 Save Telemetry Settings")) + "</button></div>" +
       "</div>" +
 
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">统一告警通知中心</div><div class=\"ps-section-desc\">统一管理全部 9 种通用通知渠道（Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企业微信 / 钉钉），支持按卡片独立配置事件</div></div>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("统一告警通知中心", "Unified Alert Notification Channels")) + "</div><div class=\"ps-section-desc\">" + esc(tx("统一管理全部 9 种通用通知渠道（Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企业微信 / 钉钉），支持按卡片独立配置事件", "Manage all 9 notification channel types with global or per-card event subscriptions (Down / Recovery / Resend).")) + "</div></div>" +
           "<div class=\"ps-row\">" +
-            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-channel\">+ 新增通知渠道</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-channel\">" + esc(tx("+ 新增通知渠道", "+ Add Channel")) + "</button>" +
           "</div>" +
         "</div>" +
         "<div class=\"ps-list\">" + chListHtml + "</div>" +
@@ -1766,44 +1827,44 @@
 
     return (
       "<div class=\"ps-section\">" +
-        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">配置导出（默认自动脱敏）</div><div class=\"ps-section-desc\">一键打包站点外观、分组、书签、自定义监控与通知渠道，便于迁移或分享</div></div></div>" +
+        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">" + esc(tx("配置导出（默认自动脱敏）", "Export Config Bundle (Redacted by Default)")) + "</div><div class=\"ps-section-desc\">" + esc(tx("一键打包站点外观、分组、书签、自定义监控与通知渠道，便于迁移或分享", "Export appearance, groups, bookmarks, monitors, and channels for backup or sharing.")) + "</div></div></div>" +
         "<div class=\"ps-checkbox-group\">" +
-          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeMonitors\"" + (state.exportOpts.includeMonitors ? " checked" : "") + ">包含自定义监控</label>" +
-          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeCardPrefs\"" + (state.exportOpts.includeCardPrefs ? " checked" : "") + ">包含卡片偏好与排序</label>" +
-          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeChannels\"" + (state.exportOpts.includeChannels ? " checked" : "") + ">包含通知渠道</label>" +
-          "<label class=\"ps-check\" style=\"color:var(--warn)\"><input type=\"checkbox\" data-ps-exp-opt=\"includeSecrets\"" + (state.exportOpts.includeSecrets ? " checked" : "") + ">包含明文密钥（仅限私有备份）</label>" +
+          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeMonitors\"" + (state.exportOpts.includeMonitors ? " checked" : "") + ">" + esc(tx("包含自定义监控", "Include Custom Monitors")) + "</label>" +
+          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeCardPrefs\"" + (state.exportOpts.includeCardPrefs ? " checked" : "") + ">" + esc(tx("包含卡片偏好与排序", "Include Card Prefs & Order")) + "</label>" +
+          "<label class=\"ps-check\"><input type=\"checkbox\" data-ps-exp-opt=\"includeChannels\"" + (state.exportOpts.includeChannels ? " checked" : "") + ">" + esc(tx("包含通知渠道", "Include Alert Channels")) + "</label>" +
+          "<label class=\"ps-check\" style=\"color:var(--warn)\"><input type=\"checkbox\" data-ps-exp-opt=\"includeSecrets\"" + (state.exportOpts.includeSecrets ? " checked" : "") + ">" + esc(tx("包含明文密钥（仅限私有备份）", "Include Plaintext Secrets (Private Backup Only)")) + "</label>" +
         "</div>" +
         "<div class=\"ps-row\">" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"export-download\">⬇ 下载 JSON 文件</button>" +
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"export-copy\">📋 复制脱敏 JSON</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"export-download\">" + esc(tx("⬇ 下载 JSON 文件", "⬇ Download JSON")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"export-copy\">" + esc(tx("📋 复制脱敏 JSON", "📋 Copy Redacted JSON")) + "</button>" +
         "</div>" +
       "</div>" +
 
       "<div class=\"ps-section\">" +
-        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">配置导入（Dry-Run 预检）</div><div class=\"ps-section-desc\">上传或粘贴导出的 JSON 配置包，先预览变更摘要再确认生效</div></div></div>" +
+        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">" + esc(tx("配置导入（Dry-Run 预检）", "Import Config Bundle (Dry-Run Preview)")) + "</div><div class=\"ps-section-desc\">" + esc(tx("上传或粘贴导出的 JSON 配置包，先预览变更摘要再确认生效", "Upload or paste a JSON bundle to preview changes before applying.")) + "</div></div></div>" +
         "<div class=\"ps-row\">" +
           "<input id=\"ps-import-file\" type=\"file\" accept=\"application/json,.json\" style=\"font-size:12px\">" +
           "<div class=\"ps-seg\">" +
-            "<button type=\"button\" class=\"ps-seg-btn" + (state.importMode === "merge" ? " active" : "") + "\" data-ps-import-mode=\"merge\">合并模式</button>" +
-            "<button type=\"button\" class=\"ps-seg-btn" + (state.importMode === "replace" ? " active" : "") + "\" data-ps-import-mode=\"replace\">覆盖模式</button>" +
+            "<button type=\"button\" class=\"ps-seg-btn" + (state.importMode === "merge" ? " active" : "") + "\" data-ps-import-mode=\"merge\">" + esc(tx("合并模式", "Merge")) + "</button>" +
+            "<button type=\"button\" class=\"ps-seg-btn" + (state.importMode === "replace" ? " active" : "") + "\" data-ps-import-mode=\"replace\">" + esc(tx("覆盖模式", "Replace")) + "</button>" +
           "</div>" +
         "</div>" +
-        "<textarea id=\"ps-import-text\" class=\"ps-textarea\" placeholder=\"在此粘贴导出包 JSON 内容，或通过上方选择 .json 文件...\">" + esc(state.importRaw) + "</textarea>" +
-        "<div class=\"ps-row\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"preview-import\">🔍 预览导入变更 (Dry-Run)</button></div>" +
+        "<textarea id=\"ps-import-text\" class=\"ps-textarea\" placeholder=\"" + esc(tx("在此粘贴导出包 JSON 内容，或通过上方选择 .json 文件...", "Paste exported JSON bundle here or select a .json file above...")) + "\">" + esc(state.importRaw) + "</textarea>" +
+        "<div class=\"ps-row\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"preview-import\">" + esc(tx("🔍 预览导入变更 (Dry-Run)", "🔍 Preview Import (Dry-Run)")) + "</button></div>" +
         dryRunHtml +
       "</div>" +
 
       "<div class=\"ps-section\">" +
-        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">可分享自部署片段生成器</div><div class=\"ps-section-desc\">无需绑定特定内网拓扑，一键在其他机器部署同款独立个人门户</div></div></div>" +
-        "<div class=\"ps-field\"><div class=\"ps-label\"><span>Docker Compose 独立启动</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"docker\">复制</button></div><pre class=\"ps-code-box\">" + esc(sn.dockerCmd) + "</pre></div>" +
-        "<div class=\"ps-field\"><div class=\"ps-label\"><span>.env 环境变量模板</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"env\">复制</button></div><pre class=\"ps-code-box\">" + esc(sn.envText) + "</pre></div>" +
-        "<div class=\"ps-field\"><div class=\"ps-label\"><span>Node.js 直接启动</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"node\">复制</button></div><pre class=\"ps-code-box\">" + esc(sn.nodeCmd) + "</pre></div>" +
+        "<div class=\"ps-section-head\"><div><div class=\"ps-section-title\">" + esc(tx("可分享自部署片段生成器", "Self-Hosting & Deploy Snippets")) + "</div><div class=\"ps-section-desc\">" + esc(tx("无需绑定特定内网拓扑，一键在其他机器部署同款独立个人门户", "Launch an identical standalone Personal Portal on any host in seconds.")) + "</div></div></div>" +
+        "<div class=\"ps-field\"><div class=\"ps-label\"><span>" + esc(tx("Docker Compose 独立启动", "Docker Compose Standalone")) + "</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"docker\">" + esc(i18nT("common.copy", null, "复制")) + "</button></div><pre class=\"ps-code-box\">" + esc(sn.dockerCmd) + "</pre></div>" +
+        "<div class=\"ps-field\"><div class=\"ps-label\"><span>" + esc(tx(".env 环境变量模板", ".env Environment Template")) + "</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"env\">" + esc(i18nT("common.copy", null, "复制")) + "</button></div><pre class=\"ps-code-box\">" + esc(sn.envText) + "</pre></div>" +
+        "<div class=\"ps-field\"><div class=\"ps-label\"><span>" + esc(tx("Node.js 直接启动", "Direct Node.js Launch")) + "</span><button type=\"button\" class=\"btn btn-sm\" data-ps-copy-snip=\"node\">" + esc(i18nT("common.copy", null, "复制")) + "</button></div><pre class=\"ps-code-box\">" + esc(sn.nodeCmd) + "</pre></div>" +
       "</div>" +
 
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">前端扩展管理</div><div class=\"ps-section-desc\">通过 PortalExtensions 注册自定义微件与样式（严格限制同源 /extensions/...）</div></div>" +
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"new-ext\">+ 添加扩展</button>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("前端扩展管理", "Frontend Extensions")) + "</div><div class=\"ps-section-desc\">" + esc(tx("通过 PortalExtensions 注册自定义微件与样式（严格限制同源 /extensions/...）", "Register custom widgets and styles via PortalExtensions (same-origin /extensions/... only).")) + "</div></div>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"new-ext\">" + esc(tx("+ 添加扩展", "+ Add Extension")) + "</button>" +
         "</div>" +
         addExtHtml +
         "<div class=\"ps-list\">" + extListHtml + "</div>" +
@@ -2101,8 +2162,7 @@
       const fields = meta.fields || ["url"];
       const cfgObj = ec.config || {};
       const typeOpts = supportedTypes.map(function (t) {
-        const m = CHANNEL_TYPE_META[t] || { label: t };
-        return "<option value=\"" + esc(t) + "\"" + (ec.type === t ? " selected" : "") + ">" + esc(m.label + " (" + t + ")") + "</option>";
+        return "<option value=\"" + esc(t) + "\"" + (ec.type === t ? " selected" : "") + ">" + esc(getChannelTypeLabel(t) + " (" + t + ")") + "</option>";
       }).join("");
       const allSvcs = (window.__portalHooks && typeof window.__portalHooks.getAllServices === "function")
         ? window.__portalHooks.getAllServices().filter(function (s) { return s && s.kind !== "bookmark"; })
@@ -2145,9 +2205,9 @@
               "</span>" +
             "</label>" +
             "<div class=\"ps-scope-card-events\" role=\"group\" aria-label=\"" + esc(s.name || s.id) + " 触发事件\">" +
-              "<button type=\"button\" class=\"ps-card-ev-pill is-down" + (hasDown ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"down\" aria-pressed=\"" + (hasDown ? "true" : "false") + "\">🔴 故障</button>" +
-              "<button type=\"button\" class=\"ps-card-ev-pill is-recovery" + (hasRecovery ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"recovery\" aria-pressed=\"" + (hasRecovery ? "true" : "false") + "\">🟢 恢复</button>" +
-              "<button type=\"button\" class=\"ps-card-ev-pill is-resend" + (hasResend ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"resend\" aria-pressed=\"" + (hasResend ? "true" : "false") + "\">🔁 重发</button>" +
+              "<button type=\"button\" class=\"ps-card-ev-pill is-down" + (hasDown ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"down\" aria-pressed=\"" + (hasDown ? "true" : "false") + "\">🔴 " + esc(i18nT("mon.evDown", null, "宕机")) + "</button>" +
+              "<button type=\"button\" class=\"ps-card-ev-pill is-recovery" + (hasRecovery ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"recovery\" aria-pressed=\"" + (hasRecovery ? "true" : "false") + "\">🟢 " + esc(i18nT("mon.evRecovery", null, "恢复")) + "</button>" +
+              "<button type=\"button\" class=\"ps-card-ev-pill is-resend" + (hasResend ? " is-active" : "") + "\" data-ps-card-svc=\"" + esc(s.id) + "\" data-ps-card-ev=\"resend\" aria-pressed=\"" + (hasResend ? "true" : "false") + "\">🔁 " + esc(i18nT("mon.evResend", null, "周期重发")) + "</button>" +
             "</div>" +
           "</div>";
         }).join("");
@@ -2198,9 +2258,9 @@
 
       const activeEvents = normalizeChannelEvents(Array.isArray(ec.events) ? ec.events : ["down", "recovery"]);
       const eventDefs = [
-        { key: "down", title: "故障告警", code: "down", desc: "监控服务探活失败或离线时立即触发推送", tone: "down" },
-        { key: "recovery", title: "恢复通知", code: "recovery", desc: "离线服务重新恢复正常响应时发送恢复通知", tone: "recovery" },
-        { key: "resend", title: "持续重发", code: "resend", desc: "服务长时间保持离线状态时按周期再次提醒", tone: "resend" }
+        { key: "down", title: i18nT("mon.evDown", null, "宕机"), code: "down", desc: tx("监控服务探活失败或离线时立即触发推送", "Trigger immediately when a monitored service goes down"), tone: "down" },
+        { key: "recovery", title: i18nT("mon.evRecovery", null, "恢复"), code: "recovery", desc: tx("离线服务重新恢复正常响应时发送恢复通知", "Notify when an offline service recovers"), tone: "recovery" },
+        { key: "resend", title: i18nT("mon.evResend", null, "周期重发"), code: "resend", desc: tx("服务长时间保持离线状态时按周期再次提醒", "Periodically re-alert while a service remains down"), tone: "resend" }
       ];
       const eventCardsHtml = eventDefs.map(function (ev) {
         const checked = activeEvents.includes(ev.key);
@@ -2231,18 +2291,18 @@
           "<section class=\"ps-ch-section\">" +
             "<div class=\"ps-ch-section-head ps-ch-section-head--split\">" +
               "<div class=\"ps-ch-section-title-group\">" +
-                "<div class=\"ps-ch-section-title-row\"><span class=\"ps-ch-step\">1</span><span class=\"ps-ch-section-title\">基础信息与通道连接</span></div>" +
-                "<div class=\"ps-ch-section-desc\">配置渠道名称、推送平台类型与连接凭据（Webhook / Token / 签名）</div>" +
+                "<div class=\"ps-ch-section-title-row\"><span class=\"ps-ch-step\">1</span><span class=\"ps-ch-section-title\">" + esc(tx("基础信息与通道连接", "Basic Info & Connection")) + "</span></div>" +
+                "<div class=\"ps-ch-section-desc\">" + esc(tx("配置渠道名称、推送平台类型与连接凭据（Webhook / Token / 签名）", "Configure channel name, provider type, and credentials.")) + "</div>" +
               "</div>" +
-              "<label class=\"ps-switch-pill\" title=\"停用后保留配置但不发送通知\">" +
+              "<label class=\"ps-switch-pill\" title=\"" + esc(tx("停用后保留配置但不发送通知", "Keep config saved without sending alerts")) + "\">" +
                 "<input id=\"ps-ch-enabled\" type=\"checkbox\"" + (ec.enabled !== false ? " checked" : "") + ">" +
                 "<span class=\"ps-switch-track\" aria-hidden=\"true\"></span>" +
-                "<span class=\"ps-switch-label\">启用此渠道</span>" +
+                "<span class=\"ps-switch-label\">" + esc(tx("启用此渠道", "Enable Channel")) + "</span>" +
               "</label>" +
             "</div>" +
             "<div class=\"ps-form-grid\">" +
-              "<div class=\"ps-field\"><label class=\"ps-label\">渠道名称 *</label><input id=\"ps-ch-name\" class=\"ps-input\" value=\"" + esc(ec.name || "") + "\" placeholder=\"例如：主力告警群\"></div>" +
-              "<div class=\"ps-field\"><label class=\"ps-label\">渠道类型</label><select id=\"ps-ch-type\" class=\"ps-select\"" + (ec.isNew ? "" : " disabled") + ">" + typeOpts + "</select></div>" +
+              "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("渠道名称 *", "Channel Name *")) + "</label><input id=\"ps-ch-name\" class=\"ps-input\" value=\"" + esc(ec.name || "") + "\" placeholder=\"" + esc(tx("例如：主力告警群", "e.g. Ops Alerts")) + "\"></div>" +
+              "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("渠道类型", "Channel Type")) + "</label><select id=\"ps-ch-type\" class=\"ps-select\"" + (ec.isNew ? "" : " disabled") + ">" + typeOpts + "</select></div>" +
               (fields.includes("url") ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">Webhook / 推送地址 (URL)" + (ec.isNew ? " *" : "（留空保持原有地址）") + "</label><input id=\"ps-ch-url\" class=\"ps-input\" value=\"" + esc(cfgObj.url || "") + "\" placeholder=\"" + esc(ec.urlMasked || "https://...") + "\"></div>" : "") +
               (fields.includes("botToken") ? "<div class=\"ps-field\"><label class=\"ps-label\">Bot Token" + (ec.isNew ? " *" : "（留空保持原值）") + "</label><input id=\"ps-ch-bottoken\" class=\"ps-input\" type=\"password\" autocomplete=\"new-password\" value=\"" + esc(cfgObj.botToken || "") + "\" placeholder=\"" + (ec.hasToken ? "已配置（留空保留）" : "123456:ABC...") + "\"></div>" : "") +
               (fields.includes("chatId") ? "<div class=\"ps-field\"><label class=\"ps-label\">Chat ID *</label><input id=\"ps-ch-chatid\" class=\"ps-input\" value=\"" + esc(cfgObj.chatId || "") + "\" placeholder=\"如 -1001234567890\"></div>" : "") +
@@ -2289,12 +2349,12 @@
       return wrapEditorDialog({
         isEntering: isEntering,
         wide: true,
-        titleHtml: ec._fromLegacyBot ? ("将历史飞书 Bot 转为通用渠道：" + esc(ec.name)) : (ec.isNew ? "新增通知渠道" : ("编辑通知渠道：" + esc(ec.name))),
-        subtitleHtml: "配置告警推送目标、事件触发条件与订阅监控范围",
+        titleHtml: ec.isNew ? esc(tx("新增通知渠道", "Add Notification Channel")) : (esc(tx("编辑通知渠道：", "Edit Channel: ")) + esc(ec.name)),
+        subtitleHtml: esc(tx("配置告警推送目标、事件触发条件与订阅监控范围", "Configure alert target, trigger events (Down / Recovery / Resend), and scope.")),
         bodyHtml: bodyHtml,
         footerRightHtml:
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"cancel-channel\">取消</button>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-channel\">保存渠道</button>"
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"cancel-channel\">" + esc(i18nT("common.cancel", null, "取消")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-channel\">" + esc(tx("保存渠道", "Save Channel")) + "</button>"
       });
     }
 
@@ -2495,7 +2555,7 @@
     else if (state.tab === "backup") bodyHtml = renderBackupTab();
 
     const navHtml = NAV_TABS.map(function (t) {
-      return "<button type=\"button\" class=\"ps-nav-btn" + (state.tab === t.id ? " active" : "") + "\" data-ps-tab=\"" + t.id + "\"><span class=\"ps-nav-ico\">" + t.icon + "</span><span>" + esc(t.label) + "</span></button>";
+      return "<button type=\"button\" class=\"ps-nav-btn" + (state.tab === t.id ? " active" : "") + "\" data-ps-tab=\"" + t.id + "\"><span class=\"ps-nav-ico\">" + t.icon + "</span><span>" + esc(i18nT(t.key, null, t.label)) + "</span></button>";
     }).join("");
 
     host.innerHTML = (
@@ -2503,20 +2563,20 @@
         "<div class=\"ps-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ps-dialog-title\">" +
           "<div class=\"ps-header\">" +
             "<div class=\"ps-header-left\">" +
-              "<span id=\"ps-dialog-title\" class=\"ps-header-title\">⚙ 门户设置中心</span>" +
-              "<span class=\"ps-header-badge\">" + esc(cfg.profile) + (rt && rt.standalone ? " · 独立版" : "") + "</span>" +
+              "<span id=\"ps-dialog-title\" class=\"ps-header-title\">" + esc(i18nT("settings.title", null, "⚙ 门户设置中心")) + "</span>" +
+              "<span class=\"ps-header-badge\">" + esc(cfg.profile) + (rt && rt.standalone ? esc(i18nT("settings.standaloneBadge", null, " · 独立版")) : "") + "</span>" +
             "</div>" +
             "<div class=\"ps-row\">" +
-              "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"open-onboard\">✨ 引导向导</button>" +
-              "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"close-settings\" aria-label=\"关闭设置中心\">✕ 关闭</button>" +
+              "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"open-onboard\">" + esc(i18nT("settings.openOnboard", null, "✨ 引导向导")) + "</button>" +
+              "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"close-settings\" aria-label=\"" + esc(i18nT("settings.closeAria", null, "关闭设置中心")) + "\">" + esc(i18nT("settings.closeBtn", null, "✕ 关闭")) + "</button>" +
             "</div>" +
           "</div>" +
           "<div class=\"ps-body\">" +
-            "<nav class=\"ps-sidebar\" aria-label=\"设置分类\">" +
+            "<nav class=\"ps-sidebar\" aria-label=\"" + esc(i18nT("settings.sidebarAria", null, "设置分类")) + "\">" +
               navHtml +
               "<div class=\"ps-sidebar-footer\">" +
                 "<div>API: " + esc(pc.getApiBase()) + "</div>" +
-                "<div>按 Esc 随时关闭</div>" +
+                "<div>" + esc(i18nT("settings.escHint", null, "按 Esc 随时关闭")) + "</div>" +
               "</div>" +
             "</nav>" +
             "<div id=\"ps-content-scroll\" class=\"ps-content\">" + bodyHtml + "</div>" +
@@ -2590,7 +2650,7 @@
     const host = getOnboardHostEl();
     if (!host) return;
     if (!state.onboardOpen) { host.innerHTML = ""; return; }
-    const onboardPresets = FALLBACK_PRESETS.slice();
+    const onboardPresets = getFallbackPresets();
     if (!onboardPresets.some(function (p) { return p.id === state.onboardPreset; })) {
       state.onboardPreset = onboardPresets[0] ? onboardPresets[0].id : "homelab-monitor";
     }
@@ -2599,8 +2659,8 @@
 
     if (state.onboardStep === 1) {
       stepHtml = (
-        "<div class=\"ps-section-title\">第 1 步：选择最适合你的使用场景</div>" +
-        "<div class=\"ps-section-desc\">随时可在「⚙ 设置中心」中自由启停任意单个模块</div>" +
+        "<div class=\"ps-section-title\">" + esc(tx("第 1 步：选择最适合你的使用场景", "Step 1: Choose Your Setup Preset")) + "</div>" +
+        "<div class=\"ps-section-desc\">" + esc(tx("随时可在「⚙ 设置中心」中自由启停任意单个模块", "You can enable or disable any module anytime in Settings Center.")) + "</div>" +
         "<div class=\"ps-preset-grid\">" +
           onboardPresets.map(function (p) {
             const active = state.onboardPreset === p.id ? " active" : "";
@@ -2613,18 +2673,18 @@
       );
     } else if (state.onboardStep === 2) {
       stepHtml = (
-        "<div class=\"ps-section-title\">第 2 步：定制站点名称与视觉风格</div>" +
-        "<div class=\"ps-section-desc\">修改会实时反映在背景页面中</div>" +
+        "<div class=\"ps-section-title\">" + esc(tx("第 2 步：定制站点名称与视觉风格", "Step 2: Customize Branding & Theme")) + "</div>" +
+        "<div class=\"ps-section-desc\">" + esc(tx("修改会实时反映在背景页面中", "Changes preview live in the background.")) + "</div>" +
         "<div class=\"ps-form-grid\">" +
-          "<div class=\"ps-field\"><label class=\"ps-label\">站点名称</label><input id=\"ob-title\" class=\"ps-input\" value=\"" + esc(s.title || "") + "\" placeholder=\"例如：我的导航台\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("站点名称", "Site Title")) + "</label><input id=\"ob-title\" class=\"ps-input\" value=\"" + esc(s.title || "") + "\" placeholder=\"" + esc(tx("例如：我的导航台", "e.g. My Homelab")) + "\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\">Logo Emoji</label><input id=\"ob-emoji\" class=\"ps-input\" value=\"" + esc(s.logoEmoji || "") + "\" placeholder=\"🚀 / 🏠 / 🌐\" maxlength=\"8\"></div>" +
-          "<div class=\"ps-field\"><div class=\"ps-label\">外观主题</div><div class=\"ps-seg\">" +
-            [["dark", "深色"], ["light", "浅色"], ["system", "自动"]].map(function (it) {
-              return "<button type=\"button\" class=\"ps-seg-btn" + (s.theme === it[0] ? " active" : "") + "\" data-ob-theme=\"" + it[0] + "\">" + it[1] + "</button>";
+          "<div class=\"ps-field\"><div class=\"ps-label\">" + esc(tx("外观主题", "Theme")) + "</div><div class=\"ps-seg\">" +
+            [["dark", tx("深色", "Dark")], ["light", tx("浅色", "Light")], ["system", tx("自动", "Auto")]].map(function (it) {
+              return "<button type=\"button\" class=\"ps-seg-btn" + (s.theme === it[0] ? " active" : "") + "\" data-ob-theme=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
             }).join("") +
           "</div></div>" +
-          "<div class=\"ps-field\"><div class=\"ps-label\">强调色</div><div class=\"ps-swatch-grid\">" +
-            ACCENT_SWATCHES.map(function (sw) {
+          "<div class=\"ps-field\"><div class=\"ps-label\">" + esc(tx("强调色", "Accent Color")) + "</div><div class=\"ps-swatch-grid\">" +
+            getAccentSwatches().map(function (sw) {
               const act = String(s.accentColor || "").toLowerCase() === sw.hex ? " active" : "";
               return "<button type=\"button\" class=\"ps-swatch" + act + "\" data-ob-accent=\"" + esc(sw.hex) + "\" style=\"background:" + esc(sw.hex) + "\"></button>";
             }).join("") +
@@ -2636,38 +2696,38 @@
         return "<button type=\"button\" class=\"btn btn-sm\" data-ob-quick-bm=\"" + i + "\">+ " + esc(q.name) + "</button>";
       }).join("");
       const listHtml = state.onboardBookmarks.length ? state.onboardBookmarks.map(function (b, i) {
-        return "<div class=\"ps-list-item\"><div class=\"ps-list-main\"><div class=\"ps-list-title\">" + esc(b.name) + "</div><div class=\"ps-list-meta\">" + esc(b.url) + "</div></div><button type=\"button\" class=\"btn btn-sm btn-danger\" data-ob-del-bm=\"" + i + "\">移除</button></div>";
-      }).join("") : "<div class=\"ps-hint\">可点上方快捷按钮一键加入，或直接填写网址添加（也可先完成，稍后在设置中心添加）。</div>";
+        return "<div class=\"ps-list-item\"><div class=\"ps-list-main\"><div class=\"ps-list-title\">" + esc(b.name) + "</div><div class=\"ps-list-meta\">" + esc(b.url) + "</div></div><button type=\"button\" class=\"btn btn-sm btn-danger\" data-ob-del-bm=\"" + i + "\">" + esc(tx("移除", "Remove")) + "</button></div>";
+      }).join("") : "<div class=\"ps-hint\">" + esc(tx("可点上方快捷按钮一键加入，或直接填写网址添加（也可先完成，稍后在设置中心添加）。", "Pick a template above or enter any URL (you can also finish now and add later).")) + "</div>";
       stepHtml = (
-        "<div class=\"ps-section-title\">第 3 步：快速添加几个常用书签</div>" +
+        "<div class=\"ps-section-title\">" + esc(tx("第 3 步：快速添加几个常用书签", "Step 3: Add Quick Bookmarks (Optional)")) + "</div>" +
         "<div class=\"ps-row\">" + quickBtns + "</div>" +
         "<div class=\"ps-row\">" +
-          "<input id=\"ob-bm-name\" class=\"ps-input\" style=\"flex:1;min-width:120px\" placeholder=\"书签名称\">" +
+          "<input id=\"ob-bm-name\" class=\"ps-input\" style=\"flex:1;min-width:120px\" placeholder=\"" + esc(tx("书签名称", "Bookmark name")) + "\">" +
           "<input id=\"ob-bm-url\" class=\"ps-input\" style=\"flex:2;min-width:180px\" placeholder=\"https://...\">" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"add-bm\">添加</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"add-bm\">" + esc(i18nT("common.add", null, "添加")) + "</button>" +
         "</div>" +
         "<div class=\"ps-list\">" + listHtml + "</div>"
       );
     }
 
-    const stepsBar = [[1, "1. 选场景"], [2, "2. 品牌与主题"], [3, "3. 常用书签"]].map(function (st) {
+    const stepsBar = [[1, i18nT("onboard.step1", null, "1. 选场景")], [2, i18nT("onboard.step2", null, "2. 品牌与主题")], [3, i18nT("onboard.step3", null, "3. 常用书签")]].map(function (st) {
       const cls = state.onboardStep === st[0] ? " active" : (state.onboardStep > st[0] ? " done" : "");
-      return "<span class=\"ps-step-pill" + cls + "\">" + st[1] + "</span>";
+      return "<span class=\"ps-step-pill" + cls + "\">" + esc(st[1]) + "</span>";
     }).join("");
 
     host.innerHTML = (
       "<div id=\"portal-onboard-backdrop\" class=\"ps-backdrop open\" role=\"presentation\">" +
         "<div class=\"ps-modal ps-onboard-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ps-ob-title\">" +
           "<div class=\"ps-header\">" +
-            "<div class=\"ps-header-left\"><span id=\"ps-ob-title\" class=\"ps-header-title\">✨ 欢迎使用个人门户 · 快速初始化</span></div>" +
-            "<button type=\"button\" class=\"btn btn-sm\" data-ob-action=\"skip\">跳过引导</button>" +
+            "<div class=\"ps-header-left\"><span id=\"ps-ob-title\" class=\"ps-header-title\">" + esc(i18nT("onboard.title", null, "✨ 欢迎使用个人门户 · 快速初始化")) + "</span></div>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ob-action=\"skip\">" + esc(i18nT("onboard.skip", null, "跳过引导")) + "</button>" +
           "</div>" +
           "<div class=\"ps-steps-bar\">" + stepsBar + "</div>" +
           "<div class=\"ps-content\">" + stepHtml + "</div>" +
           "<div class=\"ps-onboard-footer\">" +
-            "<div>" + (state.onboardStep > 1 ? "<button type=\"button\" class=\"btn btn-sm\" data-ob-action=\"prev\">← 上一步</button>" : "") + "</div>" +
+            "<div>" + (state.onboardStep > 1 ? "<button type=\"button\" class=\"btn btn-sm\" data-ob-action=\"prev\">" + esc(i18nT("onboard.prev", null, "← 上一步")) + "</button>" : "") + "</div>" +
             "<div class=\"ps-row\">" +
-              (state.onboardStep < 3 ? "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"next\">下一步 →</button>" : "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"finish\"" + (state.busy ? " disabled" : "") + ">" + (state.busy ? "正在应用..." : "🎉 完成并进入首页") + "</button>") +
+              (state.onboardStep < 3 ? "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"next\">" + esc(i18nT("onboard.next", null, "下一步 →")) + "</button>" : "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ob-action=\"finish\"" + (state.busy ? " disabled" : "") + ">" + esc(state.busy ? i18nT("onboard.applying", null, "正在应用...") : i18nT("onboard.finish", null, "🎉 完成并进入首页")) + "</button>") +
             "</div>" +
           "</div>" +
         "</div>" +
@@ -3240,9 +3300,12 @@
     try {
       await pc.patch({ site: state.siteDraft });
       state.siteDirty = false;
-      toast("站点与外观配置已保存");
+      if (window.PortalI18n && typeof window.PortalI18n.setLocale === "function" && state.siteDraft.locale) {
+        window.PortalI18n.setLocale(state.siteDraft.locale, { persist: false });
+      }
+      toast(tx("站点与外观配置已保存", "Site & appearance settings saved"));
     } catch (e) {
-      toast("保存失败：" + ((e && e.message) || "未知错误"));
+      toast(tx("保存失败：", "Save failed: ") + ((e && e.message) || tx("未知错误", "Unknown error")));
     } finally {
       state.busy = false;
       render();
@@ -4080,7 +4143,13 @@
       if (action === "save-site") { await handleSaveSite(); return; }
       if (action === "revert-site") {
         initSiteDraft();
-        if (getPC()) getPC().applyVisuals(getPC().get().site);
+        if (getPC()) {
+          const savedSite = getPC().get().site;
+          if (window.PortalI18n && typeof window.PortalI18n.setLocale === "function" && savedSite && savedSite.locale) {
+            window.PortalI18n.setLocale(savedSite.locale, { persist: false, fromConfig: true });
+          }
+          getPC().applyVisuals(savedSite);
+        }
         render();
         return;
       }
@@ -4562,6 +4631,17 @@
     document.addEventListener("change", async function (e) {
       const t = e.target;
       if (!t) return;
+      if (t.hasAttribute && t.hasAttribute("data-site-select") && state.siteDraft) {
+        const key = t.getAttribute("data-site-select");
+        state.siteDraft[key] = t.value;
+        state.siteDirty = true;
+        if (key === "locale" && window.PortalI18n && typeof window.PortalI18n.setLocale === "function") {
+          window.PortalI18n.setLocale(t.value, { persist: false });
+        }
+        if (getPC()) getPC().applyVisuals(state.siteDraft);
+        render();
+        return;
+      }
       if (t.hasAttribute && t.hasAttribute("data-site-toggle") && state.siteDraft) {
         const key = t.getAttribute("data-site-toggle");
         state.siteDraft[key] = Boolean(t.checked);
@@ -4756,6 +4836,13 @@
         if (state.tab !== "monitor" && state.tab !== "integrations") render();
       }
     });
+    if (window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+      window.PortalI18n.subscribe(function () {
+        if (!state.siteDirty) initSiteDraft();
+        if (state.open) render();
+        if (state.onboardOpen) renderOnboarding();
+      });
+    }
     pc.ready.then(function (cfg) {
       if (cfg && cfg.onboarding && !cfg.onboarding.completed && !cfg.onboarding.dismissed) {
         openOnboarding();

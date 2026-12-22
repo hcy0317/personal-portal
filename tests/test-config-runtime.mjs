@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, rename, rmdir } from 'node:fs/promises';
+import { mkdir, rename, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { portal } from './support/fixture.mjs';
 
@@ -72,6 +72,46 @@ test('all three prefixes share one writable configuration that survives reopenin
   }
   await reopened.close();
 });
+
+async function readManifest(app) {
+  const response = await app.get('/manifest.webmanifest');
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test('site locale defaults to auto, sets manifest language, and rejects invalid writes', async t => {
+  const app = await portal(t);
+  assert.equal((await app.json(configPath)).config.site.locale, 'auto');
+  assert.equal(Object.hasOwn(await readManifest(app), 'lang'), false);
+
+  const { config } = await app.json(configPath, { method: 'PATCH', body: { site: { locale: 'en-US' } } });
+  assert.equal(config.site.locale, 'en-US');
+  assert.equal((await readManifest(app)).lang, 'en-US');
+
+  for (const locale of ['fr-FR', 'en']) {
+    await app.json(configPath, { method: 'PATCH', status: 400, body: { site: { locale } } });
+  }
+  assert.equal((await app.json(configPath)).config.site.locale, 'en-US');
+  assert.equal((await readManifest(app)).lang, 'en-US');
+});
+
+for (const [legacy, canonical] of [['en', 'en-US'], ['zh', 'zh-CN']]) {
+  test(`startup migrates persisted site locale ${legacy} to ${canonical}`, async t => {
+    const fresh = await portal(t);
+    const { config } = await fresh.json(configPath);
+    await fresh.close();
+    config.site.locale = legacy;
+    await writeFile(join(fresh.dataDir, 'portal-config.json'), JSON.stringify(config));
+
+    const restarted = await portal(t, { dataDir: fresh.dataDir });
+    try {
+      const { config: loaded, persisted } = await restarted.json(configPath);
+      assert.equal(persisted, true);
+      assert.equal(loaded.site.locale, canonical);
+      assert.equal((await readManifest(restarted)).lang, canonical);
+    } finally { await restarted.close(); }
+  });
+}
 
 test('the four presets apply distinct flags and preserve site/cards when requested', async t => {
   const app = await portal(t);

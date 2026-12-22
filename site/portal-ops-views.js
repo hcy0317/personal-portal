@@ -7,22 +7,32 @@
     });
   }
 
+  function tx(zh, en, vars) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.tx === "function") {
+      return window.PortalI18n.tx(zh, en, vars);
+    }
+    return zh;
+  }
+  function localeTag() {
+    return (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.getLocale === "function") ? window.PortalI18n.getLocale() : "zh-CN";
+  }
+
   function fmtTime(iso) {
-    if (!iso) return "暂未记录";
+    if (!iso) return tx("暂未记录", "Not recorded");
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(iso);
-    return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    return d.toLocaleString(localeTag(), { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   }
 
   function fmtDuration(sec) {
-    if (sec == null || sec === "") return "进行中";
+    if (sec == null || sec === "") return tx("进行中", "Ongoing");
     const n = Number(sec);
-    if (!Number.isFinite(n) || n < 0) return "进行中";
-    if (n < 60) return Math.round(n) + "秒";
+    if (!Number.isFinite(n) || n < 0) return tx("进行中", "Ongoing");
+    if (n < 60) return Math.round(n) + tx("秒", "s");
     const m = Math.floor(n / 60);
-    if (m < 60) return m + "分" + (n % 60 ? (Math.round(n % 60) + "秒") : "");
+    if (m < 60) return m + tx("分", "m") + (n % 60 ? (Math.round(n % 60) + tx("秒", "s")) : "");
     const h = Math.floor(m / 60);
-    return h + "小时" + (m % 60 ? (m % 60) + "分" : "");
+    return h + tx("小时", "h") + (m % 60 ? (m % 60) + tx("分", "m") : "");
   }
 
   function isTaskFailed(t) {
@@ -66,7 +76,7 @@
       state.docker.data = data;
       state.docker.error = null;
     } catch (e) {
-      state.docker.error = e.message || "无法读取 Docker 概览";
+      state.docker.error = e.message || tx("无法读取 Docker 概览", "Failed to load Docker overview");
     } finally {
       state.docker.loading = false;
       render();
@@ -89,14 +99,14 @@
         state.tasks.data = tRes.value.data;
         state.tasks.error = null;
       } else {
-        const errMsg = (tRes.status === "fulfilled" && tRes.value.data && tRes.value.data.error) || "无法读取计划任务概览";
+        const errMsg = (tRes.status === "fulfilled" && tRes.value.data && tRes.value.data.error) || tx("无法读取计划任务概览", "Failed to load scheduled tasks overview");
         state.tasks.error = errMsg;
       }
       if (wRes.status === "fulfilled" && wRes.value.ok && wRes.value.data && wRes.value.data.ok) {
         state.tasks.watch = wRes.value.data;
       }
     } catch (e) {
-      state.tasks.error = e.message || "读取失败";
+      state.tasks.error = e.message || tx("读取失败", "Load failed");
     } finally {
       state.tasks.loading = false;
       render();
@@ -116,7 +126,7 @@
       state.incidents.items = Array.isArray(data.items) ? data.items : [];
       state.incidents.error = null;
     } catch (e) {
-      state.incidents.error = e.message || "无法读取告警事件";
+      state.incidents.error = e.message || tx("无法读取告警事件", "Failed to load incidents");
     } finally {
       state.incidents.loading = false;
       render();
@@ -124,7 +134,7 @@
   }
 
   async function probeAllAsync(btn) {
-    if (btn) { btn.disabled = true; btn.textContent = "触发中..."; }
+    if (btn) { btn.disabled = true; btn.textContent = tx("触发中...", "Triggering..."); }
     try {
       const res = await fetch("/api/actions/monitors/probe-all?async=1", {
         method: "POST",
@@ -132,19 +142,19 @@
       });
       const data = await res.json().catch(function () { return null; });
       if (!res.ok && res.status !== 202) throw new Error((data && data.error) || ("HTTP " + res.status));
-      toast("已触发全量异步探活，结果将通过 SSE 实时更新");
+      toast(tx("已触发全量异步探活，结果将通过 SSE 实时更新", "Full async probe triggered; results will stream via SSE"));
     } catch (e) {
-      toast("全量探活触发失败：" + (e.message || "网络异常"));
+      toast(tx("全量探活触发失败：", "Failed to trigger full probe: ") + (e.message || tx("网络异常", "Network error")));
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "⚡ 全量探活"; }
+      if (btn) { btn.disabled = false; btn.textContent = tx("⚡ 全量探活", "⚡ Probe All"); }
     }
   }
 
   function buildStaleBanner(errMsg, refreshTarget) {
     if (!errMsg) return "";
     return "<div class=\"ops-stale-banner\">" +
-      "<span>⚠ 刷新失败（当前展示陈旧缓存快照）：" + esc(errMsg) + "</span>" +
-      "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"" + esc(refreshTarget) + "\">↻ 重试</button>" +
+      "<span>" + esc(tx("⚠ 刷新失败（当前展示陈旧缓存快照）：", "⚠ Refresh failed (showing cached snapshot): ")) + esc(errMsg) + "</span>" +
+      "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"" + esc(refreshTarget) + "\">" + esc(tx("↻ 重试", "↻ Retry")) + "</button>" +
     "</div>";
   }
 
@@ -163,15 +173,15 @@
       return true;
     });
     if (filtered.length === 0) {
-      return "<tr><td colspan=\"7\" class=\"ops-empty\">无匹配容器</td></tr>";
+      return "<tr><td colspan=\"7\" class=\"ops-empty\">" + esc(tx("无匹配容器", "No matching containers")) + "</td></tr>";
     }
     return filtered.map(function (c) {
       const running = c.state === "running";
-      const stateChip = running ? "<span class=\"chip oidc\">运行中</span>" : "<span class=\"chip down\">" + esc(c.state || "stopped") + "</span>";
+      const stateChip = running ? "<span class=\"chip oidc\">" + esc(tx("运行中", "Running")) + "</span>" : "<span class=\"chip down\">" + esc(c.state || "stopped") + "</span>";
       const healthChip = c.health === "healthy" ? "<span class=\"chip oidc\">healthy</span>"
         : (c.health === "unhealthy" ? "<span class=\"chip down\">unhealthy</span>"
-          : ((c.health && c.health !== "none") ? "<span class=\"chip warn\">" + esc(c.health) + "</span>" : "<span class=\"status-muted-chip\">无探针</span>"));
-      const driftChip = c.hasLimitDrift ? "<span class=\"chip warn\">限额漂移</span>" : "<span class=\"chip\">已受控</span>";
+          : ((c.health && c.health !== "none") ? "<span class=\"chip warn\">" + esc(c.health) + "</span>" : "<span class=\"status-muted-chip\">" + esc(tx("无探针", "No Probe")) + "</span>"));
+      const driftChip = c.hasLimitDrift ? "<span class=\"chip warn\">" + esc(tx("限额漂移", "Limit Drift")) + "</span>" : "<span class=\"chip\">" + esc(tx("已受控", "Managed")) + "</span>";
       const portsText = Array.isArray(c.ports) ? c.ports.slice(0, 3).join(", ") : String(c.ports || "");
       return "<tr>" +
         "<td><b>" + esc(c.name) + "</b><div class=\"ops-mono\" style=\"color:var(--text-dim)\">" + esc(c.shortId || "") + "</div></td>" +
@@ -179,8 +189,8 @@
         "<td class=\"ops-mono\" style=\"max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\" title=\"" + esc(c.image || "") + "\">" + esc(c.image || "") + "</td>" +
         "<td>" + stateChip + " " + healthChip + "</td>" +
         "<td>" + driftChip + "</td>" +
-        "<td class=\"ops-mono\" style=\"color:var(--text-soft)\">" + esc(portsText || "内部网络") + "</td>" +
-        "<td><a class=\"btn btn-sm\" href=\"/logs/\" target=\"_blank\" rel=\"noopener\">日志 ↗</a></td>" +
+        "<td class=\"ops-mono\" style=\"color:var(--text-soft)\">" + esc(portsText || tx("内部网络", "Internal")) + "</td>" +
+        "<td><a class=\"btn btn-sm\" href=\"/logs/\" target=\"_blank\" rel=\"noopener\">" + esc(tx("日志 ↗", "Logs ↗")) + "</a></td>" +
       "</tr>";
     }).join("");
   }
@@ -188,14 +198,14 @@
   function renderDockerView() {
     const d = state.docker.data;
     if (state.docker.loading && !d) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">正在采集 PC Docker 容器概览...</span></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">" + esc(tx("正在采集 Docker 容器概览...", "Collecting Docker container overview...")) + "</span></div></div>";
     }
     if (state.docker.error && !d) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.docker.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"containers\">↻ 重试</button></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.docker.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"containers\">" + esc(tx("↻ 重试", "↻ Retry")) + "</button></div></div>";
     }
     const sum = (d && d.summary) || { total: 0, running: 0, stopped: 0, unhealthy: 0, restarting: 0, limitDrift: 0 };
     const projects = Array.isArray(d && d.projects) ? d.projects : [];
-    const projOpts = ["<option value=\"all\">全部项目 (" + projects.length + ")</option>"].concat(projects.map(function (p) {
+    const projOpts = ["<option value=\"all\">" + esc(tx("全部项目", "All Projects")) + " (" + projects.length + ")</option>"].concat(projects.map(function (p) {
       const name = typeof p === "string" ? p : (p && p.name ? p.name : String(p));
       return "<option value=\"" + esc(name) + "\"" + (state.docker.filterProject === name ? " selected" : "") + ">" + esc(name) + "</option>";
     })).join("");
@@ -203,33 +213,33 @@
     const rowsHtml = buildDockerRowsHtml(d);
     const staleBanner = buildStaleBanner(state.docker.error, "containers");
     const engineCls = state.docker.error ? "warn" : (d && d.engineUp === false ? "err" : "ok");
-    const engineTxt = state.docker.error ? "刷新失败（陈旧）" : (d && d.engineUp === false ? "离线" : "在线");
+    const engineTxt = state.docker.error ? tx("刷新失败（陈旧）", "Refresh Failed (Stale)") : (d && d.engineUp === false ? tx("离线", "Offline") : tx("在线", "Online"));
 
     return "<div class=\"ops-view-wrap\">" +
       staleBanner +
       "<div class=\"ops-kpi-row\">" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">Docker 引擎</span><span class=\"ops-kpi-val " + engineCls + "\">" + engineTxt + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">运行中 / 总数</span><span class=\"ops-kpi-val ok\">" + sum.running + " / " + sum.total + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">已停止</span><span class=\"ops-kpi-val " + (sum.stopped > 0 ? "warn" : "") + "\">" + sum.stopped + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">不健康 / 重启中</span><span class=\"ops-kpi-val " + ((sum.unhealthy + sum.restarting) > 0 ? "err" : "") + "\">" + (sum.unhealthy + sum.restarting) + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">内存限额漂移</span><span class=\"ops-kpi-val " + (sum.limitDrift > 0 ? "warn" : "ok") + "\">" + sum.limitDrift + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("Docker 引擎", "Docker Engine")) + "</span><span class=\"ops-kpi-val " + engineCls + "\">" + esc(engineTxt) + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("运行中 / 总数", "Running / Total")) + "</span><span class=\"ops-kpi-val ok\">" + sum.running + " / " + sum.total + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("已停止", "Stopped")) + "</span><span class=\"ops-kpi-val " + (sum.stopped > 0 ? "warn" : "") + "\">" + sum.stopped + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("不健康 / 重启中", "Unhealthy / Restarting")) + "</span><span class=\"ops-kpi-val " + ((sum.unhealthy + sum.restarting) > 0 ? "err" : "") + "\">" + (sum.unhealthy + sum.restarting) + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("内存限额漂移", "Limit Drift")) + "</span><span class=\"ops-kpi-val " + (sum.limitDrift > 0 ? "warn" : "ok") + "\">" + sum.limitDrift + "</span></div>" +
       "</div>" +
       "<div class=\"ops-toolbar\">" +
         "<div class=\"ops-toolbar-group\">" +
-          "<input id=\"ops-docker-q\" class=\"sheet-input\" style=\"width:200px\" type=\"search\" placeholder=\"筛选容器名或镜像...\" value=\"" + esc(state.docker.query) + "\">" +
+          "<input id=\"ops-docker-q\" class=\"sheet-input\" style=\"width:200px\" type=\"search\" placeholder=\"" + esc(tx("筛选容器名或镜像...", "Filter container or image...")) + "\" value=\"" + esc(state.docker.query) + "\">" +
           "<select id=\"ops-docker-project\" class=\"ctrl-select\">" + projOpts + "</select>" +
-          "<button class=\"sub-pill" + (state.docker.filterState === "all" ? " active" : "") + "\" type=\"button\" data-docker-state=\"all\">全部</button>" +
-          "<button class=\"sub-pill" + (state.docker.filterState === "running" ? " active" : "") + "\" type=\"button\" data-docker-state=\"running\">运行中</button>" +
-          "<button class=\"sub-pill" + (state.docker.filterState === "issue" ? " active" : "") + "\" type=\"button\" data-docker-state=\"issue\">异常/漂移</button>" +
-          "<button class=\"sub-pill" + (state.docker.filterState === "drift" ? " active" : "") + "\" type=\"button\" data-docker-state=\"drift\">限额漂移</button>" +
+          "<button class=\"sub-pill" + (state.docker.filterState === "all" ? " active" : "") + "\" type=\"button\" data-docker-state=\"all\">" + esc(tx("全部", "All")) + "</button>" +
+          "<button class=\"sub-pill" + (state.docker.filterState === "running" ? " active" : "") + "\" type=\"button\" data-docker-state=\"running\">" + esc(tx("运行中", "Running")) + "</button>" +
+          "<button class=\"sub-pill" + (state.docker.filterState === "issue" ? " active" : "") + "\" type=\"button\" data-docker-state=\"issue\">" + esc(tx("异常/漂移", "Issues / Drift")) + "</button>" +
+          "<button class=\"sub-pill" + (state.docker.filterState === "drift" ? " active" : "") + "\" type=\"button\" data-docker-state=\"drift\">" + esc(tx("限额漂移", "Limit Drift")) + "</button>" +
         "</div>" +
         "<div class=\"ops-toolbar-group\">" +
-          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-run=\"limits\" data-confirm=\"0\">▶ 一键补齐限额</button>" +
-          "<a class=\"btn btn-sm\" href=\"/logs/\" target=\"_blank\" rel=\"noopener\">打开 Dozzle ↗</a>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"containers\">↻ 刷新</button>" +
+          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-run=\"limits\" data-confirm=\"0\">" + esc(tx("▶ 一键补齐限额", "▶ Apply Limits")) + "</button>" +
+          "<a class=\"btn btn-sm\" href=\"/logs/\" target=\"_blank\" rel=\"noopener\">" + esc(tx("打开 Dozzle ↗", "Open Dozzle ↗")) + "</a>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"containers\">" + esc(tx("↻ 刷新", "↻ Refresh")) + "</button>" +
         "</div>" +
       "</div>" +
-      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>容器</th><th>Compose 项目</th><th>镜像</th><th>状态与健康</th><th>内存限额</th><th>端口映射</th><th>操作</th></tr></thead><tbody id=\"ops-docker-tbody\">" + rowsHtml + "</tbody></table></div>" +
+      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>" + esc(tx("容器", "Container")) + "</th><th>" + esc(tx("Compose 项目", "Compose Project")) + "</th><th>" + esc(tx("镜像", "Image")) + "</th><th>" + esc(tx("状态与健康", "State & Health")) + "</th><th>" + esc(tx("内存限额", "Memory Limit")) + "</th><th>" + esc(tx("端口映射", "Ports")) + "</th><th>" + esc(tx("操作", "Actions")) + "</th></tr></thead><tbody id=\"ops-docker-tbody\">" + rowsHtml + "</tbody></table></div>" +
     "</div>";
   }
 
@@ -237,10 +247,10 @@
     const d = state.tasks.data;
     const w = state.tasks.watch;
     if (state.tasks.loading && !d) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">正在读取 Windows 计划任务与探活摘要...</span></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">" + esc(tx("正在读取计划任务与探活摘要...", "Loading scheduled tasks and probe summary...")) + "</span></div></div>";
     }
     if (state.tasks.error && !d) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.tasks.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"tasks\">↻ 重试</button></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.tasks.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"tasks\">" + esc(tx("↻ 重试", "↻ Retry")) + "</button></div></div>";
     }
     const sum = (d && d.summary) || { total: 0, running: 0, ready: 0, disabled: 0, failed: 0 };
     const list = Array.isArray(d && d.tasks) ? d.tasks : [];
@@ -256,27 +266,27 @@
       "<div class=\"ops-toolbar\">" +
         "<div class=\"ops-toolbar-group\">" +
           "<span class=\"chip " + (w.faultCount > 0 ? "down" : (w.stale ? "warn" : "oidc")) + "\">Service Watch</span>" +
-          "<span>健康 " + esc(w.healthy) + " / " + esc(w.total) + " · 故障 " + esc(w.faultCount) + " · 更新于 " + esc(fmtTime(w.updatedAt)) + (w.stale ? "（快照偏旧）" : "") + "</span>" +
+          "<span>" + esc(tx("健康 {h} / {t} · 故障 {f} · 更新于 {u}", "Healthy {h} / {t} · Faults {f} · Updated {u}", { h: w.healthy, t: w.total, f: w.faultCount, u: fmtTime(w.updatedAt) })) + (w.stale ? esc(tx("（快照偏旧）", " (Stale)")) : "") + "</span>" +
         "</div>" +
-        "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-run=\"service_watch\" data-confirm=\"0\">▶ 立即执行服务探活</button>" +
+        "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-run=\"service_watch\" data-confirm=\"0\">" + esc(tx("▶ 立即执行服务探活", "▶ Run Service Watch")) + "</button>" +
       "</div>"
     ) : "";
 
     const rowsHtml = filtered.length === 0
-      ? "<tr><td colspan=\"7\" class=\"ops-empty\">无匹配计划任务</td></tr>"
+      ? "<tr><td colspan=\"7\" class=\"ops-empty\">" + esc(tx("无匹配计划任务", "No matching scheduled tasks")) + "</td></tr>"
       : filtered.map(function (t) {
           const isRunning = String(t.state).toLowerCase() === "running";
           const isDisabled = t.enabled === false || String(t.state).toLowerCase() === "disabled";
           const failed = isTaskFailed(t);
-          const stChip = isRunning ? "<span class=\"chip oidc\">运行中</span>" : (isDisabled ? "<span class=\"chip paused\">已停用</span>" : "<span class=\"chip\">就绪</span>");
+          const stChip = isRunning ? "<span class=\"chip oidc\">" + esc(tx("运行中", "Running")) + "</span>" : (isDisabled ? "<span class=\"chip paused\">" + esc(tx("已停用", "Disabled")) + "</span>" : "<span class=\"chip\">" + esc(tx("就绪", "Ready")) + "</span>");
           const rcChip = "<span class=\"chip " + (failed ? "down" : "oidc") + "\">" + esc(t.lastResultHex || (!failed ? "0x0" : String(t.lastResult))) + "</span>";
           const act = inferTaskAction(t.name);
-          const actHtml = act ? ("<button class=\"btn btn-sm\" type=\"button\" data-run=\"" + esc(act.id) + "\" data-confirm=\"" + (act.confirm ? "1" : "0") + "\">▶ " + esc(act.label) + "</button>") : "<span class=\"status-muted-chip\">受管</span>";
+          const actHtml = act ? ("<button class=\"btn btn-sm\" type=\"button\" data-run=\"" + esc(act.id) + "\" data-confirm=\"" + (act.confirm ? "1" : "0") + "\">▶ " + esc(act.label) + "</button>") : "<span class=\"status-muted-chip\">" + esc(tx("受管", "Managed")) + "</span>";
           return "<tr>" +
             "<td><b>" + esc(t.name) + "</b></td>" +
             "<td>" + esc(t.group || "Scheduled") + "</td>" +
             "<td>" + stChip + "</td>" +
-            "<td class=\"ops-mono\">" + esc(t.intervalIso || "计划触发") + "</td>" +
+            "<td class=\"ops-mono\">" + esc(t.intervalIso || tx("计划触发", "Scheduled")) + "</td>" +
             "<td class=\"ops-mono\">" + esc(fmtTime(t.lastRunAt)) + "</td>" +
             "<td class=\"ops-mono\">" + esc(fmtTime(t.nextRunAt)) + "</td>" +
             "<td>" + rcChip + " " + actHtml + "</td>" +
@@ -287,32 +297,32 @@
       buildStaleBanner(state.tasks.error, "tasks") +
       watchBanner +
       "<div class=\"ops-kpi-row\">" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">计划任务总数</span><span class=\"ops-kpi-val\">" + sum.total + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">就绪</span><span class=\"ops-kpi-val ok\">" + sum.ready + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">运行中</span><span class=\"ops-kpi-val\">" + sum.running + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">上次失败</span><span class=\"ops-kpi-val " + (sum.failed > 0 ? "err" : "ok") + "\">" + sum.failed + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">已停用</span><span class=\"ops-kpi-val " + (sum.disabled > 0 ? "warn" : "") + "\">" + sum.disabled + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("计划任务总数", "Total Tasks")) + "</span><span class=\"ops-kpi-val\">" + sum.total + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("就绪", "Ready")) + "</span><span class=\"ops-kpi-val ok\">" + sum.ready + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("运行中", "Running")) + "</span><span class=\"ops-kpi-val\">" + sum.running + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("上次失败", "Last Failed")) + "</span><span class=\"ops-kpi-val " + (sum.failed > 0 ? "err" : "ok") + "\">" + sum.failed + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("已停用", "Disabled")) + "</span><span class=\"ops-kpi-val " + (sum.disabled > 0 ? "warn" : "") + "\">" + sum.disabled + "</span></div>" +
       "</div>" +
       "<div class=\"ops-toolbar\">" +
         "<div class=\"ops-toolbar-group\">" +
-          "<button class=\"sub-pill" + (state.tasks.filterState === "all" ? " active" : "") + "\" type=\"button\" data-task-state=\"all\">全部</button>" +
-          "<button class=\"sub-pill" + (state.tasks.filterState === "failed" ? " active" : "") + "\" type=\"button\" data-task-state=\"failed\">异常失败</button>" +
-          "<button class=\"sub-pill" + (state.tasks.filterState === "running" ? " active" : "") + "\" type=\"button\" data-task-state=\"running\">运行中</button>" +
-          "<button class=\"sub-pill" + (state.tasks.filterState === "disabled" ? " active" : "") + "\" type=\"button\" data-task-state=\"disabled\">已停用</button>" +
+          "<button class=\"sub-pill" + (state.tasks.filterState === "all" ? " active" : "") + "\" type=\"button\" data-task-state=\"all\">" + esc(tx("全部", "All")) + "</button>" +
+          "<button class=\"sub-pill" + (state.tasks.filterState === "failed" ? " active" : "") + "\" type=\"button\" data-task-state=\"failed\">" + esc(tx("异常失败", "Failed")) + "</button>" +
+          "<button class=\"sub-pill" + (state.tasks.filterState === "running" ? " active" : "") + "\" type=\"button\" data-task-state=\"running\">" + esc(tx("运行中", "Running")) + "</button>" +
+          "<button class=\"sub-pill" + (state.tasks.filterState === "disabled" ? " active" : "") + "\" type=\"button\" data-task-state=\"disabled\">" + esc(tx("已停用", "Disabled")) + "</button>" +
         "</div>" +
-        "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"tasks\">↻ 刷新</button>" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"tasks\">" + esc(tx("↻ 刷新", "↻ Refresh")) + "</button>" +
       "</div>" +
-      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>任务名称</th><th>分组</th><th>状态</th><th>周期</th><th>上次执行</th><th>下次计划</th><th>退出码与操作</th></tr></thead><tbody>" + rowsHtml + "</tbody></table></div>" +
+      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>" + esc(tx("任务名称", "Task Name")) + "</th><th>" + esc(tx("分组", "Group")) + "</th><th>" + esc(tx("状态", "State")) + "</th><th>" + esc(tx("周期", "Schedule")) + "</th><th>" + esc(tx("上次执行", "Last Run")) + "</th><th>" + esc(tx("下次计划", "Next Run")) + "</th><th>" + esc(tx("退出码与操作", "Exit & Actions")) + "</th></tr></thead><tbody>" + rowsHtml + "</tbody></table></div>" +
     "</div>";
   }
 
   function renderIncidentsView() {
     const items = state.incidents.items;
     if (state.incidents.loading && items.length === 0) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">正在加载监控告警事件时间线...</span></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span class=\"shimmer-pill\">" + esc(tx("正在加载监控告警事件时间线...", "Loading alert incidents timeline...")) + "</span></div></div>";
     }
     if (state.incidents.error && items.length === 0) {
-      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.incidents.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"incidents\">↻ 重试</button></div></div>";
+      return "<div class=\"ops-view-wrap\"><div class=\"ops-toolbar\"><span style=\"color:var(--err)\">" + esc(state.incidents.error) + "</span><button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"incidents\">" + esc(tx("↻ 重试", "↻ Retry")) + "</button></div></div>";
     }
     const openCount = items.filter(function (x) { return !x.resolvedAt; }).length;
     const resolvedCount = items.length - openCount;
@@ -325,12 +335,12 @@
     });
 
     const rowsHtml = filtered.length === 0
-      ? "<tr><td colspan=\"7\" class=\"ops-empty\">当前筛选条件下无告警事件记录</td></tr>"
+      ? "<tr><td colspan=\"7\" class=\"ops-empty\">" + esc(tx("当前筛选条件下无告警事件记录", "No incident records match the current filter")) + "</td></tr>"
       : filtered.map(function (inc) {
           const isOpen = !inc.resolvedAt;
-          const stChip = isOpen ? "<span class=\"chip down\">故障中</span>" : "<span class=\"chip oidc\">已恢复</span>";
-          const tierChip = inc.tier === "collab" ? "<span class=\"chip collab\">共享</span>" : (inc.tier === "custom" ? "<span class=\"chip custom\">自定义</span>" : "<span class=\"chip\">核心</span>");
-          const notifyTxt = inc.notifiedAt ? ("已推送" + (inc.resendCount ? " (+" + inc.resendCount + ")" : "")) : "未推送";
+          const stChip = isOpen ? "<span class=\"chip down\">" + esc(tx("故障中", "Open")) + "</span>" : "<span class=\"chip oidc\">" + esc(tx("已恢复", "Resolved")) + "</span>";
+          const tierChip = inc.tier === "collab" ? "<span class=\"chip collab\">" + esc(tx("共享", "Shared")) + "</span>" : (inc.tier === "custom" ? "<span class=\"chip custom\">" + esc(tx("自定义", "Custom")) + "</span>" : "<span class=\"chip\">" + esc(tx("核心", "Core")) + "</span>");
+          const notifyTxt = inc.notifiedAt ? (tx("已推送", "Notified") + (inc.resendCount ? " (+" + inc.resendCount + ")" : "")) : tx("未推送", "Not sent");
           return "<tr>" +
             "<td>" + stChip + "</td>" +
             "<td><b>" + esc(inc.name || inc.monitorId) + "</b><div class=\"ops-mono\" style=\"color:var(--text-dim)\">" + esc(inc.host || "") + "</div></td>" +
@@ -338,36 +348,36 @@
             "<td style=\"max-width:260px;color:var(--text-soft)\">" + esc(inc.error || ("HTTP " + (inc.status || ""))) + "</td>" +
             "<td class=\"ops-mono\">" + esc(fmtTime(inc.startedAt)) + (inc.resolvedAt ? ("<div style=\"color:var(--ok)\">→ " + esc(fmtTime(inc.resolvedAt)) + "</div>") : "") + "</td>" +
             "<td class=\"ops-mono\">" + esc(fmtDuration(inc.durationSec)) + "</td>" +
-            "<td><span class=\"chip\">" + esc(notifyTxt) + "</span> <button class=\"btn btn-sm\" type=\"button\" data-info=\"" + esc(inc.monitorId) + "\">详情</button></td>" +
+            "<td><span class=\"chip\">" + esc(notifyTxt) + "</span> <button class=\"btn btn-sm\" type=\"button\" data-info=\"" + esc(inc.monitorId) + "\">" + esc(tx("详情", "Details")) + "</button></td>" +
           "</tr>";
         }).join("");
 
     return "<div class=\"ops-view-wrap\">" +
       buildStaleBanner(state.incidents.error, "incidents") +
       "<div class=\"ops-kpi-row\">" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">近期事件总数</span><span class=\"ops-kpi-val\">" + items.length + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">进行中故障</span><span class=\"ops-kpi-val " + (openCount > 0 ? "err" : "ok") + "\">" + openCount + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">已恢复</span><span class=\"ops-kpi-val ok\">" + resolvedCount + "</span></div>" +
-        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">已推飞书</span><span class=\"ops-kpi-val\">" + notifiedCount + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("近期事件总数", "Total Incidents")) + "</span><span class=\"ops-kpi-val\">" + items.length + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("进行中故障", "Active Faults")) + "</span><span class=\"ops-kpi-val " + (openCount > 0 ? "err" : "ok") + "\">" + openCount + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("已恢复", "Resolved")) + "</span><span class=\"ops-kpi-val ok\">" + resolvedCount + "</span></div>" +
+        "<div class=\"ops-kpi-card\"><span class=\"ops-kpi-label\">" + esc(tx("已推通知", "Notified")) + "</span><span class=\"ops-kpi-val\">" + notifiedCount + "</span></div>" +
       "</div>" +
       "<div class=\"ops-toolbar\">" +
         "<div class=\"ops-toolbar-group\">" +
-          "<button class=\"sub-pill" + (state.incidents.filterStatus === "all" ? " active" : "") + "\" type=\"button\" data-inc-status=\"all\">全部</button>" +
-          "<button class=\"sub-pill" + (state.incidents.filterStatus === "open" ? " active" : "") + "\" type=\"button\" data-inc-status=\"open\">故障中</button>" +
-          "<button class=\"sub-pill" + (state.incidents.filterStatus === "resolved" ? " active" : "") + "\" type=\"button\" data-inc-status=\"resolved\">已恢复</button>" +
+          "<button class=\"sub-pill" + (state.incidents.filterStatus === "all" ? " active" : "") + "\" type=\"button\" data-inc-status=\"all\">" + esc(tx("全部", "All")) + "</button>" +
+          "<button class=\"sub-pill" + (state.incidents.filterStatus === "open" ? " active" : "") + "\" type=\"button\" data-inc-status=\"open\">" + esc(tx("故障中", "Open")) + "</button>" +
+          "<button class=\"sub-pill" + (state.incidents.filterStatus === "resolved" ? " active" : "") + "\" type=\"button\" data-inc-status=\"resolved\">" + esc(tx("已恢复", "Resolved")) + "</button>" +
           "<select id=\"ops-inc-tier\" class=\"ctrl-select\">" +
-            "<option value=\"all\"" + (state.incidents.filterTier === "all" ? " selected" : "") + ">全部层级</option>" +
-            "<option value=\"core\"" + (state.incidents.filterTier === "core" ? " selected" : "") + ">核心服务</option>" +
-            "<option value=\"collab\"" + (state.incidents.filterTier === "collab" ? " selected" : "") + ">共享服务</option>" +
-            "<option value=\"custom\"" + (state.incidents.filterTier === "custom" ? " selected" : "") + ">自定义监控</option>" +
+            "<option value=\"all\"" + (state.incidents.filterTier === "all" ? " selected" : "") + ">" + esc(tx("全部层级", "All Tiers")) + "</option>" +
+            "<option value=\"core\"" + (state.incidents.filterTier === "core" ? " selected" : "") + ">" + esc(tx("核心服务", "Core Services")) + "</option>" +
+            "<option value=\"collab\"" + (state.incidents.filterTier === "collab" ? " selected" : "") + ">" + esc(tx("共享服务", "Shared Services")) + "</option>" +
+            "<option value=\"custom\"" + (state.incidents.filterTier === "custom" ? " selected" : "") + ">" + esc(tx("自定义监控", "Custom Monitors")) + "</option>" +
           "</select>" +
         "</div>" +
         "<div class=\"ops-toolbar-group\">" +
-          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-ops-probe-all=\"1\">⚡ 全量探活</button>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"incidents\">↻ 刷新</button>" +
+          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-ops-probe-all=\"1\">" + esc(tx("⚡ 全量探活", "⚡ Probe All")) + "</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-ops-refresh=\"incidents\">" + esc(tx("↻ 刷新", "↻ Refresh")) + "</button>" +
         "</div>" +
       "</div>" +
-      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>状态</th><th>服务与主机</th><th>层级</th><th>故障原因</th><th>起止时间</th><th>持续时长</th><th>通知与详情</th></tr></thead><tbody>" + rowsHtml + "</tbody></table></div>" +
+      "<div class=\"ops-table-wrap\"><table class=\"ops-table\"><thead><tr><th>" + esc(tx("状态", "Status")) + "</th><th>" + esc(tx("服务与主机", "Service & Host")) + "</th><th>" + esc(tx("层级", "Tier")) + "</th><th>" + esc(tx("故障原因", "Reason")) + "</th><th>" + esc(tx("起止时间", "Time Range")) + "</th><th>" + esc(tx("持续时长", "Duration")) + "</th><th>" + esc(tx("通知与详情", "Notification & Details")) + "</th></tr></thead><tbody>" + rowsHtml + "</tbody></table></div>" +
     "</div>";
   }
 
@@ -451,6 +461,11 @@
         render();
       }
     });
+    if (window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+      window.PortalI18n.subscribe(function () {
+        if (state.activeView) render();
+      });
+    }
     document.addEventListener("input", function (e) {
       if (e.target && e.target.id === "ops-docker-q") {
         state.docker.query = e.target.value || "";

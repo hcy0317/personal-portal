@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 // Build the denylist from fragments so its declaration is not a leaked fixture.
 const aliases = [
   ['h', 'cy'], ['cya', 'ness'], ['grolar', '-climb'], ['he', '0119'], ['spec', 'tre'], ['ali', 'yun'],
+  ['git.', 'hehome.xyz'],
   ['100.', '90.'], ['outlook', '.com'], ['gmail', '.com'], ['wek', 'nora'], ['work', 'buddy'], ['pen', 'sieve'],
   ['infra', '-ops'], ['infra', '-runtime'], ['Local', 'Ops'], ['Infra', 'Ops'], ['legacy-', 'h', 'cy'],
   ['feishu', '-bots'], ['feishu', '-notifier'], ['hindsight', '-models'], ['tailnet', '-lock'], ['vw', '-terminal'],
@@ -18,7 +19,10 @@ const providerPrefix = ['gitea', '_'].join('');
 // Anchor the short key prefix at a token boundary: ordinary CSS identifiers containing it are not credentials.
 const privateKeyHeader = ['BEGIN ', '(?:[A-Z0-9 ]+ )?', 'PRIVATE ', 'KEY'].join('');
 const tokenPattern = new RegExp(`${['ghp', '_'].join('')}|${providerPrefix}|\\b${['s', 'k-'].join('')}|${privateKeyHeader}`, 'ig');
-const cloneUrl = 'https://git.hehome.xyz/' + ['h', 'cy', '0317'].join('') + '/personal-portal.git';
+const publicRepo = 'https://github.com/' + ['h', 'cy', '0317'].join('') + '/personal-portal';
+const publicRepoFiles = new Set(['README.md', 'README.zh-CN.md', 'package.json']);
+// Match complete URL tokens in Markdown, shell snippets and JSON, not URL prefixes.
+const publicRepoPattern = new RegExp(`(^|[\\s"'\\x60<]|\\]\\(|(?:^|\\s)\\()(?:git\\+)?${escaped(publicRepo)}(?:\\.git)?(?=$|[\\s"'\\x60)>\\]}])`, 'g');
 const capability = ['has', 'Infra', 'Ops'].join('');
 const detector = `/${providerPrefix}[A-Za-z0-9]{16,}/g,`;
 
@@ -60,7 +64,12 @@ export async function scanPrivacy(root) {
           allowed.push({ file, line: i + 1, rule });
           candidate = candidate.replace(exact, '');
         };
-        if (file === 'README.md') accept(cloneUrl, 'public clone URL');
+        if (publicRepoFiles.has(file)) {
+          candidate = candidate.replace(publicRepoPattern, (_, delimiter) => {
+            allowed.push({ file, line: i + 1, rule: 'public GitHub repository URL' });
+            return delimiter;
+          });
+        }
         if (file === 'portal-runtime.mjs') accept(`${capability}: false`, 'generic disabled capability');
         // This literal is the detector, not a credential. Match the exact redaction regex in its sole source file.
         if (file === 'action-runner.mjs' && candidate.trim() === detector) accept(detector, 'redaction detector (not a token)');

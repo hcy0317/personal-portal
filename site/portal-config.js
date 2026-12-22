@@ -8,6 +8,25 @@
   const DEFAULT_SUBTITLE = "点击卡片右上角 ⓘ 可看服务说明与专属操作";
   const DEFAULT_ACCENT = "#38BDF8";
 
+  function i18nT(key, vars, fallback) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.t === "function") {
+      return window.PortalI18n.t(key, vars);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+  function i18nTx(zh, en, vars) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.tx === "function") {
+      return window.PortalI18n.tx(zh, en, vars);
+    }
+    return zh;
+  }
+  function localizeDefault(text) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.localizeDefaultText === "function") {
+      return window.PortalI18n.localizeDefaultText(text);
+    }
+    return text;
+  }
+
   function deepClone(obj) {
     try { return JSON.parse(JSON.stringify(obj)); } catch (_) { return obj; }
   }
@@ -307,7 +326,7 @@
         defaultView: "services",
         showHero: true,
         showSearch: true,
-        locale: "zh-CN"
+        locale: "auto"
       },
       modules: {
         liveProbes: false,
@@ -399,6 +418,7 @@
       if (!["portal", "ops"].includes(out.site.defaultMode)) out.site.defaultMode = "portal";
       out.site.showHero = out.site.showHero !== false;
       out.site.showSearch = out.site.showSearch !== false;
+      if (!["auto", "zh-CN", "en-US"].includes(out.site.locale)) out.site.locale = "auto";
     }
     if (raw.modules && typeof raw.modules === "object") {
       Object.keys(out.modules).forEach(function (k) {
@@ -651,6 +671,11 @@
     const root = document.documentElement;
     if (!root) return;
 
+    // 0. Locale sync (does not trigger backend PATCH)
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.syncFromConfig === "function" && site.locale) {
+      window.PortalI18n.syncFromConfig(site.locale);
+    }
+
     // 1. Document title & apple-mobile-web-app-title
     if (site.title) {
       document.title = String(site.title);
@@ -712,7 +737,7 @@
     const effectiveTheme = resolveEffectiveTheme(site.theme);
     root.setAttribute("data-theme", effectiveTheme);
     const themeLabel = document.getElementById("theme-label");
-    if (themeLabel) themeLabel.textContent = effectiveTheme === "dark" ? "浅色磨砂" : "深色极光";
+    if (themeLabel) themeLabel.textContent = effectiveTheme === "dark" ? i18nT("topbar.themeLight", null, "浅色磨砂") : i18nT("topbar.themeDark", null, "深色极光");
     try { localStorage.setItem("portal_theme", effectiveTheme); } catch (_) {}
 
     // 6. Accent color
@@ -814,10 +839,10 @@
         badge.id = "feishu-bot-badge";
         badge.className = "chip hidden";
       }
-      feishuBtn.textContent = "🔔 通知渠道 ";
+      feishuBtn.textContent = i18nT("topbar.channels", null, "🔔 通知渠道") + " ";
       feishuBtn.appendChild(badge);
       feishuBtn.setAttribute("href", "#portal-settings-notifications");
-      feishuBtn.setAttribute("title", "管理统一告警通知渠道");
+      feishuBtn.setAttribute("title", i18nT("topbar.channelsTitle", null, "管理统一告警通知渠道"));
       if (!feishuBtn._portalNotifClickBound && typeof feishuBtn.addEventListener === "function") {
         feishuBtn._portalNotifClickBound = true;
         feishuBtn.addEventListener("click", function (ev) {
@@ -886,9 +911,9 @@
       seen.add(g.id);
       result.push({
         id: g.id,
-        label: g.label || g.id,
-        subtitle: g.subtitle || "",
-        title: g.subtitle || g.label || g.id,
+        label: localizeDefault(g.label || g.id),
+        subtitle: localizeDefault(g.subtitle || ""),
+        title: localizeDefault(g.subtitle || g.label || g.id),
         icon: g.icon || "globe",
         order: g.order || 0,
         builtin: Boolean(g.builtin),
@@ -965,9 +990,9 @@
           host: extractHost(bm.url),
           icon: bm.icon || "globe",
           bg: sbg,
-          desc: bm.desc || "",
-          detail: bm.desc || "自定义快捷书签卡片",
-          tip: "书签卡片不参与实时探活，可在右侧抽屉或「⚙ 设置中心」中随时编辑、移动分组或删除。",
+          desc: localizeDefault(bm.desc || ""),
+          detail: localizeDefault(bm.desc || "") || i18nTx("自定义快捷书签卡片", "Custom shortcut bookmark card"),
+          tip: i18nTx("书签卡片不参与实时探活，可在右侧抽屉或「⚙ 设置中心」中随时编辑、移动分组或删除。", "Bookmark cards are not probed. Edit, move, or delete them anytime in the drawer or Settings Center."),
           actions: [],
           cli: "",
           kind: "bookmark",
@@ -1007,7 +1032,7 @@
     return cats.filter(function (c) { return c && c.id && (includeHidden || !c.hidden); }).map(function (c) {
       return {
         id: c.id,
-        label: c.label || c.id,
+        label: localizeDefault(c.label || c.id),
         icon: c.icon || "",
         order: Number.isFinite(Number(c.order)) ? Number(c.order) : 0,
         hidden: Boolean(c.hidden)
@@ -1121,7 +1146,7 @@
 
   async function togglePinCommand(cmdId) {
     const id = typeof cmdId === "string" ? cmdId.trim() : "";
-    if (!id) throw new Error("无效指令 ID");
+    if (!id) throw new Error(i18nTx("无效指令 ID", "Invalid command ID"));
     const ops = (state.config && state.config.opsConsole) || createDefaultOpsConsole();
     const current = Array.isArray(ops.pinnedIds) ? ops.pinnedIds.slice() : [];
     const idx = current.indexOf(id);
@@ -1130,7 +1155,7 @@
       current.splice(idx, 1);
       pinned = false;
     } else {
-      if (current.length >= 24) throw new Error("高频快捷最多置顶 24 条指令");
+      if (current.length >= 24) throw new Error(i18nTx("高频快捷最多置顶 24 条指令", "You can pin up to 24 quick commands"));
       current.push(id);
       pinned = true;
     }
@@ -1167,7 +1192,7 @@
     const r = await fetchJson(url, fetchOpts);
     if (!r.res.ok || !r.data || r.data.ok === false) {
       const serverMsg = r.data && (r.data.error || r.data.message);
-      const hint404 = "后端尚未加载最新配置接口（HTTP 404），请重启门户后端进程后刷新重试";
+      const hint404 = i18nTx("后端尚未加载最新配置接口（HTTP 404），请重启门户后端进程后刷新重试", "Backend config API not loaded (HTTP 404). Please restart the portal server and retry.");
       const isGeneric404 = r.res.status === 404 && (!serverMsg || /^not\s*found$/i.test(String(serverMsg).trim()));
       const msg = isGeneric404 ? hint404 : (serverMsg || ("HTTP " + r.res.status));
       const err = new Error(msg);
@@ -1467,6 +1492,22 @@
       if (readyResolve) readyResolve(cfg);
     }, function () {
       if (readyResolve) readyResolve(getConfig());
+    });
+  }
+
+  if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+    window.PortalI18n.subscribe(function () {
+      const site = (state.config && state.config.site) || {};
+      const effectiveTheme = resolveEffectiveTheme(site.theme);
+      const themeLabel = document.getElementById("theme-label");
+      if (themeLabel) themeLabel.textContent = effectiveTheme === "dark" ? i18nT("topbar.themeLight", null, "浅色磨砂") : i18nT("topbar.themeDark", null, "深色极光");
+      const feishuBtn = document.getElementById("btn-feishu-settings");
+      if (feishuBtn) {
+        const badge = feishuBtn.querySelector("#feishu-bot-badge");
+        feishuBtn.textContent = i18nT("topbar.channels", null, "🔔 通知渠道") + " ";
+        if (badge) feishuBtn.appendChild(badge);
+        feishuBtn.setAttribute("title", i18nT("topbar.channelsTitle", null, "管理统一告警通知渠道"));
+      }
     });
   }
 

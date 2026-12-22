@@ -7,6 +7,28 @@
     });
   }
 
+  function t(key, vars, fallback) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.t === "function") {
+      return window.PortalI18n.t(key, vars);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+  function tx(zh, en, vars) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.tx === "function") {
+      return window.PortalI18n.tx(zh, en, vars);
+    }
+    return zh;
+  }
+  function localeTag() {
+    return (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.getLocale === "function") ? window.PortalI18n.getLocale() : "zh-CN";
+  }
+  function localizeDefault(text) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.localizeDefaultText === "function") {
+      return window.PortalI18n.localizeDefaultText(text);
+    }
+    return text;
+  }
+
   function formatBps(bps) {
     const n = Number(bps);
     if (!Number.isFinite(n) || n < 0) return "0 B/s";
@@ -36,7 +58,7 @@
     if (!ts) return "";
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("zh-CN", showSeconds
+    return d.toLocaleTimeString(localeTag(), showSeconds
       ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
       : { hour: "2-digit", minute: "2-digit", hour12: false });
   }
@@ -68,31 +90,31 @@
     if (!ts) return "";
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    return d.toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   }
 
   function formatUptime(sec) {
     const s = Number(sec);
-    if (!Number.isFinite(s) || s <= 0) return "运行中";
+    if (!Number.isFinite(s) || s <= 0) return t("common.running", null, "运行中");
     const d = Math.floor(s / 86400);
     const h = Math.floor((s % 86400) / 3600);
     const m = Math.floor((s % 3600) / 60);
-    if (d > 0) return d + "天 " + h + "时";
-    if (h > 0) return h + "时 " + m + "分";
-    return Math.max(1, m) + "分钟";
+    if (d > 0) return d + tx("天 ", "d ") + h + tx("时", "h");
+    if (h > 0) return h + tx("时 ", "h ") + m + tx("分", "m");
+    return Math.max(1, m) + tx("分钟", "m");
   }
 
   function formatMuteUntil(val) {
-    if (val === -1 || val === "-1") return { muted: true, indefinite: true, label: "🔕 永久静音", banner: "全局告警通知已永久静音（监控探活仍在后台运行）" };
-    if (!val) return { muted: false, indefinite: false, label: "🔔 告警开", banner: "" };
+    if (val === -1 || val === "-1") return { muted: true, indefinite: true, label: t("charts.mutedForever", null, "🔕 永久静音"), banner: t("charts.mutedForeverBanner", null, "全局告警通知已永久静音（监控探活仍在后台运行）") };
+    if (!val) return { muted: false, indefinite: false, label: t("charts.alertsOn", null, "🔔 告警开"), banner: "" };
     const ms = Date.parse(val);
     if (!Number.isFinite(ms) || ms <= Date.now()) {
-      return { muted: false, indefinite: false, label: "🔔 告警开", banner: "" };
+      return { muted: false, indefinite: false, label: t("charts.alertsOn", null, "🔔 告警开"), banner: "" };
     }
     const d = new Date(ms);
-    const hm = d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-    const full = d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
-    return { muted: true, indefinite: false, label: "🔕 静音至 " + hm, banner: "全局告警通知静音中，将于 " + full + " 自动恢复" };
+    const hm = d.toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit", hour12: false });
+    const full = d.toLocaleString(localeTag(), { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+    return { muted: true, indefinite: false, label: t("charts.mutedUntil", { time: hm }, "🔕 静音至 " + hm), banner: t("charts.mutedUntilBanner", { time: full }, "全局告警通知静音中，将于 " + full + " 自动恢复") };
   }
 
   const HOST_DEFAULTS = {
@@ -275,47 +297,47 @@
     if (!Number.isFinite(minTs) || !Number.isFinite(maxTs) || maxTs <= minTs) return "";
     const spanSec = Math.round((maxTs - minTs) / 1000);
     if (spanSec >= state.windowSec * 0.9) return "";
-    if (spanSec < 60) return "已采 " + Math.max(1, spanSec) + "s";
-    if (spanSec < 3600) return "已采 " + Math.max(1, Math.round(spanSec / 60)) + "m";
-    return "已采 " + (spanSec / 3600).toFixed(1) + "h";
+    if (spanSec < 60) return t("charts.sampledSpan", { span: Math.max(1, spanSec) + "s" }, "已采 " + Math.max(1, spanSec) + "s");
+    if (spanSec < 3600) return t("charts.sampledSpan", { span: Math.max(1, Math.round(spanSec / 60)) + "m" }, "已采 " + Math.max(1, Math.round(spanSec / 60)) + "m");
+    return t("charts.sampledSpan", { span: (spanSec / 3600).toFixed(1) + "h" }, "已采 " + (spanSec / 3600).toFixed(1) + "h");
   }
 
   function renderControls() {
     const bar = document.getElementById("hero-controls-bar");
     if (bar) {
-      const sseLabel = state.sseStatus === "live" ? "实时" : (state.sseStatus === "reconnecting" ? "重连中" : (state.sseStatus === "offline" ? "轮询" : "连接中"));
+      const sseLabel = state.sseStatus === "live" ? t("charts.sseLive", null, "实时") : (state.sseStatus === "reconnecting" ? t("charts.sseReconnecting", null, "重连中") : (state.sseStatus === "offline" ? t("charts.ssePolling", null, "轮询") : t("charts.sseConnecting", null, "连接中")));
       const sseCls = state.sseStatus === "live" ? "live" : (state.sseStatus === "reconnecting" ? "reconnecting" : "offline");
       const intOpts = state.allowedIntervals.map(function (sec) {
         return "<option value=\"" + sec + "\"" + (Number(state.intervalSec) === sec ? " selected" : "") + ">" + sec + "s</option>";
       }).join("");
       const winBtns = [
-        { sec: 300, label: "5m" },
-        { sec: 900, label: "15m" },
-        { sec: 3600, label: "1h" }
+        { sec: 300, label: tx("5 分钟", "5m") },
+        { sec: 900, label: tx("15 分钟", "15m") },
+        { sec: 3600, label: tx("1 小时", "1h") }
       ].map(function (w) {
-        return "<button class=\"ctrl-seg-btn" + (state.windowSec === w.sec ? " active" : "") + "\" type=\"button\" data-chart-window=\"" + w.sec + "\">" + w.label + "</button>";
+        return "<button class=\"ctrl-seg-btn" + (state.windowSec === w.sec ? " active" : "") + "\" type=\"button\" data-chart-window=\"" + w.sec + "\">" + esc(w.label) + "</button>";
       }).join("");
       const muteInfo = formatMuteUntil(state.globalMutedUntil);
       const effSec = Number(state.effectiveIntervalSec) > 0 ? Number(state.effectiveIntervalSec) : null;
-      let intervalTitle = "主机指标采样频率（当前配置 " + state.intervalSec + "s；无浏览器打开时后台自动降频节能）";
+      let intervalTitle = t("charts.intervalTitle", { sec: state.intervalSec }, "主机指标采样频率（当前配置 " + state.intervalSec + "s；无浏览器打开时后台自动降频节能）");
       if (state.idleMode && effSec && effSec !== Number(state.intervalSec)) {
-        intervalTitle = "主机指标采样频率（已配置 " + state.intervalSec + "s；空闲节能实际 " + effSec + "s，无浏览器打开时后台自动降频）";
+        intervalTitle = t("charts.intervalTitleIdle", { sec: state.intervalSec, eff: effSec }, "主机指标采样频率（已配置 " + state.intervalSec + "s；空闲节能实际 " + effSec + "s，无浏览器打开时后台自动降频）");
       } else if (effSec && effSec !== Number(state.intervalSec)) {
-        intervalTitle = "主机指标采样频率（已配置 " + state.intervalSec + "s，实际 " + effSec + "s；无浏览器打开时后台自动降频节能）";
+        intervalTitle = t("charts.intervalTitleEff", { sec: state.intervalSec, eff: effSec }, "主机指标采样频率（已配置 " + state.intervalSec + "s，实际 " + effSec + "s；无浏览器打开时后台自动降频节能）");
       }
       const selectCls = "ctrl-select" + (state.idleMode ? " is-idle-mode" : "");
       bar.innerHTML =
-        "<span id=\"sse-status-pill\" class=\"sse-pill " + sseCls + "\" title=\"SSE 实时推送通道状态\"><span class=\"sse-dot\"></span>" + esc(sseLabel) + "</span>" +
-        "<select id=\"telemetry-interval-select\" class=\"" + selectCls + "\" data-idle-mode=\"" + (state.idleMode ? "1" : "0") + "\" data-effective-interval=\"" + (effSec || state.intervalSec) + "\" title=\"" + esc(intervalTitle) + "\" aria-label=\"采样频率\">" + intOpts + "</select>" +
-        "<div class=\"ctrl-seg\" role=\"group\" aria-label=\"波形时间窗\">" + winBtns + "</div>" +
+        "<span id=\"sse-status-pill\" class=\"sse-pill " + sseCls + "\" title=\"" + esc(t("charts.sseTitle", null, "SSE 实时推送通道状态")) + "\"><span class=\"sse-dot\"></span>" + esc(sseLabel) + "</span>" +
+        "<select id=\"telemetry-interval-select\" class=\"" + selectCls + "\" data-idle-mode=\"" + (state.idleMode ? "1" : "0") + "\" data-effective-interval=\"" + (effSec || state.intervalSec) + "\" title=\"" + esc(intervalTitle) + "\" aria-label=\"" + esc(t("charts.sampleIntervalAria", null, "采样频率")) + "\">" + intOpts + "</select>" +
+        "<div class=\"ctrl-seg\" role=\"group\" aria-label=\"" + esc(t("charts.windowAria", null, "波形时间窗")) + "\">" + winBtns + "</div>" +
         "<div id=\"mute-control-wrap\" class=\"mute-wrap\">" +
           "<button id=\"btn-global-mute\" class=\"mute-btn" + (muteInfo.muted ? " muted" : "") + "\" type=\"button\" data-mute-toggle=\"1\">" + esc(muteInfo.label) + " ▾</button>" +
           "<div id=\"mute-menu\" class=\"mute-menu" + (state.muteMenuOpen ? "" : " hidden") + "\">" +
-            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"0\">🔔 恢复告警（开启）</button>" +
-            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"30\">🔕 静音 30 分钟</button>" +
-            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"120\">🔕 静音 2 小时</button>" +
-            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"480\">🔕 静音 8 小时</button>" +
-            "<button class=\"mute-menu-item danger\" type=\"button\" data-mute-minutes=\"-1\">⛔ 永久静音</button>" +
+            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"0\">" + esc(t("charts.muteResumeItem", null, "🔔 恢复告警（开启）")) + "</button>" +
+            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"30\">" + esc(t("charts.mute30m", null, "🔕 静音 30 分钟")) + "</button>" +
+            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"120\">" + esc(t("charts.mute2h", null, "🔕 静音 2 小时")) + "</button>" +
+            "<button class=\"mute-menu-item\" type=\"button\" data-mute-minutes=\"480\">" + esc(t("charts.mute8h", null, "🔕 静音 8 小时")) + "</button>" +
+            "<button class=\"mute-menu-item danger\" type=\"button\" data-mute-minutes=\"-1\">" + esc(t("charts.muteForeverItem", null, "⛔ 永久静音")) + "</button>" +
           "</div>" +
         "</div>";
     }
@@ -326,7 +348,7 @@
         banner.classList.remove("hidden");
         banner.innerHTML =
           "<span>🔕 " + esc(muteInfo.banner) + "</span>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-mute-minutes=\"0\">恢复告警</button>";
+          "<button class=\"btn btn-sm\" type=\"button\" data-mute-minutes=\"0\">" + esc(t("charts.resumeAlerts", null, "恢复告警")) + "</button>";
       } else {
         banner.classList.add("hidden");
         banner.innerHTML = "";
@@ -350,11 +372,11 @@
       if (Number(data.effectiveIntervalSec) > 0) state.effectiveIntervalSec = Number(data.effectiveIntervalSec);
       if (typeof data.idleMode === "boolean") state.idleMode = data.idleMode;
       renderControls();
-      if (typeof window.showToast === "function") window.showToast("采样间隔已调整为每 " + state.intervalSec + " 秒");
+      if (typeof window.showToast === "function") window.showToast(tx("采样间隔已调整为每 {sec} 秒", "Sampling interval set to {sec}s", { sec: state.intervalSec }));
     } catch (e) {
       state.intervalSec = prev;
       renderControls();
-      if (typeof window.showToast === "function") window.showToast("调整采样间隔失败：" + (e.message || "网络异常"));
+      if (typeof window.showToast === "function") window.showToast(tx("调整采样间隔失败：", "Failed to update sampling interval: ") + (e.message || t("common.networkError", null, "网络异常")));
     }
   }
 
@@ -375,10 +397,10 @@
         window.PortalMonitor.setGlobalMutedUntil(state.globalMutedUntil);
       }
       if (typeof window.showToast === "function") {
-        window.showToast(minutes === 0 ? "已恢复全局告警通知" : (minutes === -1 ? "已开启永久全局静音" : ("全局告警已静音 " + minutes + " 分钟")));
+        window.showToast(minutes === 0 ? tx("已恢复全局告警通知", "Global alert notifications resumed") : (minutes === -1 ? tx("已开启永久全局静音", "Global alerts muted indefinitely") : tx("全局告警已静音 {m} 分钟", "Global alerts muted for {m} min", { m: minutes })));
       }
     } catch (e) {
-      if (typeof window.showToast === "function") window.showToast("设置全局静音失败：" + (e.message || "网络异常"));
+      if (typeof window.showToast === "function") window.showToast(tx("设置全局静音失败：", "Failed to update global mute: ") + (e.message || t("common.networkError", null, "网络异常")));
     }
   }
 
@@ -458,7 +480,7 @@
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText((opts && opts.emptyText) || "采集中...", padL + plotW / 2, padT + plotH / 2);
+      ctx.fillText((opts && opts.emptyText) || t("common.collectingEllipsis", null, "采集中..."), padL + plotW / 2, padT + plotH / 2);
       ctx.restore();
       return;
     }
@@ -587,11 +609,11 @@
   const drawChart = drawLineSeries;
 
   function renderStatusBadge(status) {
-    if (status === "online") return "<span class=\"t-tag ok\">在线</span>";
-    if (status === "stale") return "<span class=\"t-tag warn\">延迟</span>";
-    if (status === "offline") return "<span class=\"t-tag err\">探针离线</span>";
-    if (status === "connecting") return "<span class=\"shimmer-pill\">采集中</span>";
-    return "<span class=\"status-muted-chip\">暂未上报</span>";
+    if (status === "online") return "<span class=\"t-tag ok\">" + esc(t("charts.hostOnline", null, "在线")) + "</span>";
+    if (status === "stale") return "<span class=\"t-tag warn\">" + esc(t("charts.hostStale", null, "延迟")) + "</span>";
+    if (status === "offline") return "<span class=\"t-tag err\">" + esc(t("charts.hostOffline", null, "探针离线")) + "</span>";
+    if (status === "connecting") return "<span class=\"shimmer-pill\">" + esc(t("common.collecting", null, "采集中")) + "</span>";
+    return "<span class=\"status-muted-chip\">" + esc(t("common.notReported", null, "暂未上报")) + "</span>";
   }
 
   function buildDiskBarsHtml(disks) {
@@ -600,7 +622,7 @@
       const pct = typeof dk.usedPct === "number" && Number.isFinite(dk.usedPct) ? Math.max(0, Math.min(100, dk.usedPct)) : 0;
       const cls = pct >= 85 ? " high" : (pct >= 70 ? " warn" : "");
       const lbl = dk.label || dk.mount || "/";
-      const tip = lbl + ": " + (dk.usedGb != null ? dk.usedGb + "G / " + dk.totalGb + "G（余 " + dk.freeGb + "G）" : Math.round(pct) + "%");
+      const tip = lbl + ": " + (dk.usedGb != null ? dk.usedGb + "G / " + dk.totalGb + "G" + tx("（余 " + dk.freeGb + "G）", " (" + dk.freeGb + "G free)") : Math.round(pct) + "%");
       return "<div class=\"t-disk-row\" title=\"" + esc(tip) + "\">" +
         "<span class=\"t-disk-lbl\">" + esc(lbl) + "</span>" +
         "<div class=\"drive-bar\"><div class=\"drive-fill" + cls + "\" style=\"width:" + pct.toFixed(1) + "%\"></div></div>" +
@@ -616,8 +638,8 @@
     const label = getHostLabel(hostId, host);
     const badgeHtml = renderStatusBadge(host.status);
     const hasGpu = Boolean(cur && cur.gpu);
-    const cpuStr = cur && typeof cur.cpuPct === "number" ? (Math.round(cur.cpuPct) + "%") : (host.status === "connecting" ? "采集中" : "暂未上报");
-    const memStr = cur && typeof cur.memUsedPct === "number" ? (Math.round(cur.memUsedPct) + "%") : (host.status === "connecting" ? "采集中" : "暂未上报");
+    const cpuStr = cur && typeof cur.cpuPct === "number" ? (Math.round(cur.cpuPct) + "%") : (host.status === "connecting" ? t("common.collecting", null, "采集中") : t("common.notReported", null, "暂未上报"));
+    const memStr = cur && typeof cur.memUsedPct === "number" ? (Math.round(cur.memUsedPct) + "%") : (host.status === "connecting" ? t("common.collecting", null, "采集中") : t("common.notReported", null, "暂未上报"));
     const memTip = cur && cur.memTotalMb ? ((cur.memUsedMb / 1024).toFixed(1) + " / " + (cur.memTotalMb / 1024).toFixed(1) + " GB") : "";
     const rxStr = cur && cur.net ? formatBps(cur.net.rxBps) : "0 B/s";
     const txStr = cur && cur.net ? formatBps(cur.net.txBps) : "0 B/s";
@@ -656,15 +678,15 @@
   function buildHostWaveCardHtml(hostId) {
     const m = computeHostCardModel(hostId);
     const gpuKpiHtml = "<div class=\"t-kpi-pill full-span" + (m.hasGpu ? "" : " hidden") + "\" data-role=\"gpu-pill\" title=\"" + esc(m.gpuTitle) + "\"><span class=\"t-kpi-lbl\">GPU</span><span class=\"t-kpi-val\" data-role=\"gpu-val\">" + esc(m.gpuValTxt) + "</span></div>";
-    const netKpiHtml = "<div class=\"t-kpi-pill full-span" + (m.hasNet ? "" : " hidden") + "\" data-role=\"net-pill\" title=\"实时网络吞吐\"><span class=\"t-kpi-lbl\">NET</span><span class=\"t-kpi-val\" data-role=\"net-val\">" + esc(m.netValTxt) + "</span></div>";
+    const netKpiHtml = "<div class=\"t-kpi-pill full-span" + (m.hasNet ? "" : " hidden") + "\" data-role=\"net-pill\" title=\"" + esc(t("charts.netTitle", null, "实时网络吞吐")) + "\"><span class=\"t-kpi-lbl\">NET</span><span class=\"t-kpi-val\" data-role=\"net-val\">" + esc(m.netValTxt) + "</span></div>";
     const errLine = "<div class=\"t-meta-line" + (m.errText ? "" : " hidden") + "\" data-role=\"err\" style=\"color:var(--err)\">" + esc(m.errText) + "</div>";
 
     return "<div class=\"t-card t-host-card" + (m.isExpanded ? " is-expanded" : "") + "\" data-host-card=\"" + esc(hostId) + "\">" +
       "<div class=\"t-head\">" +
-        "<a class=\"t-head-link\" data-role=\"label\" href=\"/monitor/\" target=\"_blank\" rel=\"noopener\" title=\"在 Beszel 中查看历史曲线\">" + esc(m.label) + "</a>" +
+        "<a class=\"t-head-link\" data-role=\"label\" href=\"/monitor/\" target=\"_blank\" rel=\"noopener\" title=\"" + esc(t("charts.beszelTitle", null, "在 Beszel 中查看历史曲线")) + "\">" + esc(localizeDefault(m.label)) + "</a>" +
         "<div class=\"t-head-actions\">" +
           "<span data-role=\"badge\">" + m.badgeHtml + "</span>" +
-          "<button class=\"t-expand-btn\" data-role=\"expand-btn\" type=\"button\" data-expand-host=\"" + esc(hostId) + "\">" + (m.isExpanded ? "收起 ▴" : "展开波形 ▾") + "</button>" +
+          "<button class=\"t-expand-btn\" data-role=\"expand-btn\" type=\"button\" data-expand-host=\"" + esc(hostId) + "\">" + esc(m.isExpanded ? t("charts.collapseChart", null, "收起 ▴") : t("charts.expandChart", null, "展开波形 ▾")) + "</button>" +
         "</div>" +
       "</div>" +
       "<div class=\"t-wave-wrap\">" +
@@ -685,11 +707,15 @@
     const m = computeHostCardModel(hostId);
     cardEl.classList.toggle("is-expanded", m.isExpanded);
     const lblEl = cardEl.querySelector("[data-role=\"label\"]");
-    if (lblEl && lblEl.textContent !== m.label) lblEl.textContent = m.label;
+    const displayLbl = localizeDefault(m.label);
+    if (lblEl) {
+      if (lblEl.textContent !== displayLbl) lblEl.textContent = displayLbl;
+      lblEl.title = t("charts.beszelTitle", null, "在 Beszel 中查看历史曲线");
+    }
     const badgeEl = cardEl.querySelector("[data-role=\"badge\"]");
     if (badgeEl && badgeEl.innerHTML !== m.badgeHtml) badgeEl.innerHTML = m.badgeHtml;
     const expBtn = cardEl.querySelector("[data-role=\"expand-btn\"]");
-    const expTxt = m.isExpanded ? "收起 ▴" : "展开波形 ▾";
+    const expTxt = m.isExpanded ? t("charts.collapseChart", null, "收起 ▴") : t("charts.expandChart", null, "展开波形 ▾");
     if (expBtn && expBtn.textContent !== expTxt) expBtn.textContent = expTxt;
     const legEl = cardEl.querySelector("[data-role=\"legend\"]");
     if (legEl && legEl.innerHTML !== m.legendHtml) legEl.innerHTML = m.legendHtml;
@@ -731,7 +757,7 @@
       return null;
     }
     if (!window.PortalConfig || typeof window.PortalConfig.getBackupStatus !== "function") {
-      state.backupError = "备份状态接口不可用";
+      state.backupError = t("backup.apiUnavailable", null, "备份状态接口不可用");
       state.backupStatus = { enabled: true, items: [], error: state.backupError };
       state.backupLoading = false;
       renderTelemetry();
@@ -745,11 +771,11 @@
         state.backupStatus = data;
         state.backupError = null;
       } else {
-        state.backupError = (data && data.error) ? String(data.error) : "读取备份状态失败";
+        state.backupError = (data && data.error) ? String(data.error) : t("backup.readFailed", null, "读取备份状态失败");
         state.backupStatus = { enabled: true, items: [], error: state.backupError };
       }
     } catch (err) {
-      state.backupError = (err && err.message) ? String(err.message) : "读取备份状态失败";
+      state.backupError = (err && err.message) ? String(err.message) : t("backup.readFailed", null, "读取备份状态失败");
       state.backupStatus = { enabled: true, items: [], error: state.backupError };
     } finally {
       state.backupLoading = false;
@@ -760,30 +786,31 @@
 
   function mapBackupItemStatus(rawStatus) {
     const s = String(rawStatus || "").toLowerCase();
-    if (s === "ok") return { key: "ok", text: "正常", color: "var(--ok)" };
-    if (s === "warn" || s === "stale") return { key: "warn", text: "陈旧", color: "var(--warn)" };
-    if (s === "error" || s === "err" || s === "failed") return { key: "error", text: "异常", color: "var(--err)" };
-    return { key: "missing", text: "缺失", color: "var(--text-dim)" };
+    if (s === "ok") return { key: "ok", text: t("common.normal", null, "正常"), color: "var(--ok)" };
+    if (s === "warn" || s === "stale") return { key: "warn", text: t("common.stale", null, "陈旧"), color: "var(--warn)" };
+    if (s === "error" || s === "err" || s === "failed") return { key: "error", text: t("common.error", null, "异常"), color: "var(--err)" };
+    return { key: "missing", text: t("common.missing", null, "缺失"), color: "var(--text-dim)" };
   }
 
   function buildBackupCardHtml() {
     const integrationOn = isBackupIntegrationEnabled();
     const bs = state.backupStatus;
+    const backupTitle = t("backup.title", null, "3-2-1 备份状态");
     if (integrationOn && state.backupLoading && !bs) {
       return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
-        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span><span class=\"shimmer-pill\">读取中</span></div>" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">" + esc(backupTitle) + "</span><span class=\"shimmer-pill\">" + esc(t("backup.reading", null, "读取中")) + "</span></div>" +
         "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
-          "<div class=\"t-meta-line\" style=\"white-space:normal\">正在读取备份状态摘要...</div>" +
-          "<div class=\"t-meta-line\" style=\"margin-top:6px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 配置备份接入</button></div>" +
+          "<div class=\"t-meta-line\" style=\"white-space:normal\">" + esc(t("backup.readingDesc", null, "正在读取备份状态摘要...")) + "</div>" +
+          "<div class=\"t-meta-line\" style=\"margin-top:6px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">" + esc(t("backup.configure", null, "⚙ 配置备份接入")) + "</button></div>" +
         "</div>" +
       "</div>";
     }
     if (!integrationOn || !bs || !bs.enabled) {
       return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
-        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span><span class=\"t-tag\" style=\"background:var(--surface-sub);color:var(--text-dim)\">未接入</span></div>" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">" + esc(backupTitle) + "</span><span class=\"t-tag\" style=\"background:var(--surface-sub);color:var(--text-dim)\">" + esc(t("backup.notConnected", null, "未接入")) + "</span></div>" +
         "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
-          "<div class=\"t-meta-line\" style=\"white-space:normal;line-height:1.45\">尚未配置备份状态源，支持 Restic / Borg / rclone 或自定义 JSON 摘要</div>" +
-          "<div class=\"t-meta-line\" style=\"margin-top:8px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 配置备份接入</button></div>" +
+          "<div class=\"t-meta-line\" style=\"white-space:normal;line-height:1.45\">" + esc(t("backup.notConnectedDesc", null, "尚未配置备份状态源，支持 Restic / Borg / rclone 或自定义 JSON 摘要")) + "</div>" +
+          "<div class=\"t-meta-line\" style=\"margin-top:8px\"><button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">" + esc(t("backup.configure", null, "⚙ 配置备份接入")) + "</button></div>" +
         "</div>" +
       "</div>";
     }
@@ -791,15 +818,15 @@
     const readErr = state.backupError || (typeof bs.error === "string" && bs.error) || "";
     if (readErr || targets.length === 0) {
       const isErr = Boolean(readErr);
-      const badgeHtml = isErr ? "<span class=\"t-tag err\">异常</span>" : "<span class=\"t-tag warn\">待配置目标</span>";
-      const msgText = isErr ? readErr : "已启用备份状态源，但尚未配置或检测到任何备份目标";
+      const badgeHtml = isErr ? "<span class=\"t-tag err\">" + esc(t("common.error", null, "异常")) + "</span>" : "<span class=\"t-tag warn\">" + esc(t("backup.pendingTargets", null, "待配置目标")) + "</span>";
+      const msgText = isErr ? readErr : t("backup.noTargetsDesc", null, "已启用备份状态源，但尚未配置或检测到任何备份目标");
       return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
-        "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span>" + badgeHtml + "</div>" +
+        "<div class=\"t-head\"><span class=\"t-head-link\">" + esc(backupTitle) + "</span>" + badgeHtml + "</div>" +
         "<div class=\"t-meta\" style=\"border-top:none;margin-top:4px;padding-top:0\">" +
           "<div class=\"t-meta-line\" style=\"white-space:normal;line-height:1.45\" title=\"" + esc(msgText) + "\">" + esc(msgText) + "</div>" +
           "<div class=\"t-meta-line\" style=\"margin-top:8px;display:flex;gap:6px;flex-wrap:wrap\">" +
-            "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 编辑备份目标</button>" +
-            "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">↻ 刷新</button>" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">" + esc(t("backup.editTargets", null, "⚙ 编辑备份目标")) + "</button>" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">" + esc(t("common.refresh", null, "↻ 刷新")) + "</button>" +
           "</div>" +
         "</div>" +
       "</div>";
@@ -809,14 +836,14 @@
     let errCount = 0;
     const rowsHtml = targets.map(function (it) {
       const item = it || {};
-      const label = item.label || item.key || item.id || "未命名目标";
+      const label = item.label || item.key || item.id || t("backup.unnamedTarget", null, "未命名目标");
       const st = mapBackupItemStatus(item.status);
       if (st.key === "ok") okCount++;
       else if (st.key === "warn") warnCount++;
       else if (st.key === "error") errCount++;
       let metricText = "";
       if (item.ageHours != null && Number.isFinite(Number(item.ageHours))) {
-        metricText = (Math.round(Number(item.ageHours) * 10) / 10) + "h 前";
+        metricText = t("backup.hoursAgo", { h: Math.round(Number(item.ageHours) * 10) / 10 }, (Math.round(Number(item.ageHours) * 10) / 10) + "h 前");
       } else if (item.updatedAt) {
         metricText = formatBackupTime(item.updatedAt);
       } else if (item.detail) {
@@ -824,8 +851,8 @@
       }
       const tipParts = [];
       if (item.detail) tipParts.push(String(item.detail));
-      if (item.warnHours) tipParts.push("阈值 " + item.warnHours + "h");
-      if (item.updatedAt) tipParts.push("更新 " + formatBackupTime(item.updatedAt));
+      if (item.warnHours) tipParts.push(t("backup.threshold", { h: item.warnHours }, "阈值 " + item.warnHours + "h"));
+      if (item.updatedAt) tipParts.push(t("backup.updated", { time: formatBackupTime(item.updatedAt) }, "更新 " + formatBackupTime(item.updatedAt)));
       const valHtml = metricText && metricText !== st.text
         ? ("<span style=\"color:var(--text-soft);font-weight:500\">" + esc(metricText) + "</span><span style=\"color:" + st.color + "\">" + esc(st.text) + "</span>")
         : ("<span style=\"color:" + st.color + "\">" + esc(st.text) + "</span>");
@@ -835,21 +862,21 @@
       "</div>";
     }).join("");
     const overallBadge = (bs.overallOk || (okCount === targets.length && errCount === 0 && warnCount === 0))
-      ? "<span class=\"t-tag ok\">正常</span>"
+      ? "<span class=\"t-tag ok\">" + esc(t("common.normal", null, "正常")) + "</span>"
       : (errCount > 0
-        ? "<span class=\"t-tag err\">异常</span>"
-        : (warnCount > 0 ? "<span class=\"t-tag warn\">陈旧</span>" : "<span class=\"t-tag warn\">缺失</span>"));
-    const srcLabel = bs.mode === "url" ? "HTTP JSON" : "本地 JSON";
+        ? "<span class=\"t-tag err\">" + esc(t("common.error", null, "异常")) + "</span>"
+        : (warnCount > 0 ? "<span class=\"t-tag warn\">" + esc(t("common.stale", null, "陈旧")) + "</span>" : "<span class=\"t-tag warn\">" + esc(t("common.missing", null, "缺失")) + "</span>"));
+    const srcLabel = bs.mode === "url" ? t("backup.httpJson", null, "HTTP JSON") : t("backup.localJson", null, "本地 JSON");
     const updPart = bs.updatedAt ? (" · " + formatBackupTime(bs.updatedAt)) : "";
-    const summaryLine = okCount + "/" + targets.length + " 正常 · " + srcLabel + updPart;
+    const summaryLine = t("backup.summaryLine", { ok: okCount, total: targets.length, src: srcLabel, upd: updPart }, okCount + "/" + targets.length + " 正常 · " + srcLabel + updPart);
     return "<div class=\"t-card t-host-card\" data-backup-card=\"1\">" +
-      "<div class=\"t-head\"><span class=\"t-head-link\">3-2-1 备份状态</span>" + overallBadge + "</div>" +
+      "<div class=\"t-head\"><span class=\"t-head-link\">" + esc(backupTitle) + "</span>" + overallBadge + "</div>" +
       "<div class=\"t-kpi-grid\">" + rowsHtml + "</div>" +
       "<div class=\"t-meta\">" +
         "<div class=\"t-meta-line\" title=\"" + esc(summaryLine) + "\">" + esc(summaryLine) + "</div>" +
         "<div class=\"t-meta-line\" style=\"margin-top:4px;display:flex;gap:6px;flex-wrap:wrap\">" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">↻ 刷新</button>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">⚙ 编辑备份目标</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-refresh-backup=\"1\">" + esc(t("common.refresh", null, "↻ 刷新")) + "</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-open-settings=\"integrations\">" + esc(t("backup.editTargets", null, "⚙ 编辑备份目标")) + "</button>" +
         "</div>" +
       "</div>" +
     "</div>";
@@ -874,7 +901,7 @@
     drawLineSeries(canvas, pts, series, {
       maxY: 100,
       hoverIndex: hoverIdx != null ? hoverIdx : null,
-      emptyText: host && host.status === "offline" ? "探针离线" : "采集中..."
+      emptyText: host && host.status === "offline" ? t("charts.hostOffline", null, "探针离线") : t("common.collectingEllipsis", null, "采集中...")
     });
   }
 
@@ -903,14 +930,17 @@
 
     const tabsHtml = getHostOrder().map(function (id) {
       const h = state.hosts[id] || HOST_DEFAULTS[id];
-      return "<button class=\"sub-pill" + (id === hid ? " active" : "") + "\" type=\"button\" data-expand-host-tab=\"" + id + "\">" + esc((h && h.label) || id) + "</button>";
+      return "<button class=\"sub-pill" + (id === hid ? " active" : "") + "\" type=\"button\" data-expand-host-tab=\"" + id + "\">" + esc(localizeDefault((h && h.label) || id)) + "</button>";
     }).join("");
 
+    const curLbl = t("charts.current", null, "当前");
+    const avgLbl = t("charts.avg", null, "均值");
+    const peakLbl = t("charts.peak", null, "峰值");
     const metaParts = [];
-    if (cur && cur.uptimeSec) metaParts.push("运行 " + formatUptime(cur.uptimeSec));
+    if (cur && cur.uptimeSec) metaParts.push(t("charts.uptimePrefix", null, "运行") + " " + formatUptime(cur.uptimeSec));
     if (cur && typeof cur.load1 === "number") metaParts.push("Load1 " + cur.load1.toFixed(2));
-    if (cur && cur.memTotalMb) metaParts.push("内存 " + (cur.memUsedMb / 1024).toFixed(1) + " / " + (cur.memTotalMb / 1024).toFixed(1) + " GB");
-    if (!hasGpu) metaParts.push("无独显");
+    if (cur && cur.memTotalMb) metaParts.push(t("charts.memPrefix", null, "内存") + " " + (cur.memUsedMb / 1024).toFixed(1) + " / " + (cur.memTotalMb / 1024).toFixed(1) + " GB");
+    if (!hasGpu) metaParts.push(t("charts.noGpu", null, "无独显"));
 
     const fmtPct = function (v) { return (typeof v === "number" && Number.isFinite(v)) ? (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, "") + "%" : "--"; };
     const fmtTemp = function (v) { return (typeof v === "number" && Number.isFinite(v)) ? Math.round(v) + "°C" : "--"; };
@@ -927,8 +957,8 @@
     const cpuCur = (cur && typeof cur.cpuPct === "number") ? cur.cpuPct : cpuStats.latest;
     const cpuLegendHtml = legendRow(
       "--chart-cpu",
-      "CPU 使用率",
-      "当前 " + fmtPct(cpuCur) + " · 均值 " + fmtPct(cpuStats.avg) + " · 峰值 " + fmtPct(cpuStats.max),
+      t("charts.cpuUsage", null, "CPU 使用率"),
+      curLbl + " " + fmtPct(cpuCur) + " · " + avgLbl + " " + fmtPct(cpuStats.avg) + " · " + peakLbl + " " + fmtPct(cpuStats.max),
       false
     );
 
@@ -939,8 +969,8 @@
       : "";
     const memLegendHtml = legendRow(
       "--chart-mem",
-      "内存占用",
-      "当前 " + fmtPct(memCur) + " · 峰值 " + fmtPct(memStats.max) + (memGbText ? " · " + memGbText : ""),
+      t("charts.memUsage", null, "内存占用"),
+      curLbl + " " + fmtPct(memCur) + " · " + peakLbl + " " + fmtPct(memStats.max) + (memGbText ? " · " + memGbText : ""),
       false
     );
 
@@ -952,14 +982,14 @@
       const gpuTempCur = (cur && cur.gpu && typeof cur.gpu.tempC === "number") ? cur.gpu.tempC : gpuTempStats.latest;
       const gpuHeadMeta = [
         cur.gpu.name ? cur.gpu.name : "",
-        cur.gpu.vramTotalMb ? ("显存 " + (cur.gpu.vramUsedMb / 1024).toFixed(1) + "/" + (cur.gpu.vramTotalMb / 1024).toFixed(0) + " GB") : ""
+        cur.gpu.vramTotalMb ? (t("charts.vramShort", null, "显存") + " " + (cur.gpu.vramUsedMb / 1024).toFixed(1) + "/" + (cur.gpu.vramTotalMb / 1024).toFixed(0) + " GB") : ""
       ].filter(Boolean).join(" · ");
       const gpuLegendHtml =
-        legendRow("--chart-gpu", "GPU 利用率 (%)", "当前 " + fmtPct(gpuUtilCur) + " · 峰值 " + fmtPct(gpuUtilStats.max), false) +
-        legendRow("--chart-temp", "GPU 温度 (°C)", "当前 " + fmtTemp(gpuTempCur) + " · 峰值 " + fmtTemp(gpuTempStats.max), true);
+        legendRow("--chart-gpu", t("charts.gpuUtil", null, "GPU 利用率 (%)"), curLbl + " " + fmtPct(gpuUtilCur) + " · " + peakLbl + " " + fmtPct(gpuUtilStats.max), false) +
+        legendRow("--chart-temp", t("charts.gpuTemp", null, "GPU 温度 (°C)"), curLbl + " " + fmtTemp(gpuTempCur) + " · " + peakLbl + " " + fmtTemp(gpuTempStats.max), true);
       gpuCardHtml =
         "<div class=\"detail-chart-card\">" +
-          "<div class=\"detail-chart-head\"><span>GPU 利用率 / 温度</span><span class=\"detail-chart-val\">" +
+          "<div class=\"detail-chart-head\"><span>" + esc(t("charts.gpuUtilTemp", null, "GPU 利用率 / 温度")) + "</span><span class=\"detail-chart-val\">" +
             esc(gpuHeadMeta || (fmtPct(gpuUtilCur) + " · " + fmtTemp(gpuTempCur))) +
           "</span></div>" +
           "<div class=\"detail-chart-legend\">" + gpuLegendHtml + "</div>" +
@@ -973,15 +1003,15 @@
     const txCur = (cur && cur.net && typeof cur.net.txBps === "number") ? cur.net.txBps : txStats.latest;
     const nicsList = (cur && cur.net && Array.isArray(cur.net.nics)) ? cur.net.nics.filter(Boolean) : [];
     const nicsTagHtml = nicsList.length
-      ? "<span class=\"detail-nic-tag\" title=\"活跃网卡\">网卡: " + esc(nicsList.join(", ")) + "</span>"
+      ? "<span class=\"detail-nic-tag\" title=\"" + esc(t("charts.nicTitle", null, "活跃网卡")) + "\">" + esc(t("charts.nicLabel", null, "网卡")) + ": " + esc(nicsList.join(", ")) + "</span>"
       : "";
     const netLegendHtml =
-      legendRow("--chart-net-rx", "下行接收 (↓ RX)", "当前 " + (rxCur != null ? formatBps(rxCur) : "--") + " · 峰值 " + (rxStats.max != null ? formatBps(rxStats.max) : "--"), false) +
-      legendRow("--chart-net-tx", "上行发送 (↑ TX)", "当前 " + (txCur != null ? formatBps(txCur) : "--") + " · 峰值 " + (txStats.max != null ? formatBps(txStats.max) : "--"), false);
+      legendRow("--chart-net-rx", t("charts.netRx", null, "下行接收 (↓ RX)"), curLbl + " " + (rxCur != null ? formatBps(rxCur) : "--") + " · " + peakLbl + " " + (rxStats.max != null ? formatBps(rxStats.max) : "--"), false) +
+      legendRow("--chart-net-tx", t("charts.netTx", null, "上行发送 (↑ TX)"), curLbl + " " + (txCur != null ? formatBps(txCur) : "--") + " · " + peakLbl + " " + (txStats.max != null ? formatBps(txStats.max) : "--"), false);
 
     // Disk capacity detail cards (full-width section)
     const disksArr = (cur && Array.isArray(cur.disks)) ? cur.disks : [];
-    let diskSummaryText = "暂未上报";
+    let diskSummaryText = t("common.notReported", null, "暂未上报");
     if (disksArr.length > 0) {
       let sumTotal = 0;
       let sumUsed = 0;
@@ -1001,9 +1031,13 @@
       }
       if (hasGb && sumTotal > 0) {
         const sumPct = ((sumUsed / sumTotal) * 100).toFixed(1);
-        diskSummaryText = "共 " + disksArr.length + " 卷 · 总容量 " + formatStorageGb(sumTotal) + " · 已用 " + formatStorageGb(sumUsed) + " (" + sumPct + "%) · 剩余 " + formatStorageGb(sumFree);
+        diskSummaryText = tx(
+          "共 {n} 卷 · 总容量 {tot} · 已用 {used} ({pct}%) · 剩余 {free}",
+          "{n} vol(s) · Total {tot} · Used {used} ({pct}%) · Free {free}",
+          { n: disksArr.length, tot: formatStorageGb(sumTotal), used: formatStorageGb(sumUsed), pct: sumPct, free: formatStorageGb(sumFree) }
+        );
       } else {
-        diskSummaryText = "共 " + disksArr.length + " 卷";
+        diskSummaryText = tx("共 {n} 卷", "{n} vol(s)", { n: disksArr.length });
       }
     }
 
@@ -1012,7 +1046,7 @@
       ? "<div class=\"disk-detail-grid\">" + disksArr.map(function (dk) {
           const pct = Math.max(0, Math.min(100, Number(dk.usedPct) || 0));
           const lvl = pct >= 85 ? "high" : (pct >= 70 ? "warn" : "ok");
-          const statusLbl = pct >= 85 ? "告警" : (pct >= 70 ? "偏高" : "正常");
+          const statusLbl = pct >= 85 ? t("common.alert", null, "告警") : (pct >= 70 ? t("common.warn", null, "偏高") : t("common.normal", null, "正常"));
           const title = dk.label || dk.mount || "/";
           const subMount = (dk.label && dk.mount && dk.label !== dk.mount) ? dk.mount : "";
           const usedVal = dk.usedGb != null ? formatStorageGb(dk.usedGb) : "--";
@@ -1031,41 +1065,41 @@
             "</div>" +
             "<div class=\"disk-detail-bar\"><div class=\"disk-detail-fill is-" + lvl + "\" style=\"width:" + pct.toFixed(1) + "%\"></div></div>" +
             "<div class=\"disk-kpi-row\">" +
-              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">已用</span><span class=\"disk-kpi-val\">" + esc(usedVal) + "</span></div>" +
-              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">可用</span><span class=\"disk-kpi-val\">" + esc(freeVal) + "</span></div>" +
-              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">总容量</span><span class=\"disk-kpi-val\">" + esc(totalVal) + "</span></div>" +
+              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">" + esc(t("charts.diskUsed", null, "已用")) + "</span><span class=\"disk-kpi-val\">" + esc(usedVal) + "</span></div>" +
+              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">" + esc(t("charts.diskFree", null, "可用")) + "</span><span class=\"disk-kpi-val\">" + esc(freeVal) + "</span></div>" +
+              "<div class=\"disk-kpi-item\"><span class=\"disk-kpi-lbl\">" + esc(t("charts.diskTotal", null, "总容量")) + "</span><span class=\"disk-kpi-val\">" + esc(totalVal) + "</span></div>" +
             "</div>" +
           "</div>";
         }).join("") + "</div>"
-      : "<div class=\"status-muted-chip\">暂未上报磁盘数据</div>";
+      : "<div class=\"status-muted-chip\">" + esc(t("charts.diskEmpty", null, "暂未上报磁盘数据")) + "</div>";
 
     panel.innerHTML =
       "<div class=\"host-detail-head\">" +
         "<div class=\"host-detail-tabs\">" + tabsHtml + "</div>" +
         "<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">" +
           "<span class=\"checked-meta\">" + esc(metaParts.join(" · ")) + "</span>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-close-host-detail=\"1\">收起面板</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-close-host-detail=\"1\">" + esc(t("charts.collapsePanel", null, "收起面板")) + "</button>" +
         "</div>" +
       "</div>" +
       "<div class=\"host-detail-grid\">" +
         "<div class=\"detail-chart-card\">" +
-          "<div class=\"detail-chart-head\"><span>CPU 使用率</span><span class=\"detail-chart-val\">" + esc(cpuCur != null ? fmtPct(cpuCur) : "采集中") + "</span></div>" +
+          "<div class=\"detail-chart-head\"><span>" + esc(t("charts.cpuUsage", null, "CPU 使用率")) + "</span><span class=\"detail-chart-val\">" + esc(cpuCur != null ? fmtPct(cpuCur) : t("common.collecting", null, "采集中")) + "</span></div>" +
           "<div class=\"detail-chart-legend\">" + cpuLegendHtml + "</div>" +
           "<div class=\"detail-canvas-box\" data-detail-box=\"cpu\"><canvas data-detail-chart=\"cpu\"></canvas><div class=\"detail-hover-tip hidden\" data-detail-tip=\"cpu\"></div></div>" +
         "</div>" +
         "<div class=\"detail-chart-card\">" +
-          "<div class=\"detail-chart-head\"><span>内存占用</span><span class=\"detail-chart-val\">" + esc(memCur != null ? (fmtPct(memCur) + (memGbText ? " · " + memGbText : "")) : "采集中") + "</span></div>" +
+          "<div class=\"detail-chart-head\"><span>" + esc(t("charts.memUsage", null, "内存占用")) + "</span><span class=\"detail-chart-val\">" + esc(memCur != null ? (fmtPct(memCur) + (memGbText ? " · " + memGbText : "")) : t("common.collecting", null, "采集中")) + "</span></div>" +
           "<div class=\"detail-chart-legend\">" + memLegendHtml + "</div>" +
           "<div class=\"detail-canvas-box\" data-detail-box=\"mem\"><canvas data-detail-chart=\"mem\"></canvas><div class=\"detail-hover-tip hidden\" data-detail-tip=\"mem\"></div></div>" +
         "</div>" +
         gpuCardHtml +
         "<div class=\"detail-chart-card\">" +
-          "<div class=\"detail-chart-head\"><span>网络吞吐</span><span class=\"detail-chart-val\">" + nicsTagHtml + (nicsTagHtml ? " " : "") + esc(cur && cur.net ? ("↓ " + formatBps(cur.net.rxBps) + " · ↑ " + formatBps(cur.net.txBps)) : "采集中") + "</span></div>" +
+          "<div class=\"detail-chart-head\"><span>" + esc(t("charts.netThroughput", null, "网络吞吐")) + "</span><span class=\"detail-chart-val\">" + nicsTagHtml + (nicsTagHtml ? " " : "") + esc(cur && cur.net ? ("↓ " + formatBps(cur.net.rxBps) + " · ↑ " + formatBps(cur.net.txBps)) : t("common.collecting", null, "采集中")) + "</span></div>" +
           "<div class=\"detail-chart-legend\">" + netLegendHtml + "</div>" +
           "<div class=\"detail-canvas-box\" data-detail-box=\"net\"><canvas data-detail-chart=\"net\"></canvas><div class=\"detail-hover-tip hidden\" data-detail-tip=\"net\"></div></div>" +
         "</div>" +
         "<div class=\"detail-chart-card detail-chart-card--disks\">" +
-          "<div class=\"detail-chart-head\"><span>磁盘容量明细</span><span class=\"detail-chart-val\">" + esc(diskSummaryText) + "</span></div>" +
+          "<div class=\"detail-chart-head\"><span>" + esc(t("charts.diskDetails", null, "磁盘容量明细")) + "</span><span class=\"detail-chart-val\">" + esc(diskSummaryText) + "</span></div>" +
           disksGridHtml +
         "</div>" +
       "</div>";
@@ -1088,22 +1122,22 @@
     };
     const rows = [];
     if (chartKind === "cpu") {
-      rows.push(row("--chart-cpu", "CPU 使用率", typeof pt.cpuPct === "number" ? (Math.round(pt.cpuPct * 10) / 10).toFixed(1) + "%" : "--"));
+      rows.push(row("--chart-cpu", t("charts.cpuUsage", null, "CPU 使用率"), typeof pt.cpuPct === "number" ? (Math.round(pt.cpuPct * 10) / 10).toFixed(1) + "%" : "--"));
     } else if (chartKind === "mem") {
       const pctStr = typeof pt.memUsedPct === "number" ? (Math.round(pt.memUsedPct * 10) / 10).toFixed(1) + "%" : "--";
       const estGb = (typeof pt.memUsedPct === "number" && cur && cur.memTotalMb)
         ? (" (" + ((cur.memTotalMb * pt.memUsedPct / 100) / 1024).toFixed(1) + " GB)")
         : "";
-      rows.push(row("--chart-mem", "内存占用", pctStr + estGb));
+      rows.push(row("--chart-mem", t("charts.memUsage", null, "内存占用"), pctStr + estGb));
     } else if (chartKind === "gpu") {
-      rows.push(row("--chart-gpu", "GPU 利用率", typeof pt.gpuUtilPct === "number" ? (Math.round(pt.gpuUtilPct * 10) / 10).toFixed(1) + "%" : "--"));
-      rows.push(row("--chart-temp", "GPU 温度", typeof pt.gpuTempC === "number" ? Math.round(pt.gpuTempC) + "°C" : "--", true));
+      rows.push(row("--chart-gpu", t("charts.gpuUtilShort", null, "GPU 利用率"), typeof pt.gpuUtilPct === "number" ? (Math.round(pt.gpuUtilPct * 10) / 10).toFixed(1) + "%" : "--"));
+      rows.push(row("--chart-temp", t("charts.gpuTempShort", null, "GPU 温度"), typeof pt.gpuTempC === "number" ? Math.round(pt.gpuTempC) + "°C" : "--", true));
       if (typeof pt.vramUsedMb === "number" && Number.isFinite(pt.vramUsedMb)) {
-        rows.push(row("--text-dim", "显存占用", (pt.vramUsedMb / 1024).toFixed(1) + " GB"));
+        rows.push(row("--text-dim", t("charts.vramUsage", null, "显存占用"), (pt.vramUsedMb / 1024).toFixed(1) + " GB"));
       }
     } else if (chartKind === "net") {
-      rows.push(row("--chart-net-rx", "下行接收 (↓ RX)", typeof pt.netRxBps === "number" ? formatBps(pt.netRxBps) : "--"));
-      rows.push(row("--chart-net-tx", "上行发送 (↑ TX)", typeof pt.netTxBps === "number" ? formatBps(pt.netTxBps) : "--"));
+      rows.push(row("--chart-net-rx", t("charts.netRx", null, "下行接收 (↓ RX)"), typeof pt.netRxBps === "number" ? formatBps(pt.netRxBps) : "--"));
+      rows.push(row("--chart-net-tx", t("charts.netTx", null, "上行发送 (↑ TX)"), typeof pt.netTxBps === "number" ? formatBps(pt.netTxBps) : "--"));
     }
     return "<div class=\"detail-tip-time\">" + esc(formatClock(pt.ts) || "--:--:--") + "</div>" + rows.join("");
   }
@@ -1505,6 +1539,13 @@
         renderTelemetry();
       }
     });
+    if (window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+      window.PortalI18n.subscribe(function () {
+        renderControls();
+        renderTelemetry();
+        if (state.expandedHost) renderDetailPanel();
+      });
+    }
   }
 
   window.PortalCharts = {

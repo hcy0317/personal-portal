@@ -1113,6 +1113,19 @@ html[data-theme="light"] .icon-tile.is-favicon-custom.has-favicon {
   justify-content: center;
   user-select: none;
 }
+
+/* Topbar Language Toggle Button */
+.btn-lang-toggle {
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  min-width: 72px;
+  justify-content: center;
+  gap: 5px;
+}
+.btn-lang-toggle:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
 .icon-tile.icon-tile-lg {
   flex: 0 0 44px;
   width: 44px;

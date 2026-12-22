@@ -18,7 +18,7 @@
     "defaultView": "services",
     "showHero": true,
     "showSearch": true,
-    "locale": "zh-CN"
+    "locale": "auto"
   },
   "modules": {
     "liveProbes": true,

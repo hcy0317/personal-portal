@@ -4,7 +4,12 @@
   "description": "Zero-dependency self-hosted navigation dashboard, real-time telemetry, 9-channel per-card alerting, and visual ops console.",
   "type": "module",
   "private": false,
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
+  "homepage": "https://github.com/hcy0317/personal-portal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hcy0317/personal-portal.git"
+  },
   "engines": {
     "node": ">=22.0.0"
   },

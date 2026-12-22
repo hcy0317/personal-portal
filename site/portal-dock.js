@@ -7,6 +7,13 @@
     });
   }
 
+  function t(key, vars, fallback) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.t === "function") {
+      return window.PortalI18n.t(key, vars);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+
   const MAX_CACHED_JOBS = 30;
 
   const state = {
@@ -107,22 +114,22 @@
         ? "<span class=\"dock-spinner\" aria-hidden=\"true\"></span>"
         : "<span class=\"dock-status-dot " + esc(job.status || "failed") + "\"></span>";
       const stopBtn = (isRunning && job.cancellable !== false)
-        ? "<button class=\"dock-fab-btn danger\" type=\"button\" data-dock-action=\"stop\" title=\"终止当前任务\">■ 终止</button>"
+        ? "<button class=\"dock-fab-btn danger\" type=\"button\" data-dock-action=\"stop\" title=\"" + esc(t("dock.stopTitle", null, "终止当前任务")) + "\">" + esc(t("dock.stop", null, "■ 终止")) + "</button>"
         : "";
       fab.innerHTML =
-        "<button class=\"dock-fab-main\" type=\"button\" data-dock-action=\"expand\" title=\"展开执行终端\">" +
+        "<button class=\"dock-fab-main\" type=\"button\" data-dock-action=\"expand\" title=\"" + esc(t("dock.expandTitle", null, "展开执行终端")) + "\">" +
           dotHtml +
-          "<span class=\"dock-fab-title\">" + esc(job.title || job.actionId || "任务") + "</span>" +
+          "<span class=\"dock-fab-title\">" + esc(job.title || job.actionId || t("dock.taskFallback", null, "任务")) + "</span>" +
           "<span id=\"dock-fab-timer\" class=\"dock-fab-timer\">" + esc(formatElapsed(job)) + "</span>" +
         "</button>" +
         stopBtn +
-        "<button class=\"dock-fab-btn\" type=\"button\" data-dock-action=\"expand\">⤢ 展开</button>";
+        "<button class=\"dock-fab-btn\" type=\"button\" data-dock-action=\"expand\">" + esc(t("dock.expand", null, "⤢ 展开")) + "</button>";
       return;
     }
     const countBadge = state.historyCount > 0 ? ("<span class=\"dock-fab-count\">" + state.historyCount + "</span>") : "";
     fab.innerHTML =
-      "<button class=\"dock-fab-main\" type=\"button\" data-dock-action=\"expand\" title=\"打开浮动指令执行台\">" +
-        "<span>⚡ 执行台</span>" + countBadge +
+      "<button class=\"dock-fab-main\" type=\"button\" data-dock-action=\"expand\" title=\"" + esc(t("dock.openTitle", null, "打开浮动指令执行台")) + "\">" +
+        "<span>" + esc(t("dock.console", null, "⚡ 执行台")) + "</span>" + countBadge +
       "</button>";
   }
 
@@ -139,8 +146,16 @@
     const expanded = state.mode === "open" || state.mode === "max";
     drawer.classList.toggle("open", expanded);
     drawer.classList.toggle("dock-max", state.mode === "max");
+    const minBtn = document.getElementById("btn-dock-min");
+    if (minBtn) {
+      minBtn.textContent = t("dock.minimize", null, "— 最小化");
+      minBtn.title = t("dock.minimizeTitle", null, "最小化到右下角胶囊（后台继续运行）");
+    }
     const maxBtn = document.getElementById("btn-dock-max");
-    if (maxBtn) maxBtn.textContent = state.mode === "max" ? "❐ 还原" : "⤢ 宽屏";
+    if (maxBtn) {
+      maxBtn.textContent = state.mode === "max" ? t("dock.restore", null, "❐ 还原") : t("dock.widescreen", null, "⤢ 宽屏");
+      maxBtn.title = t("dock.widescreenTitle", null, "切换宽屏输出视图");
+    }
     renderFab();
     updateFollowBtn();
   }
@@ -168,14 +183,14 @@
       minBtn.id = "btn-dock-min";
       minBtn.className = "btn btn-sm";
       minBtn.type = "button";
-      minBtn.textContent = "— 最小化";
-      minBtn.title = "最小化到右下角胶囊（后台继续运行）";
+      minBtn.textContent = t("dock.minimize", null, "— 最小化");
+      minBtn.title = t("dock.minimizeTitle", null, "最小化到右下角胶囊（后台继续运行）");
       const maxBtn = document.createElement("button");
       maxBtn.id = "btn-dock-max";
       maxBtn.className = "btn btn-sm";
       maxBtn.type = "button";
-      maxBtn.textContent = "⤢ 宽屏";
-      maxBtn.title = "切换宽屏输出视图";
+      maxBtn.textContent = t("dock.widescreen", null, "⤢ 宽屏");
+      maxBtn.title = t("dock.widescreenTitle", null, "切换宽屏输出视图");
       const closeBtn = document.getElementById("btn-close-term");
       if (closeBtn && closeBtn.parentNode === headControls) {
         headControls.insertBefore(maxBtn, closeBtn);
@@ -303,12 +318,13 @@
   function writeOutputSmart(text, jobStatus) {
     const pre = getOutEl();
     if (!pre) return;
-    const nextStr = text || (jobStatus === "running" ? "⏳ 任务已启动，等待脚本输出..." : "(无输出)");
+    const waitText = t("term.waitingOutput", null, "⏳ 任务已启动，等待脚本输出...");
+    const nextStr = text || (jobStatus === "running" ? waitText : t("term.noOutput", null, "(无输出)"));
     const prevStr = pre.textContent || "";
     if (prevStr === nextStr) return;
     const wasNearBottom = state.followTail || isNearBottom(pre);
     const prevScrollTop = pre.scrollTop;
-    if (nextStr.startsWith(prevStr) && prevStr.length > 0 && prevStr !== "⏳ 任务已启动，等待脚本输出...") {
+    if (nextStr.startsWith(prevStr) && prevStr.length > 0 && prevStr !== waitText && prevStr !== "⏳ 任务已启动，等待脚本输出..." && prevStr !== "⏳ Job started, waiting for output...") {
       pre.appendChild(document.createTextNode(nextStr.slice(prevStr.length)));
     } else {
       pre.textContent = nextStr;
@@ -412,6 +428,11 @@
     if (window.PortalConfig && typeof window.PortalConfig.subscribe === "function") {
       window.PortalConfig.subscribe(function (_cfg, eventType) {
         if (eventType === "config") applyDrawerClasses();
+      });
+    }
+    if (window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+      window.PortalI18n.subscribe(function () {
+        applyDrawerClasses();
       });
     }
   }

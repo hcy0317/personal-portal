@@ -462,31 +462,32 @@
       <div class="brand">
         <div class="brand-mark">🧭</div>
         <div>
-          <div class="brand-title"><span id="greeting">Personal Portal</span> <span class="net-pill hidden"></span> <span id="exec-pill" class="exec-pill hidden">执行器检测中...</span></div>
-          <div id="clock-line" class="brand-sub">自托管个人导航 · 实时探活 · 可执行运维控制台</div>
+          <div class="brand-title"><span id="greeting">Personal Portal</span> <span class="net-pill hidden"></span> <span id="exec-pill" class="exec-pill hidden" data-i18n="topbar.execChecking">执行器检测中...</span></div>
+          <div id="clock-line" class="brand-sub" data-i18n="topbar.subtitle">自托管个人导航 · 实时探活 · 可执行运维控制台</div>
         </div>
       </div>
       <div class="controls">
         <div class="search-box">
           <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="q" class="search" type="search" placeholder="检索服务或指令..." autocomplete="off">
+          <input id="q" class="search" type="search" placeholder="检索服务或指令..." data-i18n-placeholder="topbar.searchPlaceholder" autocomplete="off">
           <span class="kbd">/</span>
         </div>
-        <button id="btn-run-health" class="btn btn-primary hidden" type="button" data-run="health" data-confirm="0">▶ 一键巡检</button>
-        <button id="btn-refresh" class="btn" type="button" title="实时探测服务可达性并刷新状态">
+        <button id="btn-run-health" class="btn btn-primary hidden" type="button" data-run="health" data-confirm="0" data-i18n="topbar.runHealth">▶ 一键巡检</button>
+        <button id="btn-refresh" class="btn" type="button" title="实时探测服务可达性并刷新状态" data-i18n-title="topbar.refreshTitle">
           <svg id="refresh-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          实时刷新
+          <span data-i18n="topbar.refresh">实时刷新</span>
         </button>
-        <a id="btn-feishu-settings" class="btn" href="#portal-settings-notifications" title="管理统一告警通知渠道">🔔 通知渠道 <span id="feishu-bot-badge" class="chip hidden"></span></a>
-        <button id="btn-theme" class="btn" type="button"><span id="theme-label">浅色磨砂</span></button>
-        <button id="btn-portal-settings" class="btn" type="button" title="打开门户设置中心">⚙ 设置</button>
+        <a id="btn-feishu-settings" class="btn" href="#portal-settings-notifications" title="管理统一告警通知渠道" data-i18n-title="topbar.channelsTitle">🔔 通知渠道 <span id="feishu-bot-badge" class="chip hidden"></span></a>
+        <button id="btn-theme" class="btn" type="button" title="切换浅色 / 深色主题" data-i18n-title="topbar.themeTitle"><span id="theme-label">浅色磨砂</span></button>
+        <button id="btn-lang-toggle" class="btn btn-lang-toggle" type="button" title="切换为 English" aria-label="切换界面语言为 English">🌐 EN</button>
+        <button id="btn-portal-settings" class="btn" type="button" title="打开门户设置中心" data-i18n="topbar.settings" data-i18n-title="topbar.settingsTitle">⚙ 设置</button>
       </div>
     </header>
 
-    <section class="hero glass" aria-label="全链路健康状态">
+    <section class="hero glass" aria-label="全链路健康状态" data-i18n-aria-label="hero.ariaLabel">
       <div class="hero-top">
         <div class="hero-top-left">
-          <span id="status-pill" class="status-pill"><span class="dot"></span>正在读取全链路巡检快照...</span>
+          <span id="status-pill" class="status-pill"><span class="dot"></span><span data-i18n="hero.loadingSnapshot">正在读取全链路巡检快照...</span></span>
           <span id="checked-at" class="checked-meta"></span>
         </div>
         <div id="hero-controls-bar" class="hero-controls"></div>
@@ -498,35 +499,35 @@
     </section>
 
     <div class="mode-bar">
-      <div class="segmented" role="tablist" aria-label="工作区切换">
-        <button class="seg-btn active" data-view="services" type="button">服务工作台 (<span id="cnt-services"></span>)</button>
-        <button class="seg-btn" data-view="console" type="button">运维控制台 (<span id="cnt-console"></span>)</button>
+      <div class="segmented" role="tablist" aria-label="工作区切换" data-i18n-aria-label="nav.workspaceAria">
+        <button class="seg-btn active" data-view="services" type="button"><span data-i18n="nav.services">服务工作台</span> (<span id="cnt-services"></span>)</button>
+        <button class="seg-btn" data-view="console" type="button"><span data-i18n="nav.console">运维控制台</span> (<span id="cnt-console"></span>)</button>
       </div>
       <div id="sub-filter" class="sub-pills"></div>
     </div>
 
     <main id="pane-services" class="view-pane"></main>
-    <section id="pane-ops-views" class="view-pane hidden" aria-label="控制平面视图"></section>
+    <section id="pane-ops-views" class="view-pane hidden" aria-label="控制平面视图" data-i18n-aria-label="nav.opsViewsAria"></section>
     <main id="pane-console" class="view-pane hidden"></main>
   </div>
 
   <section id="runner-drawer" class="terminal-drawer glass" aria-live="polite">
     <div class="term-head">
       <div class="term-title-wrap">
-        <span id="term-title" class="term-title">指令执行终端</span>
-        <span id="term-status" class="term-status running">就绪</span>
+        <span id="term-title" class="term-title" data-i18n="term.title">指令执行终端</span>
+        <span id="term-status" class="term-status running" data-i18n="term.ready">就绪</span>
         <span id="term-meta" class="term-meta"></span>
       </div>
       <div class="controls">
-        <button id="btn-stop-job" class="btn btn-sm btn-danger hidden" type="button">■ 终止任务</button>
-        <button id="btn-copy-out" class="btn btn-sm" type="button">复制输出</button>
-        <button id="btn-close-term" class="btn btn-sm" type="button">收起</button>
+        <button id="btn-stop-job" class="btn btn-sm btn-danger hidden" type="button" data-i18n="term.stopJob">■ 终止任务</button>
+        <button id="btn-copy-out" class="btn btn-sm" type="button" data-i18n="term.copyOut">复制输出</button>
+        <button id="btn-close-term" class="btn btn-sm" type="button" data-i18n="term.collapse">收起</button>
       </div>
     </div>
     <div id="term-history" class="term-history"></div>
     <div class="term-body-wrap">
       <pre id="term-out" class="term-out"></pre>
-      <button id="btn-term-follow" class="term-follow-btn hidden" type="button">↓ 新输出</button>
+      <button id="btn-term-follow" class="term-follow-btn hidden" type="button" data-i18n="term.newOutput">↓ 新输出</button>
     </div>
   </section>
   <div id="portal-dock-fab" class="dock-fab hidden"></div>
@@ -540,18 +541,33 @@
 <script>
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function cleanIsoText(s) { return String(s ?? '').replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)/g, '$1 $2'); }
+function i18nT(key, vars, fallback) {
+  if (typeof window !== 'undefined' && window.PortalI18n && typeof window.PortalI18n.t === 'function') return window.PortalI18n.t(key, vars);
+  return fallback !== undefined ? fallback : key;
+}
+function i18nTx(zh, en, vars) {
+  if (typeof window !== 'undefined' && window.PortalI18n && typeof window.PortalI18n.tx === 'function') return window.PortalI18n.tx(zh, en, vars);
+  return zh;
+}
+function i18nLocale() {
+  return (typeof window !== 'undefined' && window.PortalI18n && typeof window.PortalI18n.getLocale === 'function') ? window.PortalI18n.getLocale() : 'zh-CN';
+}
+function i18nLocalizeDefault(text) {
+  if (typeof window !== 'undefined' && window.PortalI18n && typeof window.PortalI18n.localizeDefaultText === 'function') return window.PortalI18n.localizeDefaultText(text);
+  return text;
+}
 function fmtTimeShort(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return cleanIsoText(iso);
-  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleString(i18nLocale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 // 1. Greeting & Clock
 function updateClock(siteOverride) {
   const now = new Date();
   const h = now.getHours();
-  const greet = h < 6 ? '夜深了' : h < 11 ? '上午好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  const greet = h < 6 ? i18nT('greeting.lateNight', null, '夜深了') : h < 11 ? i18nT('greeting.morning', null, '上午好') : h < 14 ? i18nT('greeting.noon', null, '中午好') : h < 18 ? i18nT('greeting.afternoon', null, '下午好') : i18nT('greeting.evening', null, '晚上好');
   const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
   const cfgSite = siteOverride || (pc && pc.get && pc.get().site) || null;
   const defTitle = (pc && pc.DEFAULT_TITLE) || 'Personal Portal';
@@ -559,8 +575,9 @@ function updateClock(siteOverride) {
   if (greetEl) {
     greetEl.textContent = (cfgSite && cfgSite.title && String(cfgSite.title).trim()) ? String(cfgSite.title) : defTitle;
   }
-  const fmt = now.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-  const subText = (cfgSite && typeof cfgSite.subtitle === 'string' && cfgSite.subtitle.trim()) ? cfgSite.subtitle.trim() : '点击卡片右上角 ⓘ 可看服务说明与专属操作';
+  const fmt = now.toLocaleString(i18nLocale(), { month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  const rawSub = (cfgSite && typeof cfgSite.subtitle === 'string' && cfgSite.subtitle.trim()) ? cfgSite.subtitle.trim() : '';
+  const subText = rawSub ? i18nLocalizeDefault(rawSub) : i18nT('topbar.defaultSubtitle', null, '点击卡片右上角 ⓘ 可看服务说明与专属操作');
   const clockEl = document.getElementById('clock-line');
   if (clockEl) clockEl.textContent = fmt + ' · ' + subText;
 }
@@ -571,7 +588,7 @@ const root = document.documentElement;
 const themeLabel = document.getElementById('theme-label');
 function applyTheme(t) {
   root.setAttribute('data-theme', t);
-  themeLabel.textContent = t === 'dark' ? '浅色磨砂' : '深色极光';
+  if (themeLabel) themeLabel.textContent = t === 'dark' ? i18nT('topbar.themeLight', null, '浅色磨砂') : i18nT('topbar.themeDark', null, '深色极光');
   try { localStorage.setItem('portal_theme', t); } catch {}
 }
 try { applyTheme(localStorage.getItem('portal_theme') || 'dark'); } catch { applyTheme('dark'); }
@@ -588,10 +605,10 @@ function showToast(msg) {
 }
 function copyText(cmd, btn) {
   const done = () => {
-    showToast('已复制：' + cmd);
+    showToast(i18nTx('已复制：', 'Copied: ') + cmd);
     if (btn) {
       const prev = btn.textContent;
-      btn.textContent = '已复制';
+      btn.textContent = i18nT('common.copied', null, '已复制');
       setTimeout(() => { btn.textContent = prev; }, 1100);
     }
   };
@@ -1129,43 +1146,43 @@ function renderSubFilters() {
     const allSvcs = getAllServices();
     let items;
     if (pc && typeof pc.getVisibleGroups === 'function') {
-      items = [{ id: 'all', label: '全部 (' + allSvcs.length + ')' }];
+      items = [{ id: 'all', label: i18nT('nav.allCount', { count: allSvcs.length }, '全部 (' + allSvcs.length + ')') }];
       pc.getVisibleGroups(allSvcs).forEach(g => {
-        items.push({ id: g.id, label: (g.label || g.id) + ' (' + allSvcs.filter(s => s.group === g.id).length + ')' });
+        items.push({ id: g.id, label: i18nLocalizeDefault(g.label || g.id) + ' (' + allSvcs.filter(s => s.group === g.id).length + ')' });
       });
     } else {
       items = [
-        { id: 'all', label: '全部 (' + allSvcs.length + ')' },
-        { id: 'services', label: '服务 (' + allSvcs.filter(s => s.group === 'services').length + ')' },
-        { id: 'homelab', label: '家庭实验室 (' + allSvcs.filter(s => s.group === 'homelab').length + ')' },
-        { id: 'bookmarks', label: '书签 (' + allSvcs.filter(s => s.group === 'bookmarks').length + ')' }
+        { id: 'all', label: i18nT('nav.allCount', { count: allSvcs.length }, '全部 (' + allSvcs.length + ')') },
+        { id: 'services', label: i18nLocalizeDefault('服务') + ' (' + allSvcs.filter(s => s.group === 'services').length + ')' },
+        { id: 'homelab', label: i18nLocalizeDefault('家庭实验室') + ' (' + allSvcs.filter(s => s.group === 'homelab').length + ')' },
+        { id: 'bookmarks', label: i18nLocalizeDefault('书签') + ' (' + allSvcs.filter(s => s.group === 'bookmarks').length + ')' }
       ];
       if (collabServices.length > 0) {
-        items.push({ id: 'collab', label: '共享服务 (' + collabServices.length + ')' });
+        items.push({ id: 'collab', label: i18nT('nav.collabCount', { count: collabServices.length }, '共享服务 (' + collabServices.length + ')') });
       }
     }
     const showOpsViews = !pc || pc.isModuleEnabled('controlPlaneViews');
     if (showOpsViews) {
-      items.push({ id: 'containers', label: '容器概览' });
-      items.push({ id: 'tasks', label: '计划任务' });
-      items.push({ id: 'incidents', label: '告警事件' });
+      items.push({ id: 'containers', label: i18nT('nav.containers', null, '容器概览') });
+      items.push({ id: 'tasks', label: i18nT('nav.tasks', null, '计划任务') });
+      items.push({ id: 'incidents', label: i18nT('nav.incidents', null, '告警事件') });
     } else if (activeSvcFilter === 'containers' || activeSvcFilter === 'tasks' || activeSvcFilter === 'incidents') {
       activeSvcFilter = 'all';
     }
     const showAddMon = !pc || pc.isModuleEnabled('customMonitors');
-    const addBtn = showAddMon ? '<button id="btn-add-monitor" class="btn-add-monitor" type="button">+ 新增监控</button>' : '';
+    const addBtn = showAddMon ? '<button id="btn-add-monitor" class="btn-add-monitor" type="button">' + esc(i18nT('nav.addMonitor', null, '+ 新增监控')) + '</button>' : '';
     box.innerHTML = items.map(x => '<button class="sub-pill' + (activeSvcFilter === x.id ? ' active' : '') + '" data-sub="' + x.id + '" type="button">' + esc(x.label) + '</button>').join('') + addBtn;
   } else {
     let cats;
     let cmdsForCount = COMMANDS;
     if (pc && typeof pc.getConsoleCategories === 'function') {
       cmdsForCount = typeof pc.getMergedCommands === 'function' ? pc.getMergedCommands(COMMANDS) : COMMANDS;
-      cats = [{ id: 'all', label: '全部指令' }].concat(pc.getConsoleCategories().map(c => ({
+      cats = [{ id: 'all', label: i18nT('nav.allCommands', null, '全部指令') }].concat(pc.getConsoleCategories().map(c => ({
         id: c.id,
-        label: (c.icon ? (c.icon + ' ') : '') + (c.label || c.id)
+        label: (c.icon ? (c.icon + ' ') : '') + i18nLocalizeDefault(c.label || c.id)
       })));
     } else {
-      cats = CMD_CATS.slice();
+      cats = [{ id: 'all', label: i18nT('nav.allCommands', null, '全部指令') }];
     }
     if (!cats.some(c => c.id === activeCmdFilter)) activeCmdFilter = 'all';
     box.innerHTML = cats.map(c => {
@@ -1293,18 +1310,18 @@ function renderServices() {
     groups = pc.getVisibleGroups(allSvcs);
   } else {
     groups = [
-      { id: 'services', title: '服务' },
-      { id: 'homelab', title: '家庭实验室' },
-      { id: 'bookmarks', title: '书签' }
+      { id: 'services', title: i18nLocalizeDefault('服务') },
+      { id: 'homelab', title: i18nLocalizeDefault('家庭实验室') },
+      { id: 'bookmarks', title: i18nLocalizeDefault('书签') }
     ];
     if (collabServices.length > 0) {
-      groups.push({ id: 'collab', title: '共享服务' });
+      groups.push({ id: 'collab', title: i18nLocalizeDefault('共享服务') });
     }
   }
   const showLiveProbes = !pc || pc.isModuleEnabled('liveProbes');
   const paneEl = document.getElementById('pane-services');
   if (allSvcs.length === 0) {
-    paneEl.innerHTML = '<div class="portal-empty-state"><h3>欢迎使用 Personal Portal</h3><p>还没有配置任何服务卡片或书签。点击下方快捷入口，几秒即可添加服务卡片、自定义探活监控、主机遥测或运维指令。</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm btn-primary" type="button" data-open-portal-settings="cards">+ 添加服务与书签</button><button class="btn btn-sm" type="button" data-open-portal-settings="monitor">🔔 主机遥测与通知</button><button class="btn btn-sm" type="button" data-open-portal-settings="modules">🧩 选择场景预设</button></div></div>';
+    paneEl.innerHTML = '<div class="portal-empty-state"><h3>' + esc(i18nT('empty.welcomeTitle', null, '欢迎使用 Personal Portal')) + '</h3><p>' + esc(i18nT('empty.welcomeDesc', null, '还没有配置任何服务卡片或书签。点击下方快捷入口，几秒即可添加服务卡片、自定义探活监控、主机遥测或运维指令。')) + '</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm btn-primary" type="button" data-open-portal-settings="cards">' + esc(i18nT('empty.addCards', null, '+ 添加服务与书签')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="monitor">' + esc(i18nT('empty.telemetryNotif', null, '🔔 主机遥测与通知')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="modules">' + esc(i18nT('empty.choosePreset', null, '🧩 选择场景预设')) + '</button></div></div>';
     return;
   }
   paneEl.innerHTML = groups.map(g => {
@@ -1314,7 +1331,7 @@ function renderServices() {
       const isBookmark = s.kind === 'bookmark';
       const authChip = isBookmark
         ? ((s.badge ? '<span class="chip bookmark-badge">' + esc(s.badge) + '</span>' : '') + (Array.isArray(s.tags) ? s.tags.slice(0, 2).map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('') : ''))
-        : (s.auth === 'OIDC' ? '<span class="chip oidc">OIDC</span>' : (s.group === 'collab' ? '<span class="chip collab">直连</span>' : (s.custom ? '<span class="chip custom">自定义</span>' : '')));
+        : (s.auth === 'OIDC' ? '<span class="chip oidc">OIDC</span>' : (s.group === 'collab' ? '<span class="chip collab">' + esc(i18nT('card.directBadge', null, '直连')) + '</span>' : (s.custom ? '<span class="chip custom">' + esc(i18nT('card.customBadge', null, '自定义')) + '</span>' : '')));
       const hay = [eff.name, eff.desc, eff.url, s.name || '', s.desc || '', s.url || '', s.host || '', s.hostChip || '', s.badge || '', Array.isArray(s.tags) ? s.tags.join(' ') : '', s.detail || '', s.tip || '', s.cli || ''].join(' ').toLowerCase();
       const hbHtml = (!isBookmark && showLiveProbes && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.buildCardHeartbeatRowHtml === 'function')
         ? window.PortalMonitor.buildCardHeartbeatRowHtml(s.id)
@@ -1325,7 +1342,7 @@ function renderServices() {
       const cardCls = 'svc-card' + (isBookmark ? ' is-bookmark' : '');
       const probeAttr = isBookmark ? '' : (' data-probe="' + esc(s.id) + '"');
       const linkTarget = (isBookmark && s.openInNewTab === false) ? '_self' : '_blank';
-      const liveMarkup = (isBookmark || !showLiveProbes) ? '' : '<span class="live-dot unknown" title="正在实时探活..."></span><span class="svc-live-badge"></span>';
+      const liveMarkup = (isBookmark || !showLiveProbes) ? '' : '<span class="live-dot unknown" title="' + esc(i18nT('card.probingTitle', null, '正在实时探活...')) + '"></span><span class="svc-live-badge"></span>';
       const hostChipHtml = (!isBookmark && s.hostChip) ? '<span class="chip">' + esc(s.hostChip) + '</span>' : '';
       return '<div class="' + cardCls + '" data-svc-id="' + esc(s.id) + '" data-svc-group="' + esc(s.group) + '"' + probeAttr + ' data-search-hay="' + esc(hay) + '">' +
         '<a class="svc-link" href="' + esc(eff.url) + '" target="' + linkTarget + '" rel="noopener" draggable="false">' +
@@ -1390,8 +1407,8 @@ function renderConsole() {
           : '<span class="cmd-kind-badge is-shell">SHELL</span>')
       : '';
     const manageBtnsHtml = useDynamic
-      ? ('<button class="btn btn-sm cmd-icon-btn' + (item.isPinned ? ' is-pinned' : '') + '" type="button" data-cmd-pin="' + esc(item.id || item.action) + '" title="' + (item.isPinned ? '取消高频快捷置顶' : '置顶到高频快捷') + '" aria-label="' + (item.isPinned ? '取消置顶' : '置顶') + '">' + (item.isPinned ? '★' : '☆') + '</button>' +
-         (hasSettings ? '<button class="btn btn-sm cmd-icon-btn" type="button" data-cmd-edit="' + esc(item.id || item.action) + '" title="编辑此指令" aria-label="编辑指令">✎</button>' : ''))
+      ? ('<button class="btn btn-sm cmd-icon-btn' + (item.isPinned ? ' is-pinned' : '') + '" type="button" data-cmd-pin="' + esc(item.id || item.action) + '" title="' + esc(item.isPinned ? i18nTx('取消高频快捷置顶', 'Unpin from quick bar') : i18nTx('置顶到高频快捷', 'Pin to quick bar')) + '" aria-label="' + esc(item.isPinned ? i18nTx('取消置顶', 'Unpin') : i18nTx('置顶', 'Pin')) + '">' + (item.isPinned ? '★' : '☆') + '</button>' +
+         (hasSettings ? '<button class="btn btn-sm cmd-icon-btn" type="button" data-cmd-edit="' + esc(item.id || item.action) + '" title="' + esc(i18nTx('编辑此指令', 'Edit command')) + '" aria-label="' + esc(i18nTx('编辑指令', 'Edit command')) + '">✎</button>' : ''))
       : '';
     const cmdHay = [item.title, initialCmd, item.desc, item.action, item.cat, item.kind || ''].join(' ').toLowerCase();
     return '<div class="cmd-card" data-cmd-cat="' + esc(item.cat) + '" data-cmd-id="' + esc(item.id || item.action) + '" data-search-hay="' + esc(cmdHay) + '">' +
@@ -1399,22 +1416,22 @@ function renderConsole() {
         '<div class="cmd-title">' + kindBadgeHtml + '<span>' + esc(item.title) + '</span></div>' +
         '<div class="cmd-actions">' +
           manageBtnsHtml +
-          '<button class="' + runCls + '" type="button" data-run="' + esc(item.action) + '" data-idx="' + esc(idx) + '" data-confirm="' + (item.confirm ? '1' : '0') + '">▶ ' + (item.confirm ? '执行' : '直跑') + '</button>' +
-          '<button class="btn btn-sm" type="button" data-copy="' + esc(initialCmd) + '" data-cmd-copy="' + esc(idx) + '">复制</button>' +
+          '<button class="' + runCls + '" type="button" data-run="' + esc(item.action) + '" data-idx="' + esc(idx) + '" data-confirm="' + (item.confirm ? '1' : '0') + '">▶ ' + esc(item.confirm ? i18nTx('执行', 'Run') : i18nTx('直跑', 'Run')) + '</button>' +
+          '<button class="btn btn-sm" type="button" data-copy="' + esc(initialCmd) + '" data-cmd-copy="' + esc(idx) + '">' + esc(i18nT('common.copy', null, '复制')) + '</button>' +
         '</div>' +
       '</div>' +
       (item.desc ? '<div class="cmd-desc">' + esc(item.desc) + '</div>' : '') +
-      '<div class="cmd-meta-row"><code class="cmd-pill" data-copy="' + esc(initialCmd) + '" data-cmd-display="' + esc(idx) + '" title="点击复制命令">' + esc(initialCmd) + '</code>' + paramHtml + '</div>' +
+      '<div class="cmd-meta-row"><code class="cmd-pill" data-copy="' + esc(initialCmd) + '" data-cmd-display="' + esc(idx) + '" title="' + esc(i18nTx('点击复制命令', 'Click to copy command')) + '">' + esc(initialCmd) + '</code>' + paramHtml + '</div>' +
       (item.action === 'health' ? '<div id="watchdog-cadence-box" class="cadence-box"></div>' : '') +
     '</div>';
   }
 
   if (!useDynamic) {
-    const quickHtml = '<div class="quick-strip glass"><span class="quick-label">高频快捷</span>' +
+    const quickHtml = '<div class="quick-strip glass"><span class="quick-label">' + esc(i18nTx('高频快捷', 'Quick Actions')) + '</span>' +
       QUICK_ACTIONS.map(a => '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '">' + esc(a.label) + '</button>').join('') +
       '</div>';
     const cmdHtml = '<div class="cmd-grid">' + allCmds.map((item, i) => buildCmdCardHtml(item, i)).join('') + '</div>';
-    const ttyHtml = TTY_CHEATS.length > 0 ? ('<details class="tty-details"><summary><span>终端交互命令备忘</span><span class="chip">展开 / 收起</span></summary><div class="tty-list">' +
+    const ttyHtml = TTY_CHEATS.length > 0 ? ('<details class="tty-details"><summary><span>' + esc(i18nTx('终端交互命令备忘', 'Interactive CLI Cheatsheet')) + '</span><span class="chip">' + esc(i18nTx('展开 / 收起', 'Expand / Collapse')) + '</span></summary><div class="tty-list">' +
       TTY_CHEATS.map(t => '<div class="tty-item"><div style="font-size:12px;font-weight:650">' + esc(t.title) + '</div><code class="cmd-pill" data-copy="' + esc(t.cmd) + '">' + esc(t.cmd) + '</code></div>').join('') +
       '</div></details>') : '';
     document.getElementById('pane-console').innerHTML = quickHtml + cmdHtml + ttyHtml;
@@ -1428,13 +1445,13 @@ function renderConsole() {
   const toolbarHtml = hasSettings
     ? ('<div class="console-toolbar glass">' +
         '<div class="console-toolbar-info">' +
-          '<span class="console-toolbar-title">⚡ 运维指令控制台</span>' +
-          '<span class="chip">共 ' + allCmds.length + ' 条指令 · ' + cats.length + ' 个分组</span>' +
+          '<span class="console-toolbar-title">' + esc(i18nTx('⚡ 运维指令控制台', '⚡ Ops Command Console')) + '</span>' +
+          '<span class="chip">' + esc(i18nTx('共 {n} 条指令 · {c} 个分组', '{n} commands · {c} categories', { n: allCmds.length, c: cats.length })) + '</span>' +
         '</div>' +
         '<div class="console-toolbar-actions">' +
-          '<button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">+ 新增指令</button>' +
-          '<button class="btn btn-sm" type="button" data-cmd-cats="1">📁 管理分组</button>' +
-          '<button class="btn btn-sm" type="button" data-cmd-manage="1">⚙ 指令管理</button>' +
+          '<button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">' + esc(i18nTx('+ 新增指令', '+ Add Command')) + '</button>' +
+          '<button class="btn btn-sm" type="button" data-cmd-cats="1">' + esc(i18nTx('📁 管理分组', '📁 Categories')) + '</button>' +
+          '<button class="btn btn-sm" type="button" data-cmd-manage="1">' + esc(i18nTx('⚙ 指令管理', '⚙ Manage')) + '</button>' +
         '</div>' +
       '</div>')
     : '';
@@ -1442,13 +1459,13 @@ function renderConsole() {
   const pinnedCmds = allCmds.filter(c => c.isPinned).sort((a, b) => (a.pinnedOrder || 0) - (b.pinnedOrder || 0));
   const quickHtml = pinnedCmds.length > 0
     ? ('<div class="quick-strip glass console-pinned-strip" data-pinned-strip="1">' +
-        '<span class="quick-label">⭐ 高频快捷</span>' +
+        '<span class="quick-label">' + esc(i18nTx('⭐ 高频快捷', '⭐ Pinned')) + '</span>' +
         pinnedCmds.map(a => {
           const hay = [a.title, a.cmd, a.desc, a.action, a.cat].join(' ').toLowerCase();
           const kindTag = a.isCustom ? (a.kind === 'http' ? 'HTTP' : 'SH') : '';
           return '<span class="pinned-cmd-pill" data-pinned-cmd-id="' + esc(a.id) + '" data-cmd-cat="' + esc(a.cat) + '" data-search-hay="' + esc(hay) + '">' +
             '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + esc(a.action) + '" data-confirm="' + (a.confirm ? '1' : '0') + '">▶ ' + (kindTag ? '[' + kindTag + '] ' : '') + esc(a.title) + '</button>' +
-            '<button class="pinned-unpin-btn" type="button" data-cmd-pin="' + esc(a.id) + '" title="从高频快捷取消置顶" aria-label="取消置顶">×</button>' +
+            '<button class="pinned-unpin-btn" type="button" data-cmd-pin="' + esc(a.id) + '" title="' + esc(i18nTx('从高频快捷取消置顶', 'Unpin from quick bar')) + '" aria-label="' + esc(i18nTx('取消置顶', 'Unpin')) + '">×</button>' +
           '</span>';
         }).join('') +
       '</div>')
@@ -1458,9 +1475,9 @@ function renderConsole() {
   if (allCmds.length === 0) {
     bodyHtml = '<div class="console-empty-state glass">' +
       '<div class="console-empty-ico">⚡</div>' +
-      '<div class="console-empty-title">暂无可用的运维指令</div>' +
-      '<div class="console-empty-desc">点击上方「+ 新增指令」添加你的第一条运维 / Webhook 指令，支持 HTTP Webhook / API 与本机 Shell 流式执行。</div>' +
-      (hasSettings ? '<div class="console-empty-actions"><button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">+ 新增第一条指令</button><button class="btn btn-sm" type="button" data-cmd-manage="1">⚙ 指令管理</button></div>' : '') +
+      '<div class="console-empty-title">' + esc(i18nTx('暂无可用的运维指令', 'No Ops Commands Yet')) + '</div>' +
+      '<div class="console-empty-desc">' + esc(i18nTx('点击上方「+ 新增指令」添加你的第一条运维 / Webhook 指令，支持 HTTP Webhook / API 与本机 Shell 流式执行。', 'Click "+ Add Command" above to create your first HTTP Webhook / API or local Shell streaming command.')) + '</div>' +
+      (hasSettings ? '<div class="console-empty-actions"><button class="btn btn-sm btn-primary" type="button" data-cmd-new="1">' + esc(i18nTx('+ 新增第一条指令', '+ Add First Command')) + '</button><button class="btn btn-sm" type="button" data-cmd-manage="1">' + esc(i18nTx('⚙ 指令管理', '⚙ Manage')) + '</button></div>' : '') +
     '</div>';
   } else {
     let seq = 0;
@@ -1468,11 +1485,11 @@ function renderConsole() {
       const items = allCmds.filter(x => x.cat === cat.id);
       const cardsHtml = items.length > 0
         ? ('<div class="cmd-grid">' + items.map(item => buildCmdCardHtml(item, seq++)).join('') + '</div>')
-        : ('<div class="console-cat-empty">该分组暂无指令' + (hasSettings ? ' · <button class="btn btn-sm" type="button" data-cmd-new="1" data-cmd-cat-default="' + esc(cat.id) + '">+ 在此分组新增指令</button>' : '') + '</div>');
+        : ('<div class="console-cat-empty">' + esc(i18nTx('该分组暂无指令', 'No commands in this category')) + (hasSettings ? ' · <button class="btn btn-sm" type="button" data-cmd-new="1" data-cmd-cat-default="' + esc(cat.id) + '">' + esc(i18nTx('+ 在此分组新增指令', '+ Add Command Here')) + '</button>' : '') + '</div>');
       return '<section class="console-cat-section" data-cmd-sec="' + esc(cat.id) + '" data-cmd-count="' + items.length + '">' +
         '<div class="console-cat-head">' +
-          '<span class="console-cat-title">' + (cat.icon ? '<span class="console-cat-ico">' + esc(cat.icon) + '</span>' : '') + esc(cat.label) + '</span>' +
-          '<span class="chip">' + items.length + ' 项</span>' +
+          '<span class="console-cat-title">' + (cat.icon ? '<span class="console-cat-ico">' + esc(cat.icon) + '</span>' : '') + esc(i18nLocalizeDefault(cat.label)) + '</span>' +
+          '<span class="chip">' + esc(i18nTx('{n} 项', '{n}', { n: items.length })) + '</span>' +
         '</div>' +
         cardsHtml +
       '</section>';
@@ -1480,7 +1497,7 @@ function renderConsole() {
   }
 
   const ttyHtml = (portalCapOn('actions') && !hideAllBuiltins && TTY_CHEATS.length > 0)
-    ? ('<details class="tty-details"><summary><span>终端交互命令备忘</span><span class="chip">展开 / 收起</span></summary><div class="tty-list">' +
+    ? ('<details class="tty-details"><summary><span>' + esc(i18nTx('终端交互命令备忘', 'Interactive CLI Cheatsheet')) + '</span><span class="chip">' + esc(i18nTx('展开 / 收起', 'Expand / Collapse')) + '</span></summary><div class="tty-list">' +
         TTY_CHEATS.map(t => '<div class="tty-item"><div style="font-size:12px;font-weight:650">' + esc(t.title) + '</div><code class="cmd-pill" data-copy="' + esc(t.cmd) + '">' + esc(t.cmd) + '</code></div>').join('') +
       '</div></details>')
     : '';
@@ -1493,7 +1510,7 @@ function fmtClockHm(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleTimeString(i18nLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 function renderWatchdogCadenceWidget() {}
@@ -1505,10 +1522,10 @@ function applyFilters() {
   if (qInput) {
     if (isPanelOnly) {
       qInput.disabled = true;
-      qInput.placeholder = '当前为独立台账视图，请使用下方台账搜索框';
+      qInput.placeholder = i18nT('topbar.searchOpsViewPlaceholder', null, '当前为独立台账视图，请使用下方台账搜索框');
     } else {
       qInput.disabled = false;
-      qInput.placeholder = DEFAULT_Q_PLACEHOLDER;
+      qInput.placeholder = i18nT('topbar.searchPlaceholder', null, DEFAULT_Q_PLACEHOLDER);
     }
   }
   const paneServices = document.getElementById('pane-services');
@@ -1636,10 +1653,10 @@ function updateSheetSavingUi() {
   if (cancelBtn) cancelBtn.disabled = sheetSaving;
 }
 function getIconModeLabel(mode) {
-  if (mode === 'preset') return '内置矢量图标';
-  if (mode === 'emoji') return 'Emoji 图标';
-  if (mode === 'url') return '自定义图片网址';
-  return '自动探测网站图标';
+  if (mode === 'preset') return i18nTx('内置矢量图标', 'Built-in Vector Icon');
+  if (mode === 'emoji') return i18nTx('Emoji 图标', 'Emoji Icon');
+  if (mode === 'url') return i18nTx('自定义图片网址', 'Custom Image URL');
+  return i18nTx('自动探测网站图标', 'Auto-detect Favicon');
 }
 function renderIconBgPickerHtml(selectedBg) {
   const cur = String(selectedBg || '').trim();
@@ -1648,8 +1665,8 @@ function renderIconBgPickerHtml(selectedBg) {
     return '<button type="button" class="icon-bg-swatch' + active + '" data-pick-icon-bg="' + esc(sw.bg) + '" style="--swatch-bg:' + esc(sw.bg) + '" title="' + esc(sw.label) + '" aria-label="' + esc(sw.label) + '"></button>';
   }).join('');
   return '<div class="icon-bg-picker">' +
-    '<span class="icon-bg-label">底色渐变</span>' +
-    '<button type="button" class="icon-bg-reset' + (!cur ? ' active' : '') + '" data-pick-icon-bg="">默认配色</button>' +
+    '<span class="icon-bg-label">' + esc(i18nTx('底色渐变', 'Background')) + '</span>' +
+    '<button type="button" class="icon-bg-reset' + (!cur ? ' active' : '') + '" data-pick-icon-bg="">' + esc(i18nTx('默认配色', 'Default')) + '</button>' +
     chips +
   '</div>';
 }
@@ -1755,15 +1772,15 @@ function openSheet(svcId, opts) {
       ? s.tags.map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('')
       : '';
     sheetEl.innerHTML = '<div class="sheet-head">' +
-      '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc || '自定义快捷书签') + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip bookmark-badge">书签</span>' + (s.badge ? '<span class="chip">' + esc(s.badge) + '</span>' : '') + tagsHtml + '</div></div>' +
-      '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-close">关闭</button></div>' +
+      '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc || i18nTx('自定义快捷书签', 'Custom shortcut bookmark')) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip bookmark-badge">' + esc(i18nT('card.bookmarkBadge', null, '书签')) + '</span>' + (s.badge ? '<span class="chip">' + esc(s.badge) + '</span>' : '') + tagsHtml + '</div></div>' +
+      '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-close">' + esc(i18nT('common.close', null, '关闭')) + '</button></div>' +
       '</div>' +
-      '<div class="sheet-section"><div class="sheet-label">访问地址</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code></div>' +
-      '<div class="sheet-section"><div class="sheet-label">说明</div><div class="sheet-text">' + esc(s.detail || s.desc || '自定义快捷书签卡片，不参与后台实时探活。') + '</div></div>' +
+      '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('访问地址', 'URL')) + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code></div>' +
+      '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('说明', 'Description')) + '</div><div class="sheet-text">' + esc(s.detail || s.desc || i18nTx('自定义快捷书签卡片，不参与后台实时探活。', 'Custom shortcut bookmark card (not probed).')) + '</div></div>' +
       '<div class="sheet-actions">' +
-        '<a class="btn btn-primary" href="' + esc(eff.url) + '" target="' + (s.openInNewTab === false ? '_self' : '_blank') + '" rel="noopener">打开链接 ↗</a>' +
-        '<button class="btn btn-sm" type="button" data-sheet-bm-edit="' + esc(s.id) + '">✏ 编辑书签</button>' +
-        '<button class="btn btn-sm btn-danger" type="button" data-sheet-bm-delete="' + esc(s.id) + '">🗑 删除书签</button>' +
+        '<a class="btn btn-primary" href="' + esc(eff.url) + '" target="' + (s.openInNewTab === false ? '_self' : '_blank') + '" rel="noopener">' + esc(i18nTx('打开链接 ↗', 'Open Link ↗')) + '</a>' +
+        '<button class="btn btn-sm" type="button" data-sheet-bm-edit="' + esc(s.id) + '">' + esc(i18nTx('✏ 编辑书签', '✏ Edit Bookmark')) + '</button>' +
+        '<button class="btn btn-sm btn-danger" type="button" data-sheet-bm-delete="' + esc(s.id) + '">' + esc(i18nTx('🗑 删除书签', '🗑 Delete Bookmark')) + '</button>' +
       '</div>';
     sheetEl.classList.add('open');
     backdropEl.classList.add('open');
@@ -1786,13 +1803,13 @@ function openSheet(svcId, opts) {
   const authChipCls = s.auth === 'OIDC' ? ' oidc' : (s.group === 'collab' ? ' collab' : '');
   const requestedTab = sheetEditMode ? 'edit' : ((opts && opts.tab) || 'overview');
   const activeTab = requestedTab;
-  const deleteCustomBtn = s.custom ? ('<button class="btn btn-sm btn-danger" type="button" data-mon-delete="' + esc(s.id) + '">🗑 删除自定义监控</button>') : '';
+  const deleteCustomBtn = s.custom ? ('<button class="btn btn-sm btn-danger" type="button" data-mon-delete="' + esc(s.id) + '">' + esc(i18nT('mon.deleteCustom', null, '🗑 删除自定义监控')) + '</button>') : '';
   const iconPreviewHtml = buildSheetIconPreviewHtml(s, eff, sheetIconDraft);
   const iconModeBtnsHtml = [
-    { id: 'auto', label: '自动探测' },
-    { id: 'preset', label: '内置图标' },
+    { id: 'auto', label: i18nTx('自动探测', 'Auto') },
+    { id: 'preset', label: i18nTx('内置图标', 'Built-in') },
     { id: 'emoji', label: 'Emoji' },
-    { id: 'url', label: '图片网址' }
+    { id: 'url', label: i18nTx('图片网址', 'Image URL') }
   ].map(m => {
     const active = sheetIconDraft.mode === m.id;
     return '<button type="button" class="icon-mode-btn' + (active ? ' active' : '') + '" data-icon-mode="' + m.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + m.label + '</button>';
@@ -1811,79 +1828,79 @@ function openSheet(svcId, opts) {
     '<div class="icon-editor-head">' +
       '<div id="sheet-icon-preview" class="sheet-icon-preview">' + iconPreviewHtml + '</div>' +
       '<div class="icon-editor-meta">' +
-        '<div class="sheet-label">卡片图标</div>' +
-        '<div id="sheet-icon-mode-label" class="icon-mode-label">当前模式：' + esc(getIconModeLabel(sheetIconDraft.mode)) + '</div>' +
+        '<div class="sheet-label">' + esc(i18nTx('卡片图标', 'Card Icon')) + '</div>' +
+        '<div id="sheet-icon-mode-label" class="icon-mode-label">' + esc(i18nTx('当前模式：', 'Mode: ')) + esc(getIconModeLabel(sheetIconDraft.mode)) + '</div>' +
       '</div>' +
     '</div>' +
-    '<div class="icon-mode-seg" role="group" aria-label="卡片图标模式">' + iconModeBtnsHtml + '</div>' +
+    '<div class="icon-mode-seg" role="group" aria-label="' + esc(i18nTx('卡片图标模式', 'Card Icon Mode')) + '">' + iconModeBtnsHtml + '</div>' +
     '<div id="sheet-icon-panel-auto" class="icon-mode-panel icon-auto-panel' + (sheetIconDraft.mode === 'auto' ? '' : ' hidden') + '">' +
-      '<div class="sheet-hint">默认自动探测并缓存当前网址图标（探测不到自动回退内置矢量图标）</div>' +
-      '<button type="button" class="btn btn-sm icon-refresh-btn" data-refresh-favicon="1">🔄 重新探测</button>' +
+      '<div class="sheet-hint">' + esc(i18nTx('默认自动探测并缓存当前网址图标（探测不到自动回退内置矢量图标）', 'Automatically fetches and caches the site favicon (falls back to built-in vector icon).')) + '</div>' +
+      '<button type="button" class="btn btn-sm icon-refresh-btn" data-refresh-favicon="1">' + esc(i18nTx('🔄 重新探测', '🔄 Refetch Favicon')) + '</button>' +
     '</div>' +
     '<div id="sheet-icon-panel-preset" class="icon-mode-panel' + (sheetIconDraft.mode === 'preset' ? '' : ' hidden') + '">' +
       '<div class="icon-preset-grid">' + presetGridHtml + '</div>' +
       bgPickerHtml +
     '</div>' +
     '<div id="sheet-icon-panel-emoji" class="icon-mode-panel' + (sheetIconDraft.mode === 'emoji' ? '' : ' hidden') + '">' +
-      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-emoji">Emoji 字符</label><span id="sheet-edit-icon-emoji-count" class="sheet-char-count">' + sheetIconDraft.emoji.length + '/16</span></div>' +
-      '<input id="sheet-edit-icon-emoji" class="sheet-input" type="text" maxlength="16" value="' + esc(sheetIconDraft.emoji) + '" placeholder="输入或点选下方 Emoji，如 🚀" autocomplete="off">' +
+      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-emoji">' + esc(i18nTx('Emoji 字符', 'Emoji')) + '</label><span id="sheet-edit-icon-emoji-count" class="sheet-char-count">' + sheetIconDraft.emoji.length + '/16</span></div>' +
+      '<input id="sheet-edit-icon-emoji" class="sheet-input" type="text" maxlength="16" value="' + esc(sheetIconDraft.emoji) + '" placeholder="' + esc(i18nTx('输入或点选下方 Emoji，如 🚀', 'Type or pick an emoji, e.g. 🚀')) + '" autocomplete="off">' +
       '<div class="icon-emoji-picks">' + emojiPicksHtml + '</div>' +
       bgPickerHtml +
     '</div>' +
     '<div id="sheet-icon-panel-url" class="icon-mode-panel' + (sheetIconDraft.mode === 'url' ? '' : ' hidden') + '">' +
-      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-url">图标图片网址</label><span id="sheet-edit-icon-url-count" class="sheet-char-count">' + sheetIconDraft.url.length + '/512</span></div>' +
+      '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-icon-url">' + esc(i18nTx('图标图片网址', 'Icon Image URL')) + '</label><span id="sheet-edit-icon-url-count" class="sheet-char-count">' + sheetIconDraft.url.length + '/512</span></div>' +
       '<input id="sheet-edit-icon-url" class="sheet-input" type="url" maxlength="512" value="' + esc(sheetIconDraft.url) + '" placeholder="https://example.com/icon.png" autocomplete="off" spellcheck="false">' +
-      '<div class="sheet-hint">支持 http:// 或 https:// 图片地址，加载失败时自动回退内置矢量图标</div>' +
+      '<div class="sheet-hint">' + esc(i18nTx('支持 http:// 或 https:// 图片地址，加载失败时自动回退内置矢量图标', 'Supports http:// or https:// image URLs; falls back to vector icon on failure.')) + '</div>' +
     '</div>' +
   '</div>';
   const editPaneHtml = '<div id="sheet-pane-edit" class="sheet-tab-pane' + (activeTab === 'edit' ? '' : ' hidden') + '">' +
     '<div class="sheet-section sheet-edit-box">' +
-      '<div class="sheet-label">编辑卡片信息</div>' +
+      '<div class="sheet-label">' + esc(i18nTx('编辑卡片信息', 'Edit Card Info')) + '</div>' +
       '<div class="sheet-field">' +
-        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-name">卡片标题</label><span id="sheet-edit-name-count" class="sheet-char-count">' + eff.name.length + '/60</span></div>' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-name">' + esc(i18nTx('卡片标题', 'Card Title')) + '</label><span id="sheet-edit-name-count" class="sheet-char-count">' + eff.name.length + '/60</span></div>' +
         '<input id="sheet-edit-name" class="sheet-input" type="text" maxlength="60" value="' + esc(eff.name) + '" placeholder="' + esc(s.name) + '" autocomplete="off">' +
-        '<div class="sheet-hint">默认标题：' + esc(s.name) + '</div>' +
+        '<div class="sheet-hint">' + esc(i18nTx('默认标题：', 'Default title: ')) + esc(s.name) + '</div>' +
       '</div>' +
       '<div class="sheet-field">' +
-        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-desc">卡片描述</label><span id="sheet-edit-desc-count" class="sheet-char-count">' + eff.desc.length + '/160</span></div>' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-desc">' + esc(i18nTx('卡片描述', 'Card Description')) + '</label><span id="sheet-edit-desc-count" class="sheet-char-count">' + eff.desc.length + '/160</span></div>' +
         '<input id="sheet-edit-desc" class="sheet-input" type="text" maxlength="160" value="' + esc(eff.desc) + '" placeholder="' + esc(s.desc) + '" autocomplete="off">' +
-        '<div class="sheet-hint">默认描述：' + esc(s.desc) + '</div>' +
+        '<div class="sheet-hint">' + esc(i18nTx('默认描述：', 'Default desc: ')) + esc(s.desc) + '</div>' +
       '</div>' +
       '<div class="sheet-field">' +
-        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-url">点击进入网址（跳转地址）</label><span id="sheet-edit-url-count" class="sheet-char-count">' + eff.url.length + '/512</span></div>' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-url">' + esc(i18nTx('点击进入网址（跳转地址）', 'Click-through URL')) + '</label><span id="sheet-edit-url-count" class="sheet-char-count">' + eff.url.length + '/512</span></div>' +
         '<input id="sheet-edit-url" class="sheet-input" type="url" maxlength="512" value="' + esc(eff.url) + '" placeholder="' + esc(s.url) + '" autocomplete="off" spellcheck="false">' +
-        '<div class="sheet-hint">仅修改点击卡片后打开的业务网址，不影响后台巡检探活地址</div>' +
+        '<div class="sheet-hint">' + esc(i18nTx('仅修改点击卡片后打开的业务网址，不影响后台巡检探活地址', 'Changes only the URL opened when clicking the card, without affecting background probes.')) + '</div>' +
       '</div>' +
       iconEditorHtml +
       '<div id="sheet-edit-error" class="sheet-edit-error hidden"></div>' +
       '<div class="sheet-edit-actions">' +
-        '<button id="btn-sheet-save-card" class="btn btn-sm btn-primary" type="button" data-sheet-save-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + (sheetSaving ? '保存中...' : '保存修改') + '</button>' +
-        (eff.hasOverride ? '<button id="btn-sheet-reset-card" class="btn btn-sm btn-warn" type="button" data-sheet-reset-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>恢复默认</button>' : '') +
-        '<button id="btn-sheet-cancel-edit" class="btn btn-sm" type="button" data-sheet-cancel-edit="1"' + (sheetSaving ? ' disabled' : '') + '>取消</button>' +
+        '<button id="btn-sheet-save-card" class="btn btn-sm btn-primary" type="button" data-sheet-save-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(sheetSaving ? i18nT('common.saving', null, '保存中...') : i18nTx('保存修改', 'Save Changes')) + '</button>' +
+        (eff.hasOverride ? '<button id="btn-sheet-reset-card" class="btn btn-sm btn-warn" type="button" data-sheet-reset-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nTx('恢复默认', 'Reset Default')) + '</button>' : '') +
+        '<button id="btn-sheet-cancel-edit" class="btn btn-sm" type="button" data-sheet-cancel-edit="1"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nT('common.cancel', null, '取消')) + '</button>' +
         deleteCustomBtn +
       '</div>' +
     '</div>' +
   '</div>';
   const tabsHtml = '<div class="sheet-tabs" role="tablist">' +
-    '<button class="sheet-tab-btn' + (activeTab === 'overview' ? ' active' : '') + '" type="button" data-sheet-tab="overview">概览与操作</button>' +
-    '<button class="sheet-tab-btn' + (activeTab === 'monitor' ? ' active' : '') + '" type="button" data-sheet-tab="monitor">监控与策略</button>' +
-    '<button class="sheet-tab-btn' + (activeTab === 'edit' ? ' active' : '') + '" type="button" data-sheet-tab="edit">编辑卡片</button>' +
+    '<button class="sheet-tab-btn' + (activeTab === 'overview' ? ' active' : '') + '" type="button" data-sheet-tab="overview">' + esc(i18nTx('概览与操作', 'Overview & Actions')) + '</button>' +
+    '<button class="sheet-tab-btn' + (activeTab === 'monitor' ? ' active' : '') + '" type="button" data-sheet-tab="monitor">' + esc(i18nTx('监控与策略', 'Monitor & Policy')) + '</button>' +
+    '<button class="sheet-tab-btn' + (activeTab === 'edit' ? ' active' : '') + '" type="button" data-sheet-tab="edit">' + esc(i18nTx('编辑卡片', 'Edit Card')) + '</button>' +
   '</div>';
   const defaultUrlNote = eff.hasUrlOverride
-    ? '<div class="sheet-default-url-note"><span class="sheet-default-url-tag">默认入口：</span><code class="sheet-default-url-code" data-copy="' + esc(s.url) + '" title="点击复制默认入口地址">' + esc(s.url) + '</code></div>'
+    ? '<div class="sheet-default-url-note"><span class="sheet-default-url-tag">' + esc(i18nTx('默认入口：', 'Default URL: ')) + '</span><code class="sheet-default-url-code" data-copy="' + esc(s.url) + '" title="' + esc(i18nTx('点击复制默认入口地址', 'Click to copy default URL')) + '">' + esc(s.url) + '</code></div>'
     : '';
   const overviewPaneHtml = '<div id="sheet-pane-overview" class="sheet-tab-pane' + (activeTab === 'overview' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px">' +
     '<div id="sheet-monitor-overview" class="sheet-section"></div>' +
-    '<div class="sheet-section"><div class="sheet-label">访问地址' + (eff.hasUrlOverride ? ' <span class="chip custom-url-chip">已自定义</span>' : '') + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code>' + defaultUrlNote + '</div>' +
-    '<div class="sheet-section"><div class="sheet-label">功能介绍</div><div class="sheet-text">' + esc(s.detail) + '</div></div>' +
-    '<div class="sheet-section"><div class="sheet-label">使用与运维要点</div><div class="sheet-text">' + esc(s.tip) + '</div></div>' +
-    (s.cli ? '<div class="sheet-section"><div class="sheet-label">关联终端命令</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>' : '') +
-    '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">打开服务 ↗</a>' + actBtns + '</div>' +
+    '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('访问地址', 'URL')) + (eff.hasUrlOverride ? ' <span class="chip custom-url-chip">' + esc(i18nTx('已自定义', 'Customized')) + '</span>' : '') + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code>' + defaultUrlNote + '</div>' +
+    '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('功能介绍', 'Overview')) + '</div><div class="sheet-text">' + esc(s.detail) + '</div></div>' +
+    '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('使用与运维要点', 'Notes & Tips')) + '</div><div class="sheet-text">' + esc(s.tip) + '</div></div>' +
+    (s.cli ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('关联终端命令', 'Related CLI')) + '</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>' : '') +
+    '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + actBtns + '</div>' +
   '</div>';
   const monitorPaneHtml = '<div id="sheet-pane-monitor" class="sheet-tab-pane' + (activeTab === 'monitor' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px"></div>';
   sheetEl.innerHTML = '<div class="sheet-head">' +
     '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + (s.hostChip ? ('<span class="chip">' + esc(s.hostChip) + '</span>') : '') + (s.auth ? ('<span class="chip' + authChipCls + '">' + esc(s.auth) + '</span>') : '') + '</div></div>' +
-    '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-edit-toggle" data-sheet-edit-toggle="1">' + (sheetEditMode ? '收起编辑' : '编辑卡片') + '</button><button class="btn btn-sm" type="button" id="btn-sheet-close">关闭</button></div>' +
+    '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-edit-toggle" data-sheet-edit-toggle="1">' + esc(sheetEditMode ? i18nTx('收起编辑', 'Hide Editor') : i18nTx('编辑卡片', 'Edit Card')) + '</button><button class="btn btn-sm" type="button" id="btn-sheet-close">' + esc(i18nT('common.close', null, '关闭')) + '</button></div>' +
     '</div>' +
     tabsHtml + overviewPaneHtml + monitorPaneHtml + editPaneHtml;
   sheetEl.classList.add('open');
@@ -2199,21 +2216,21 @@ async function fetchJsonWithTimeout(url, opts = {}, timeoutMs = 12000) {
   }
 }
 function fmtAge(iso) {
-  if (!iso) return '未知';
+  if (!iso) return i18nT('common.unknown', null, '未知');
   const ms = Date.now() - Date.parse(iso);
-  if (!Number.isFinite(ms) || ms < 0) return '刚刚';
+  if (!Number.isFinite(ms) || ms < 0) return i18nT('common.justNow', null, '刚刚');
   const mins = Math.floor(ms / 60000);
-  if (mins < 1) return '刚刚';
-  if (mins < 60) return mins + '分钟前';
+  if (mins < 1) return i18nT('common.justNow', null, '刚刚');
+  if (mins < 60) return i18nTx(mins + '分钟前', mins + 'm ago');
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs + '小时' + (mins % 60 ? (mins % 60) + '分' : '') + '前';
-  return Math.floor(hrs / 24) + '天前';
+  if (hrs < 24) return i18nTx(hrs + '小时' + (mins % 60 ? (mins % 60) + '分' : '') + '前', hrs + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '') + ' ago');
+  return i18nTx(Math.floor(hrs / 24) + '天前', Math.floor(hrs / 24) + 'd ago');
 }
 function fmtClockSec(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  return d.toLocaleTimeString(i18nLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
 async function checkExecutorHealth() {
   const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
@@ -2223,18 +2240,18 @@ async function checkExecutorHealth() {
     const { res, data } = await fetchJsonWithTimeout('/api/actions/health', {}, 5000);
     if (res.ok && data && data.ok) {
       pill.className = 'exec-pill ok';
-      pill.textContent = '执行器在线 · ' + data.actions + ' 项';
-      pill.title = '127.0.0.1:8089 已连通，运行中任务：' + (data.runningJobs || 0);
+      pill.textContent = i18nT('topbar.execOnline', { count: data.actions }, '执行器在线 · ' + data.actions + ' 项');
+      pill.title = i18nT('topbar.execOnlineTitle', { running: data.runningJobs || 0 }, '执行器已连通，运行中任务：' + (data.runningJobs || 0));
       return true;
     }
     pill.className = 'exec-pill err';
-    pill.textContent = '执行器异常 (' + res.status + ')';
-    pill.title = (data && data.error) || '执行器返回异常';
+    pill.textContent = i18nT('topbar.execError', { status: res.status }, '执行器异常 (' + res.status + ')');
+    pill.title = (data && data.error) || i18nT('topbar.execErrorTitle', null, '执行器返回异常');
     return false;
   } catch (e) {
     pill.className = 'exec-pill err';
-    pill.textContent = '执行器不可达';
-    pill.title = e.message || '请检查门户后端服务与执行器状态';
+    pill.textContent = i18nT('topbar.execOffline', null, '执行器不可达');
+    pill.title = e.message || i18nT('topbar.execOfflineTitle', null, '请检查门户后端服务与执行器状态');
     return false;
   }
 }
@@ -2247,10 +2264,10 @@ function renderDrawer(job) {
   document.getElementById('term-title').textContent = job.title || job.actionId;
   const st = document.getElementById('term-status');
   st.className = 'term-status ' + job.status;
-  const statusText = job.status === 'running' ? '执行中...' :
-    (job.status === 'succeeded' ? '成功 (exit 0)' :
-      (job.status === 'warning' ? '巡检完成 · 有待处理项' :
-        (job.timedOut ? '超时终止 (exit 124)' : (job.cancelled ? '已手动终止' : '失败 (exit ' + job.exitCode + ')'))));
+  const statusText = job.status === 'running' ? i18nT('term.running', null, '执行中...') :
+    (job.status === 'succeeded' ? i18nT('term.succeeded', null, '成功 (exit 0)') :
+      (job.status === 'warning' ? i18nT('term.warning', null, '巡检完成 · 有待处理项') :
+        (job.timedOut ? i18nT('term.timedOut', null, '超时终止 (exit 124)') : (job.cancelled ? i18nT('term.cancelled', null, '已手动终止') : i18nT('term.failed', { code: job.exitCode }, '失败 (exit ' + job.exitCode + ')')))));
   st.textContent = statusText;
   document.getElementById('btn-stop-job').classList.toggle('hidden', !(job.status === 'running' && job.cancellable !== false));
   const sec = ((job.durationMs || 0) / 1000).toFixed(1) + 's';
@@ -2259,7 +2276,7 @@ function renderDrawer(job) {
     dock.syncJob(job, { forceOpen: false });
   } else {
     const pre = document.getElementById('term-out');
-    pre.textContent = job.output || (job.status === 'running' ? '⏳ 任务已启动，等待脚本输出...' : '(无输出)');
+    pre.textContent = job.output || (job.status === 'running' ? i18nT('term.waitingOutput', null, '⏳ 任务已启动，等待脚本输出...') : i18nT('term.noOutput', null, '(无输出)'));
     pre.scrollTop = pre.scrollHeight;
   }
 }
@@ -2537,36 +2554,36 @@ function computeHeroPillState(live, d, liveStatusErr, snapshotStale) {
   const snapshotExtAlerts = d ? (d.external_alert_count || 0) : 0;
 
   if (liveStatusErr) {
-    return { className: 'status-pill alert', text: '实时探活不可达 · 无法确认服务在线（' + liveStatusErr + '）', collabSourceError: false };
+    return { className: 'status-pill alert', text: i18nTx('实时探活不可达 · 无法确认服务在线（{err}）', 'Live probe unreachable · cannot verify services ({err})', { err: liveStatusErr }), collabSourceError: false };
   }
   if (live && liveOffline > 0) {
-    return { className: 'status-pill alert', text: '实时探活发现 ' + liveOffline + ' 项核心服务不可达（在线 ' + live.online + '/' + live.total + '）', collabSourceError };
+    return { className: 'status-pill alert', text: i18nTx('实时探活发现 {off} 项核心服务不可达（在线 {on}/{tot}）', 'Live probe: {off} core service(s) unreachable ({on}/{tot} online)', { off: liveOffline, on: live.online, tot: live.total }), collabSourceError };
   }
   if (d && snapshotAlerts > 0) {
-    return { className: 'status-pill alert', text: '实时服务 ' + (live ? (live.online + '/' + live.total + ' 在线') : '探测中') + ' · 巡检发现 ' + snapshotAlerts + ' 项待处理', collabSourceError };
+    return { className: 'status-pill alert', text: i18nTx('实时服务 {st} · 巡检发现 {n} 项待处理', 'Live {st} · {n} health warning(s)', { st: live ? (live.online + '/' + live.total + i18nTx(' 在线', ' online')) : i18nTx('探测中', 'probing'), n: snapshotAlerts }), collabSourceError };
   }
   if (live && liveOffline === 0 && snapshotAlerts === 0 && (collabOffline > 0 || collabSourceError || snapshotExtAlerts > 0)) {
     if (collabSourceError) {
-      return { className: 'status-pill warn', text: '核心服务 ' + live.online + '/' + live.total + ' 在线 · 外部共享清单异常', collabSourceError: true };
+      return { className: 'status-pill warn', text: i18nTx('核心服务 {on}/{tot} 在线 · 外部共享清单异常', 'Core {on}/{tot} online · Shared catalog error', { on: live.online, tot: live.total }), collabSourceError: true };
     }
     const extReason = collabOffline > 0
-      ? ('共享服务 ' + collabOffline + ' 项不可达')
-      : ('巡检记录 ' + snapshotExtAlerts + ' 项异常');
-    return { className: 'status-pill warn', text: '核心服务 ' + live.online + '/' + live.total + ' 全部在线 · 外部共享故障（' + extReason + '）', collabSourceError: false };
+      ? i18nTx('共享服务 {n} 项不可达', '{n} shared service(s) down', { n: collabOffline })
+      : i18nTx('巡检记录 {n} 项异常', '{n} external alert(s)', { n: snapshotExtAlerts });
+    return { className: 'status-pill warn', text: i18nTx('核心服务 {on}/{tot} 全部在线 · 外部共享故障（{r}）', 'All {on}/{tot} core services online · Shared issue ({r})', { on: live.online, tot: live.total, r: extReason }), collabSourceError: false };
   }
   if (!live && d && snapshotAlerts === 0 && snapshotExtAlerts > 0) {
-    return { className: 'status-pill warn', text: '外部共享故障 · 巡检记录 ' + snapshotExtAlerts + ' 项异常（实时探活中）', collabSourceError: false };
+    return { className: 'status-pill warn', text: i18nTx('外部共享故障 · 巡检记录 {n} 项异常（实时探活中）', 'Shared service issue · {n} alert(s) (probing...)', { n: snapshotExtAlerts }), collabSourceError: false };
   }
   if (live && liveOffline === 0 && snapshotStale) {
-    return { className: 'status-pill warn', text: '实时探活 ' + live.online + '/' + live.total + ' 全部在线 · 深度巡检快照偏旧', collabSourceError: false };
+    return { className: 'status-pill warn', text: i18nTx('实时探活 {on}/{tot} 全部在线 · 深度巡检快照偏旧', 'Live {on}/{tot} online · Health snapshot stale', { on: live.online, tot: live.total }), collabSourceError: false };
   }
   if (live && liveOffline === 0) {
     const text = collabTotal > 0
-      ? ('全链路健康 · 核心 ' + live.online + '/' + live.total + ' + 共享 ' + collabOnline + '/' + collabTotal + ' 全部在线')
-      : ('全链路健康 · 实时探活 ' + live.online + '/' + live.total + ' 全部在线');
+      ? i18nTx('全链路健康 · 核心 {on}/{tot} + 共享 {con}/{ctot} 全部在线', 'All Healthy · Core {on}/{tot} + Shared {con}/{ctot} online', { on: live.online, tot: live.total, con: collabOnline, ctot: collabTotal })
+      : i18nTx('全链路健康 · 实时探活 {on}/{tot} 全部在线', 'All Healthy · {on}/{tot} services online', { on: live.online, tot: live.total });
     return { className: 'status-pill ok', text, collabSourceError: false };
   }
-  return { className: 'status-pill', text: '正在实时探测全部服务可达性...', collabSourceError: false };
+  return { className: 'status-pill', text: i18nT('hero.probingAll', null, '正在实时探测全部服务可达性...'), collabSourceError: false };
 }
 
 function extractSnapshotCollabHost(item) {
@@ -2649,12 +2666,12 @@ function renderHeroSummary() {
   const metaParts = [];
   if (live) {
     const liveRatio = collabTotal > 0
-      ? ('核心 ' + live.online + '/' + live.total + ' · 共享 ' + collabOnline + '/' + collabTotal)
+      ? i18nTx('核心 {on}/{tot} · 共享 {con}/{ctot}', 'Core {on}/{tot} · Shared {con}/{ctot}', { on: live.online, tot: live.total, con: collabOnline, ctot: collabTotal })
       : (live.online + '/' + live.total);
-    metaParts.push('实时探活 ' + fmtClockSec(live.checkedAt) + ' (' + liveRatio + ' · ' + live.elapsedMs + 'ms)');
-  } else if (liveStatusError) metaParts.push('实时探活失败');
+    metaParts.push(i18nTx('实时探活 ', 'Live Probe ') + fmtClockSec(live.checkedAt) + ' (' + liveRatio + ' · ' + live.elapsedMs + 'ms)');
+  } else if (liveStatusError) metaParts.push(i18nTx('实时探活失败', 'Live probe failed'));
   if (d && d.checked_at) {
-    metaParts.push('巡检快照 ' + fmtAge(d.checked_at) + ' (' + fmtTimeShort(d.checked_at) + ')');
+    metaParts.push(i18nTx('巡检快照 ', 'Snapshot ') + fmtAge(d.checked_at) + ' (' + fmtTimeShort(d.checked_at) + ')');
   }
   checkedEl.textContent = metaParts.join('  |  ');
 
@@ -2662,31 +2679,31 @@ function renderHeroSummary() {
   if (liveStatusError) {
     const el = document.createElement('div');
     el.className = 'alert-card';
-    el.innerHTML = '<div class="alert-main"><div class="alert-title">【实时探活中断】无法连接门户执行器 /api/actions/live-status</div><div class="alert-sub">错误：' + esc(liveStatusError) + '。此时所有卡片保持灰点，不再展示过期的绿色快照。</div></div>' +
-      '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+    el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(i18nTx('【实时探活中断】无法连接门户执行器 /api/actions/live-status', '[Live Probe Disconnected] Cannot reach /api/actions/live-status')) + '</div><div class="alert-sub">' + esc(i18nTx('错误：{err}。此时所有卡片保持灰点，不再展示过期的绿色快照。', 'Error: {err}. Status dots stay neutral instead of showing stale online state.', { err: liveStatusError })) + '</div></div>' +
+      '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" id="btn-retry-live">' + esc(i18nTx('↻ 重新探活', '↻ Retry Probe')) + '</button></div>';
     al.appendChild(el);
   } else {
     if (live && live.offlineList && live.offlineList.length > 0) {
-      const names = live.offlineList.map(x => x.name + '（' + (x.error || '不可达') + '）').join('；');
+      const names = live.offlineList.map(x => x.name + ' (' + (x.error || i18nT('mon.stateDown', null, '不可达')) + ')').join('; ');
       const el = document.createElement('div');
       el.className = 'alert-card';
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">【实时掉线】当前有 ' + live.offlineList.length + ' 项长期服务不可达</div><div class="alert-sub">' + esc(names) + '</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="service_watch" data-confirm="0">▶ 深度探活</button></div>';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(i18nTx('【实时掉线】当前有 {n} 项长期服务不可达', '[Outage] {n} service(s) currently unreachable', { n: live.offlineList.length })) + '</div><div class="alert-sub">' + esc(names) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-danger" type="button" data-run="service_watch" data-confirm="0">' + esc(i18nTx('▶ 深度探活', '▶ Deep Probe')) + '</button></div>';
       al.appendChild(el);
     }
     if (collabSourceError) {
       const el = document.createElement('div');
       el.className = 'alert-card warn-card';
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">【共享清单异常】外部共享服务清单读取失败（source=' + esc(live.collabSource || '(missing)') + '），无法确认共享服务可达性</div><div class="alert-sub">请检查共享服务清单配置及读取权限，恢复后点击重新探活。</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(i18nTx('【共享清单异常】外部共享服务清单读取失败（source={src}），无法确认共享服务可达性', '[Shared Catalog Error] Failed to load shared catalog (source={src})', { src: live.collabSource || '(missing)' })) + '</div><div class="alert-sub">' + esc(i18nTx('请检查共享服务清单配置及读取权限，恢复后点击重新探活。', 'Please check shared catalog config and permissions, then retry.')) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">' + esc(i18nTx('↻ 重新探活', '↻ Retry Probe')) + '</button></div>';
       al.appendChild(el);
     }
     if (live && live.collabOfflineList && live.collabOfflineList.length > 0) {
-      const cNames = live.collabOfflineList.map(x => x.name + '（@' + (x.egress || 'default') + ' · ' + (x.error || '不可达') + '）').join('；');
+      const cNames = live.collabOfflineList.map(x => x.name + ' (@' + (x.egress || 'default') + ' · ' + (x.error || i18nT('mon.stateDown', null, '不可达')) + ')').join('; ');
       const el = document.createElement('div');
       el.className = 'alert-card warn-card';
-      el.innerHTML = '<div class="alert-main"><div class="alert-title">【共享服务不可达】当前有 ' + live.collabOfflineList.length + ' 项外部共享服务未响应（不影响核心服务）</div><div class="alert-sub">' + esc(cNames) + '</div></div>' +
-        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">↻ 重新探活</button></div>';
+      el.innerHTML = '<div class="alert-main"><div class="alert-title">' + esc(i18nTx('【共享服务不可达】当前有 {n} 项外部共享服务未响应（不影响核心服务）', '[Shared Unreachable] {n} shared service(s) unresponsive (core unaffected)', { n: live.collabOfflineList.length })) + '</div><div class="alert-sub">' + esc(cNames) + '</div></div>' +
+        '<div class="alert-cta"><button class="btn btn-sm btn-warn" type="button" id="btn-retry-live">' + esc(i18nTx('↻ 重新探活', '↻ Retry Probe')) + '</button></div>';
       al.appendChild(el);
     }
   }
@@ -2701,13 +2718,13 @@ function renderHeroSummary() {
     const hasVal = typeof pct === 'number' && Number.isFinite(pct);
     const v = hasVal ? Math.max(0, Math.min(100, pct)) : 0;
     const cls = !hasVal ? '' : (v >= 85 ? ' high' : (v >= 70 ? ' warn' : ''));
-    const txt = hasVal ? (Math.round(v) + '%') : '采集中';
+    const txt = hasVal ? (Math.round(v) + '%') : i18nT('common.collecting', null, '采集中');
     return '<div class="m-row" title="' + esc(title || '') + '"><span class="m-label">' + esc(label) + '</span><div class="drive-bar"><div class="drive-fill' + cls + '" style="width:' + v.toFixed(1) + '%"></div></div><span class="m-val">' + esc(txt) + '</span></div>';
   }
   function renderHostCard(title, badgeCls, badgeText, cpuPct, memPct, diskPct, tooltips, metaLines, offlineMsg) {
     const body = offlineMsg
       ? ('<div style="padding:10px 0;color:var(--err)">' + esc(offlineMsg) + '</div>')
-      : (renderMetricBar('CPU', cpuPct, tooltips.cpu) + renderMetricBar('内存', memPct, tooltips.mem) + renderMetricBar('磁盘', diskPct, tooltips.disk));
+      : (renderMetricBar('CPU', cpuPct, tooltips.cpu) + renderMetricBar(i18nTx('内存', 'RAM'), memPct, tooltips.mem) + renderMetricBar(i18nTx('磁盘', 'Disk'), diskPct, tooltips.disk));
     const metaHtml = '<div class="t-meta">' + metaLines.map(ln => '<div class="t-meta-line" title="' + esc(ln) + '">' + esc(ln) + '</div>').join('') + '</div>';
     const beszelCfg = getBeszelIntegrationConfig();
     const rawBeszelUrl = (beszelCfg && beszelCfg.enabled && typeof beszelCfg.url === 'string') ? beszelCfg.url.trim() : '';
@@ -2721,17 +2738,17 @@ function renderHeroSummary() {
   function buildDynamicBackupCard(statusData) {
     const items = Array.isArray(statusData && statusData.items) ? statusData.items : [];
     const okCls = statusData.overallOk ? 'ok' : (items.some(x => x && x.status === 'error') ? 'err' : 'warn');
-    const okTxt = statusData.overallOk ? '全部正常' : '需关注';
+    const okTxt = statusData.overallOk ? i18nT('backup.allOk', null, '全部正常') : i18nT('backup.attention', null, '需关注');
     const rowsHtml = items.map(it => {
-      const ageVal = (it.ageHours != null && Number.isFinite(Number(it.ageHours))) ? (Number(it.ageHours).toFixed(1) + 'h 前') : (it.status === 'ok' ? '正常' : '未知');
+      const ageVal = (it.ageHours != null && Number.isFinite(Number(it.ageHours))) ? i18nT('backup.hoursAgo', { h: Number(it.ageHours).toFixed(1) }, Number(it.ageHours).toFixed(1) + 'h 前') : (it.status === 'ok' ? i18nT('common.normal', null, '正常') : i18nT('common.unknown', null, '未知'));
       const stColor = it.status === 'ok' ? 'var(--ok)' : (it.status === 'error' ? 'var(--err)' : (it.status === 'warn' ? 'var(--warn)' : 'var(--text-dim)'));
-      return '<div class="kv-row" title="' + esc(it.detail || ('阈值 ' + (it.warnHours || '') + 'h')) + '"><span class="kv-key">' + esc(it.label || it.key) + '</span><span class="kv-val" style="color:' + stColor + '">' + esc(ageVal) + '</span></div>';
+      return '<div class="kv-row" title="' + esc(it.detail || i18nT('backup.threshold', { h: it.warnHours || '' }, '阈值 ' + (it.warnHours || '') + 'h')) + '"><span class="kv-key">' + esc(it.label || it.key) + '</span><span class="kv-val" style="color:' + stColor + '">' + esc(ageVal) + '</span></div>';
     }).join('');
-    const srcLabel = statusData.mode === 'url' ? 'HTTP JSON' : '本地 JSON';
-    const updLine = statusData.updatedAt ? ('更新于 ' + esc(fmtTimeShort(statusData.updatedAt))) : '实时读取';
-    return '<div class="t-card" id="portal-custom-backup-card"><div class="t-head"><strong>3-2-1 备份</strong><span class="t-tag ' + okCls + '">' + esc(okTxt) + '</span></div><div class="t-body">' +
+    const srcLabel = statusData.mode === 'url' ? i18nT('backup.httpJson', null, 'HTTP JSON') : i18nT('backup.localJson', null, '本地 JSON');
+    const updLine = statusData.updatedAt ? i18nT('backup.updatedAt', { time: fmtTimeShort(statusData.updatedAt) }, '更新于 ' + fmtTimeShort(statusData.updatedAt)) : i18nT('backup.liveRead', null, '实时读取');
+    return '<div class="t-card" id="portal-custom-backup-card"><div class="t-head"><strong>' + esc(i18nT('backup.shortTitle', null, '3-2-1 备份')) + '</strong><span class="t-tag ' + okCls + '">' + esc(okTxt) + '</span></div><div class="t-body">' +
       rowsHtml +
-      '<div class="t-meta"><div class="t-meta-line">来源：' + esc(srcLabel) + ' · ' + updLine + '</div></div>' +
+      '<div class="t-meta"><div class="t-meta-line">' + esc(i18nT('backup.source', { src: srcLabel, upd: updLine }, '来源：' + srcLabel + ' · ' + updLine)) + '</div></div>' +
       '</div></div>';
   }
 
@@ -2939,13 +2956,13 @@ async function refreshAll(manual, forceFresh) {
     if (modOn('liveProbes')) syncCollabServicesFromLive(latestLiveStatus);
     if (modOn('liveProbes') || modOn('backupMatrix') || modOn('telemetry')) renderHeroSummary();
     if (manual) {
-      if (!modOn('liveProbes')) showToast('已刷新配置与卡片');
-      else if (liveStatusError) showToast('实时探活失败：' + liveStatusError);
-      else if (latestLiveStatus && latestLiveStatus.offline > 0) showToast('实时探活完成：发现 ' + latestLiveStatus.offline + ' 项核心服务不可达');
-      else if (isCollabSourceError(latestLiveStatus)) showToast('核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' 在线 · 外部共享清单异常');
-      else if (latestLiveStatus && latestLiveStatus.collabOffline > 0) showToast('核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' 在线 · 共享服务 ' + latestLiveStatus.collabOffline + ' 项不可达');
-      else if (latestLiveStatus && latestLiveStatus.collabTotal > 0) showToast('实时探活完成：核心 ' + latestLiveStatus.online + '/' + latestLiveStatus.total + ' + 共享 ' + latestLiveStatus.collabOnline + '/' + latestLiveStatus.collabTotal + ' 全部在线');
-      else showToast('实时探活完成：' + (latestLiveStatus ? latestLiveStatus.online + '/' + latestLiveStatus.total : '') + ' 全部在线');
+      if (!modOn('liveProbes')) showToast(i18nTx('已刷新配置与卡片', 'Config & cards refreshed'));
+      else if (liveStatusError) showToast(i18nTx('实时探活失败：', 'Live probe failed: ') + liveStatusError);
+      else if (latestLiveStatus && latestLiveStatus.offline > 0) showToast(i18nTx('实时探活完成：发现 {n} 项核心服务不可达', 'Probe done: {n} core service(s) unreachable', { n: latestLiveStatus.offline }));
+      else if (isCollabSourceError(latestLiveStatus)) showToast(i18nTx('核心 {on}/{tot} 在线 · 外部共享清单异常', 'Core {on}/{tot} online · Shared catalog error', { on: latestLiveStatus.online, tot: latestLiveStatus.total }));
+      else if (latestLiveStatus && latestLiveStatus.collabOffline > 0) showToast(i18nTx('核心 {on}/{tot} 在线 · 共享服务 {off} 项不可达', 'Core {on}/{tot} online · {off} shared down', { on: latestLiveStatus.online, tot: latestLiveStatus.total, off: latestLiveStatus.collabOffline }));
+      else if (latestLiveStatus && latestLiveStatus.collabTotal > 0) showToast(i18nTx('实时探活完成：核心 {on}/{tot} + 共享 {con}/{ctot} 全部在线', 'Probe done: Core {on}/{tot} + Shared {con}/{ctot} all online', { on: latestLiveStatus.online, tot: latestLiveStatus.total, con: latestLiveStatus.collabOnline, ctot: latestLiveStatus.collabTotal }));
+      else showToast(i18nTx('实时探活完成：{r} 全部在线', 'Probe done: {r} all online', { r: latestLiveStatus ? latestLiveStatus.online + '/' + latestLiveStatus.total : '' }));
     }
   } finally {
     if (manual && ico) setTimeout(() => ico.classList.remove('spin'), 320);
@@ -3762,13 +3779,26 @@ if (typeof window !== 'undefined') {
     if (job && job.status && job.status !== 'running' && activeJobId === job.id) {
       clearTimeout(pollTimer);
       if (applied.prevStatus === 'running') {
-        const label = job.status === 'succeeded' ? '执行成功：' : (job.status === 'warning' ? '巡检完成：' : (job.timedOut ? '执行超时：' : '执行失败：'));
+        const label = job.status === 'succeeded' ? i18nTx('执行成功：', 'Succeeded: ') : (job.status === 'warning' ? i18nTx('巡检完成：', 'Check done: ') : (job.timedOut ? i18nTx('执行超时：', 'Timed out: ') : i18nTx('执行失败：', 'Failed: ')));
         showToast(label + (job.title || job.actionId));
         checkExecutorHealth();
         if (job.refreshHealth) refreshAll(false, true);
       }
     }
   };
+  if (typeof window !== 'undefined' && window.PortalI18n && typeof window.PortalI18n.subscribe === 'function') {
+    window.PortalI18n.subscribe(function () {
+      updateClock();
+      applyTheme(root.getAttribute('data-theme') || 'dark');
+      if (window.__portalHooks && typeof window.__portalHooks.syncAll === 'function') {
+        window.__portalHooks.syncAll();
+      }
+      try { renderHeroSummary(); } catch (_) {}
+      if (activeSheetId && sheetEl && sheetEl.classList.contains('open')) {
+        try { openSheet(activeSheetId, { keepTab: true }); } catch (_) {}
+      }
+    });
+  }
   window.__portalHooks = {
     updateClock: updateClock,
     switchView: switchView,
@@ -3799,6 +3829,7 @@ if (typeof window !== 'undefined') {
   };
 }
 </script>
+<script defer src="/portal-i18n.js"></script>
 <script defer src="/portal-config.js?v=1"></script>
 <script defer src="/portal-dock.js?v=1"></script>
 <script defer src="/portal-charts.js?v=1"></script>

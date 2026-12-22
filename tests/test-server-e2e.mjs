@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { eventually, fixtureServer, portal } from './support/fixture.mjs';
+import { eventually, fixtureServer, portal, tempDir } from './support/fixture.mjs';
 import { browserVm } from './support/browser-vm.mjs';
 import { attributes, scripts, tags } from './support/html.mjs';
 import { leakMarkers, scanPrivacy } from './support/privacy.mjs';
@@ -21,6 +23,60 @@ test('the worktree privacy audit includes tests, documentation and hidden text f
   assert.deepEqual(report.hits, []);
   t.diagnostic(`text=${report.textFiles}, binary=${report.binaries.length}, exact reviewed exceptions=${report.allowed.length}, unapproved hits=0`);
   for (const match of report.allowed) t.diagnostic(`${match.file}:${match.line} ${match.rule}`);
+});
+
+test('privacy exceptions cover only exact public repository URLs in root metadata', async t => {
+  const root = await tempDir(t);
+  const repo = 'https://github.com/' + ['h', 'cy', '0317'].join('') + '/personal-portal';
+  const marker = ['h', 'cy'].join('');
+  const legacyHost = ['git.', 'hehome.xyz'].join('');
+  const backupMarker = ['百度', '冷备'].join('');
+  const credentialMarker = ['ghp', '_', 'fixture'].join('');
+  await mkdir(join(root, 'nested'));
+  await Promise.all([
+    writeFile(join(root, 'README.md'), [
+      `git clone ${repo}.git`,
+      `[Project](${repo}) and <${repo}.git>`,
+      `${repo}-fork`,
+      `${repo}/issues`,
+      `${repo}?view=1`,
+      `${repo}.git#about`,
+      `https://example.test/?redirect=${repo}`,
+      `https://${legacyHost}/project.git`,
+      `${repo} ${marker} ${backupMarker} ${credentialMarker}`
+    ].join('\n')),
+    writeFile(join(root, 'README.zh-CN.md'), `<${repo}>`),
+    writeFile(join(root, 'package.json'), JSON.stringify({ homepage: repo, repository: `git+${repo}.git` })),
+    writeFile(join(root, 'other.md'), repo),
+    writeFile(join(root, 'nested', 'README.md'), repo)
+  ]);
+
+  const report = await scanPrivacy(root);
+  assert.equal(report.textFiles, 5);
+  const locations = matches => matches.map(({ file, line, rule }) => `${file}:${line} ${rule}`).sort();
+  assert.deepEqual(locations(report.allowed), [
+    'README.md:1', 'README.md:2', 'README.md:2', 'README.md:9', 'README.zh-CN.md:1', 'package.json:1', 'package.json:1'
+  ].map(location => `${location} public GitHub repository URL`).sort());
+  assert.deepEqual(locations(report.hits), [
+    'README.md:3', 'README.md:4', 'README.md:5', 'README.md:6', 'README.md:7', 'README.md:8', 'README.md:9', 'README.md:9',
+    'other.md:1', 'nested/README.md:1'
+  ].map(location => `${location} private marker`).concat('README.md:9 credential marker').sort());
+});
+
+test('MITNC-1.0 is consistent across the license, package metadata and both Readmes', async () => {
+  const [license, pkg, english, chinese] = await Promise.all(['LICENSE', 'package.json', 'README.md', 'README.zh-CN.md']
+    .map(file => readFile(new URL(`../${file}`, import.meta.url), 'utf8')));
+  const title = 'MIT + NO CLAUDE License (MITNC-1.0)';
+  const id = 'LicenseRef-MITNC-1.0';
+  assert.ok(license.includes(title));
+  assert.ok(license.includes(`SPDX-License-Identifier: ${id}`));
+  assert.equal(JSON.parse(pkg).license, id);
+
+  for (const [readme, other] of [[english, 'README.zh-CN.md'], [chinese, 'README.md']]) {
+    assert.ok(readme.includes(`](./${other})`), `missing switch link to ${other}`);
+    assert.ok(readme.includes(title) && readme.includes(id));
+    assert.ok(readme.includes('](./LICENSE)'));
+  }
 });
 
 test('standalone root and every declared local stylesheet, script and icon are real HTTP 200s', async t => {
@@ -144,4 +200,42 @@ test('real frontend scripts cold-boot in VM and the Settings button opens withou
     assert.deepEqual(browser.requests.filter(r => r.status !== 200), []);
     t.diagnostic(`${browser.requests.length}/${browser.requests.length} real VM resource/API requests -> 200; SSE hello and settings rendered`);
   } finally { await browser.close(); }
+});
+
+test('topbar language switch updates the cold-booted VM and persists English settings', { timeout: 12000 }, async t => {
+  const app = await portal(t);
+  const browser = browserVm(app.origin, await index(app));
+  const { globals, document } = browser;
+  globals.navigator.language = 'zh-CN';
+  try {
+    await browser.boot();
+    assert.equal((await globals.PortalConfig.ready).site.locale, 'auto');
+    await browser.settle();
+    assert.equal(document.documentElement.lang, 'zh-CN');
+    assert.equal(globals.PortalI18n.getLocale(), 'zh-CN');
+
+    const i18n = browser.requests.find(r => new URL(r.path, app.origin).pathname === '/portal-i18n.js');
+    assert.equal(i18n?.status, 200, 'GET /portal-i18n.js');
+    globals.PortalSettings.closeOnboarding(false);
+    document.getElementById('btn-lang-toggle').click();
+    assert.equal(document.documentElement.lang, 'en-US');
+    assert.equal(globals.PortalI18n.getLocale(), 'en-US');
+
+    document.getElementById('btn-portal-settings').click();
+    await browser.settle();
+    assert.equal(globals.PortalSettings.isOpen(), true);
+    const host = document.getElementById('portal-settings-host');
+    assert.ok(host.querySelector('[role=dialog]'));
+    assert.match(host.innerHTML, /Portal Settings Center/);
+    assert.match(host.innerHTML, /Site &amp; Appearance/);
+
+    const { config, persisted } = await app.json('/api/portal/config');
+    assert.equal(config.site.locale, 'en-US');
+    assert.equal(persisted, true);
+    const saved = JSON.parse(await readFile(join(app.dataDir, 'portal-config.json'), 'utf8'));
+    assert.equal(saved.site.locale, 'en-US');
+  } finally { await browser.close(); }
+  assert.deepEqual(browser.requests.filter(r => r.status !== 200), []);
+  assert.deepEqual(browser.errors, []);
+  t.diagnostic(`${browser.requests.length}/${browser.requests.length} real VM requests -> 200; English settings rendered and locale persisted; 0 browser errors`);
 });

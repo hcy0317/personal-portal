@@ -24,7 +24,7 @@ export function createDefaultConfig(profile = 'starter') {
   const config = { version: 1, profile, updatedAt: null,
     site: { title: 'Personal Portal', shortTitle: 'Portal', subtitle: '我的服务与书签', networkBadge: '', logoEmoji: '🧭',
       logoUrl: '', faviconUrl: '/favicon.svg', theme: 'dark', accentColor: '#38BDF8', density: 'comfortable', gridColumns: 'auto',
-      defaultMode: 'portal', defaultView: 'services', showHero: true, showSearch: true, locale: 'zh-CN' },
+      defaultMode: 'portal', defaultView: 'services', showHero: true, showSearch: true, locale: 'auto' },
     modules: flags(basic),
     groups: groups.map(([id, label, icon, subtitle = ''], order) => ({ id, label, icon, subtitle, order, builtin: false, hidden: false })),
     cards: { hideAllBuiltins: true, hiddenBuiltins: [], builtinOverrides: {}, bookmarks: [
@@ -141,7 +141,7 @@ function validateIntegrations(settings, defaults) {
 }
 
 const choices = { theme: ['dark','light','system'], density: ['compact','comfortable','spacious'], gridColumns: ['auto',2,3,4],
-  defaultMode: ['portal','ops'], defaultView: ['services','console'], locale: ['zh-CN','en'] };
+  defaultMode: ['portal','ops'], defaultView: ['services','console'], locale: ['auto','zh-CN','en-US'] };
 const customId = /^custom:[a-z0-9][a-z0-9_-]{0,47}$/;
 function validateOpsConsole(ops, defaults) {
   fields(ops, Object.keys(defaults));
@@ -219,6 +219,14 @@ function redactCommandHeaders(commands, previous = null) {
   }
 }
 
+// Only persisted configs and imported bundles may use legacy locale codes.
+function migrateLocale(config) {
+  if (!object(config) || (config.site !== undefined && !object(config.site))) return config;
+  const { locale = 'auto' } = config.site ?? {};
+  const normalized = locale === 'en' ? 'en-US' : locale === 'zh' ? 'zh-CN' : locale;
+  return { ...config, site: { ...config.site, locale: normalized } };
+}
+
 export function validatePortalConfig(input) {
   safe(input); check(object(input) && PROFILES.includes(input.profile) && input.version === 1);
   const defaults = createDefaultConfig(input.profile);
@@ -229,7 +237,7 @@ export function validatePortalConfig(input) {
   const { site, cards, telemetry, collab } = c;
   check(c.updatedAt === null || typeof c.updatedAt === 'string' && Number.isFinite(Date.parse(c.updatedAt)));
   for (const k of ['site','cards','modules','telemetry','collab','notifications','onboarding']) fields(c[k], Object.keys(defaults[k]));
-  for (const [k, allowed] of Object.entries(choices)) check(allowed.includes(site[k]), `无效 site.${k}`);
+  for (const [k, allowed] of Object.entries(choices)) check(allowed.includes(site[k]), `无效 site.${k}，可选值：${allowed.join('、')}`);
   for (const key of ['title','shortTitle','subtitle','networkBadge','logoEmoji']) text(site[key], 200, key === 'title');
   for (const x of [site.logoUrl, site.faviconUrl]) if (x !== '') {
     text(x, 2048, true);
@@ -300,7 +308,8 @@ function combine(a, b) {
 export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file = runtime.paths.configFile, profile = runtime.profile } = {}) {
   let config, persisted = false, writes = Promise.resolve();
   try {
-    config = validatePortalConfig(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))); persisted = true;
+    const saved = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    config = validatePortalConfig(migrateLocale(saved)); persisted = true;
   } catch (err) { if (!['ENOENT', 'EPERM', 'EACCES'].includes(err.code)) throw err; config = createDefaultConfig(profile); }
   const get = () => structuredClone(config);
   function commit(change) {
@@ -359,7 +368,8 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
     },
     buildManifest() {
       const s = config.site;
-      return { name: s.title, short_name: s.shortTitle || s.title, description: s.subtitle, lang: s.locale, start_url: '/', scope: '/',
+      return { name: s.title, short_name: s.shortTitle || s.title, description: s.subtitle,
+        ...(s.locale === 'auto' ? {} : { lang: s.locale }), start_url: '/', scope: '/',
         display: 'standalone', theme_color: s.accentColor, background_color: s.theme === 'light' ? '#ffffff' : '#0f172a',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -378,7 +388,7 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
       check(bundle.bundleVersion === 1 && object(bundle.config));
       if (bundle.channels != null) list(bundle.channels, 30, true);
       if (bundle.customMonitors != null) list(bundle.customMonitors, 40, true);
-      let next = bundle.config;
+      let next = migrateLocale(bundle.config);
       if (payload.mode === 'merge') {
         next = mergeConfig(config, next);
         check(object(next.cards) && object(next.telemetry));

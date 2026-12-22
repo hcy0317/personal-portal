@@ -22,35 +22,53 @@
     return def;
   }
 
+  function t(key, vars, fallback) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.t === "function") {
+      return window.PortalI18n.t(key, vars);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+  function tx(zh, en, vars) {
+    if (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.tx === "function") {
+      return window.PortalI18n.tx(zh, en, vars);
+    }
+    return zh;
+  }
+  function localeTag() {
+    return (typeof window !== "undefined" && window.PortalI18n && typeof window.PortalI18n.getLocale === "function") ? window.PortalI18n.getLocale() : "zh-CN";
+  }
+
   function fmtClock(iso) {
     if (!iso) return "";
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(iso);
-    return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    return d.toLocaleString(localeTag(), { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   }
 
   function fmtDuration(sec) {
-    if (sec == null || sec === "") return "进行中";
+    if (sec == null || sec === "") return tx("进行中", "Ongoing");
     const n = Number(sec);
-    if (!Number.isFinite(n) || n < 0) return "进行中";
-    if (n < 60) return Math.round(n) + "秒";
+    if (!Number.isFinite(n) || n < 0) return tx("进行中", "Ongoing");
+    if (n < 60) return Math.round(n) + tx("秒", "s");
     const m = Math.floor(n / 60);
-    if (m < 60) return m + "分" + (n % 60 ? (Math.round(n % 60) + "秒") : "");
+    if (m < 60) return m + tx("分", "m") + (n % 60 ? (Math.round(n % 60) + tx("秒", "s")) : "");
     const h = Math.floor(m / 60);
-    return h + "小时" + (m % 60 ? (m % 60) + "分" : "");
+    return h + tx("小时", "h") + (m % 60 ? (m % 60) + tx("分", "m") : "");
   }
 
-  const INTERVAL_PRESETS = [
-    { sec: 30, label: "每 30 秒" },
-    { sec: 60, label: "每 1 分钟" },
-    { sec: 300, label: "每 5 分钟" },
-    { sec: 900, label: "每 15 分钟" },
-    { sec: 1800, label: "每 30 分钟" },
-    { sec: 2700, label: "每 45 分钟" },
-    { sec: 3600, label: "每 1 小时" },
-    { sec: 7200, label: "每 2 小时" },
-    { sec: 21600, label: "每 6 小时" }
-  ];
+  function getIntervalPresets() {
+    return [
+      { sec: 30, label: tx("每 30 秒", "Every 30s") },
+      { sec: 60, label: tx("每 1 分钟", "Every 1m") },
+      { sec: 300, label: tx("每 5 分钟", "Every 5m") },
+      { sec: 900, label: tx("每 15 分钟", "Every 15m") },
+      { sec: 1800, label: tx("每 30 分钟", "Every 30m") },
+      { sec: 2700, label: tx("每 45 分钟", "Every 45m") },
+      { sec: 3600, label: tx("每 1 小时", "Every 1h") },
+      { sec: 7200, label: tx("每 2 小时", "Every 2h") },
+      { sec: 21600, label: tx("每 6 小时", "Every 6h") }
+    ];
+  }
 
   const STATUS_CODE_PRESETS = [
     "200-399",
@@ -58,17 +76,17 @@
     "200-399,401,403"
   ];
 
-  const CHANNEL_TYPE_META = {
-    webhook: { label: "Webhook", cls: "ch-webhook" },
-    feishu: { label: "飞书", cls: "ch-feishu" },
-    slack: { label: "Slack", cls: "ch-slack" },
-    discord: { label: "Discord", cls: "ch-discord" },
-    telegram: { label: "Telegram", cls: "ch-telegram" },
-    ntfy: { label: "ntfy", cls: "ch-ntfy" },
-    bark: { label: "Bark", cls: "ch-bark" },
-    wecom: { label: "企微", cls: "ch-wecom" },
-    dingtalk: { label: "钉钉", cls: "ch-dingtalk" }
-  };
+  function getChannelTypeMeta(type) {
+    const clsMap = {
+      webhook: "ch-webhook", feishu: "ch-feishu", slack: "ch-slack", discord: "ch-discord",
+      telegram: "ch-telegram", ntfy: "ch-ntfy", bark: "ch-bark", wecom: "ch-wecom", dingtalk: "ch-dingtalk"
+    };
+    const key = String(type || "webhook");
+    if (Object.prototype.hasOwnProperty.call(clsMap, key)) {
+      return { label: t("channel.short." + key, null, key), cls: clsMap[key] };
+    }
+    return { label: String(type || tx("通知", "Alert")), cls: "ch-webhook" };
+  }
 
   const state = {
     loaded: false,
@@ -234,36 +252,36 @@
       card.classList.remove("is-down", "is-collab-down");
       if (m.paused || m.state === "paused") {
         dot.classList.add("paused");
-        dot.title = "监控已暂停";
-        if (badge) badge.innerHTML = "<span class=\"chip paused\">已暂停</span>";
+        dot.title = tx("监控已暂停", "Monitor paused");
+        if (badge) badge.innerHTML = "<span class=\"chip paused\">" + esc(t("mon.statePaused", null, "已暂停")) + "</span>";
       } else if (m.state === "maintenance" || (m.maintenanceUntil && Date.parse(m.maintenanceUntil) > Date.now())) {
         dot.classList.add("maintenance");
-        dot.title = "维护静音至 " + fmtClock(m.maintenanceUntil);
-        if (badge) badge.innerHTML = "<span class=\"chip maintenance\">维护中</span>";
+        dot.title = tx("维护静音至 ", "Maintenance until ") + fmtClock(m.maintenanceUntil);
+        if (badge) badge.innerHTML = "<span class=\"chip maintenance\">" + esc(t("mon.stateMaintenance", null, "维护中")) + "</span>";
       } else if (m.state === "up") {
         dot.classList.add("up");
-        dot.title = "实时在线 · HTTP " + (m.lastStatus || 200) + " · " + (m.lastLatencyMs != null ? m.lastLatencyMs + "ms" : "");
+        dot.title = tx("实时在线", "Live Online") + " · HTTP " + (m.lastStatus || 200) + " · " + (m.lastLatencyMs != null ? m.lastLatencyMs + "ms" : "");
         if (badge) badge.innerHTML = m.lastLatencyMs != null ? ("<span class=\"chip latency\">" + Math.round(m.lastLatencyMs) + "ms</span>") : "";
       } else if (m.state === "pending") {
         dot.classList.add("pending");
-        dot.title = "探测重试中 · " + (m.lastError || "");
-        if (badge) badge.innerHTML = "<span class=\"chip warn\">重试中</span>";
+        dot.title = tx("探测重试中 · ", "Retrying probe · ") + (m.lastError || "");
+        if (badge) badge.innerHTML = "<span class=\"chip warn\">" + esc(t("mon.badgePending", null, "重试中")) + "</span>";
       } else if (m.state === "down") {
         if (isCollab) {
           dot.classList.add("warn");
           card.classList.add("is-collab-down");
-          dot.title = "共享服务暂不可达 · " + (m.lastError || ("HTTP " + (m.lastStatus || "")));
-          if (badge) badge.innerHTML = "<span class=\"chip warn\" title=\"" + esc(m.lastError || "") + "\">暂不可达</span>";
+          dot.title = tx("共享服务暂不可达 · ", "Shared service unreachable · ") + (m.lastError || ("HTTP " + (m.lastStatus || "")));
+          if (badge) badge.innerHTML = "<span class=\"chip warn\" title=\"" + esc(m.lastError || "") + "\">" + esc(t("mon.badgeCollabDown", null, "暂不可达")) + "</span>";
         } else {
           dot.classList.add("down");
           card.classList.add("is-down");
-          dot.title = "实时不可达 · " + (m.lastError || ("HTTP " + (m.lastStatus || "")));
-          if (badge) badge.innerHTML = "<span class=\"chip down\" title=\"" + esc(m.lastError || "") + "\">不可达</span>";
+          dot.title = tx("实时不可达 · ", "Unreachable · ") + (m.lastError || ("HTTP " + (m.lastStatus || "")));
+          if (badge) badge.innerHTML = "<span class=\"chip down\" title=\"" + esc(m.lastError || "") + "\">" + esc(t("mon.stateDown", null, "不可达")) + "</span>";
         }
       } else {
         dot.classList.add("unknown");
-        dot.title = "等待首次探测...";
-        if (badge) badge.innerHTML = "<span class=\"chip\">待检</span>";
+        dot.title = tx("等待首次探测...", "Waiting for first probe...");
+        if (badge) badge.innerHTML = "<span class=\"chip\">" + esc(t("mon.badgeWaiting", null, "待检")) + "</span>";
       }
     }
     const hbRow = card.querySelector("[data-hb-row]");
@@ -311,7 +329,7 @@
       ctx.fillStyle = "rgba(148,163,184,0.6)";
       ctx.font = "11.5px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("暂无延迟采样数据", cssW / 2, cssH / 2 + 4);
+      ctx.fillText(t("mon.noLatencyData", null, "暂无延迟采样数据"), cssW / 2, cssH / 2 + 4);
       ctx.restore();
       return;
     }
@@ -455,24 +473,25 @@
   }
 
   function formatChannelTypeBadge(type) {
-    const meta = CHANNEL_TYPE_META[type] || { label: String(type || "通知"), cls: "ch-webhook" };
+    const meta = getChannelTypeMeta(type);
     return "<span class=\"mon-ch-type " + esc(meta.cls) + "\">" + esc(meta.label) + "</span>";
   }
 
   function formatChannelEventsSummary(ch) {
     const evs = Array.isArray(ch && ch.events) ? ch.events : ["down", "recovery"];
-    if (evs.indexOf("*") >= 0) return "故障 / 恢复 / 重发";
-    return formatEventLabels(evs, " / ") || "故障 / 恢复";
+    if (evs.indexOf("*") >= 0) return formatEventLabels(CHANNEL_EVENT_KEYS, " / ");
+    return formatEventLabels(evs, " / ") || formatEventLabels(["down", "recovery"], " / ");
   }
 
   function buildSheetChannelsHtml(svcId) {
     const channels = Array.isArray(state.channels) ? state.channels : [];
     const enabledCount = channels.filter(function (c) { return c && c.enabled !== false; }).length;
+    const evMeta = getChannelEventMeta();
     let bodyHtml = "";
     if (!state.channelsLoaded && channels.length === 0) {
-      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">正在加载通知渠道…</div>";
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">" + esc(tx("正在加载通知渠道…", "Loading notification channels…")) + "</div>";
     } else if (channels.length === 0) {
-      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">尚未配置告警通知渠道（支持 Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企微 / 钉钉），点击下方按钮添加。</div>";
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">" + esc(tx("尚未配置告警通知渠道（支持 Webhook / 飞书 / Slack / Discord / Telegram / ntfy / Bark / 企微 / 钉钉），点击下方按钮添加。", "No alert channels configured yet (Webhook / Feishu / Slack / Discord / Telegram / ntfy / Bark / WeCom / DingTalk). Click below to add one.")) + "</div>";
     } else {
       let coveringEnabled = 0;
       const rowsHtml = channels.map(function (ch) {
@@ -486,28 +505,28 @@
         const subCount = isGlobal ? 0 : Object.keys(buildChannelServiceEventsMap(ch)).length;
         const scopeControlHtml = isGlobal
           ? ("<div class=\"mon-ch-global-actions\">" +
-              "<span class=\"mon-ch-global-badge is-static\">全局订阅 (*) · " + esc(globalEvSummary) + "</span>" +
-              "<button type=\"button\" class=\"mon-ch-global-switch-btn\" data-mon-edit-channel=\"" + esc(ch.id) + "\" title=\"打开渠道编辑器切换为按卡片配置\">切换为按卡片配置</button>" +
+              "<span class=\"mon-ch-global-badge is-static\">" + esc(tx("全局订阅 (*) · ", "Global (*) · ")) + esc(globalEvSummary) + "</span>" +
+              "<button type=\"button\" class=\"mon-ch-global-switch-btn\" data-mon-edit-channel=\"" + esc(ch.id) + "\" title=\"" + esc(tx("打开渠道编辑器切换为按卡片配置", "Open channel editor to switch to per-card scope")) + "\">" + esc(tx("切换为按卡片配置", "Per-card Scope")) + "</button>" +
             "</div>")
-          : ("<div class=\"mon-ch-ev-pills" + (isSaving ? " is-saving" : "") + "\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " 对当前服务的触发事件\">" +
-              CHANNEL_EVENT_META.map(function (em) {
+          : ("<div class=\"mon-ch-ev-pills" + (isSaving ? " is-saving" : "") + "\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " " + esc(tx("对当前服务的触发事件", "trigger events")) + "\">" +
+              evMeta.map(function (em) {
                 const active = cardEvs.indexOf(em.key) >= 0;
-                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-mon-ch-id=\"" + esc(ch.id) + "\" data-mon-svc=\"" + esc(svcId) + "\" data-mon-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\"" + (isSaving ? " disabled" : "") + ">" + em.icon + " " + em.label + "</button>";
+                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-mon-ch-id=\"" + esc(ch.id) + "\" data-mon-svc=\"" + esc(svcId) + "\" data-mon-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\"" + (isSaving ? " disabled" : "") + ">" + em.icon + " " + esc(em.label) + "</button>";
               }).join("") +
             "</div>");
         const scopeText = isGlobal
-          ? ("全局订阅 (*) · " + globalEvSummary)
+          ? (tx("全局订阅 (*) · ", "Global (*) · ") + globalEvSummary)
           : (isSaving
-              ? "正在保存触发事件…"
+              ? tx("正在保存触发事件…", "Saving trigger events…")
               : (cardEvs.length > 0
-                  ? ("当前服务触发：" + formatEventLabels(cardEvs, " / ") + " · 渠道共订阅 " + subCount + " 项")
-                  : ("当前服务未开启 · 渠道共订阅 " + subCount + " 项")));
+                  ? tx("当前服务触发：{evs} · 渠道共订阅 {n} 项", "Triggers: {evs} · {n} subscribed", { evs: formatEventLabels(cardEvs, " / "), n: subCount })
+                  : tx("当前服务未开启 · 渠道共订阅 {n} 项", "Inactive for this card · {n} subscribed", { n: subCount })));
         return "<div class=\"mon-ch-item" + (isEnabled ? "" : " is-disabled") + (isSubscribed ? " is-subscribed" : "") + "\" data-mon-channel-id=\"" + esc(ch.id) + "\">" +
           "<div class=\"mon-ch-main\">" +
             "<div class=\"mon-ch-title-row\">" +
               formatChannelTypeBadge(ch.type) +
               "<span class=\"mon-ch-name\">" + esc(ch.name || ch.id) + "</span>" +
-              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + (isEnabled ? "已启用" : "已停用") + "</span>" +
+              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + esc(isEnabled ? t("common.enabled", null, "已启用") : t("common.disabled", null, "已停用")) + "</span>" +
             "</div>" +
             "<div class=\"mon-ch-meta\">" + esc(scopeText) + "</div>" +
           "</div>" +
@@ -515,15 +534,15 @@
         "</div>";
       }).join("");
       bodyHtml = "<div class=\"mon-ch-list\">" + rowsHtml + "</div>" +
-        (coveringEnabled === 0 ? "<div class=\"sheet-hint mon-bot-disabled-hint\">当前没有已启用的通知渠道覆盖此服务，故障或恢复时不会推送告警</div>" : "");
+        (coveringEnabled === 0 ? "<div class=\"sheet-hint mon-bot-disabled-hint\">" + esc(tx("当前没有已启用的通知渠道覆盖此服务，故障或恢复时不会推送告警", "No enabled channels cover this service; alerts will not be sent on outage or recovery.")) + "</div>" : "");
     }
     return "<div class=\"mon-channels-box\">" +
       "<div class=\"mon-channels-head\">" +
-        "<span>已配置渠道（" + enabledCount + "/" + channels.length + " 已启用）</span>" +
+        "<span>" + esc(t("mon.configuredChannels", { enabled: enabledCount, total: channels.length }, "已配置渠道（" + enabledCount + "/" + channels.length + " 已启用）")) + "</span>" +
       "</div>" +
       bodyHtml +
       "<div class=\"mon-channels-foot\">" +
-        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">⚙ 管理通知渠道</button>" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">" + esc(t("mon.manageChannels", null, "⚙ 管理通知渠道")) + "</button>" +
       "</div>" +
     "</div>";
   }
@@ -591,12 +610,12 @@
       }
       const chLabel = ch.name || ch.id;
       if (nextEvs.length > 0) {
-        toast("已更新「" + chLabel + "」对当前服务的触发事件：" + formatEventLabels(nextEvs, " / "));
+        toast(tx("已更新「{ch}」对当前服务的触发事件：{evs}", "Updated triggers for {ch}: {evs}", { ch: chLabel, evs: formatEventLabels(nextEvs, " / ") }));
       } else {
-        toast("已取消「" + chLabel + "」对当前服务的告警推送");
+        toast(tx("已取消「{ch}」对当前服务的告警推送", "Unsubscribed {ch} from this service", { ch: chLabel }));
       }
     } catch (err) {
-      toast("更新渠道订阅失败：" + ((err && err.message) || "网络异常"));
+      toast(tx("更新渠道订阅失败：", "Failed to update channel subscription: ") + ((err && err.message) || t("common.networkError", null, "网络异常")));
     } finally {
       state.channelsSavingIds.delete(chId);
       if (state.activeSheetSvcId === svcId && state.activeSheetTab === "monitor") {
@@ -639,13 +658,13 @@
   function buildSheetPolicyIncidentsHtml(svcId) {
     const incidents = state.incidentsByMonitor.get(svcId) || [];
     return incidents.length === 0
-      ? "<div class=\"sheet-hint\">近期无故障告警记录</div>"
+      ? "<div class=\"sheet-hint\">" + esc(t("mon.noRecentIncidents", null, "近期无故障告警记录")) + "</div>"
       : ("<div class=\"mon-incident-list\">" + incidents.slice(0, 10).map(function (inc) {
           const open = !inc.resolvedAt;
           return "<div class=\"mon-incident-item" + (open ? " open" : "") + "\">" +
-            "<div style=\"display:flex;justify-content:space-between;gap:8px\"><b>" + (open ? "🔴 故障进行中" : "✅ 已恢复") + "</b><span class=\"ops-mono\">" + esc(fmtDuration(inc.durationSec)) + "</span></div>" +
+            "<div style=\"display:flex;justify-content:space-between;gap:8px\"><b>" + esc(open ? tx("🔴 故障进行中", "🔴 Ongoing Outage") : tx("✅ 已恢复", "✅ Recovered")) + "</b><span class=\"ops-mono\">" + esc(fmtDuration(inc.durationSec)) + "</span></div>" +
             "<div style=\"color:var(--text-soft)\">" + esc(inc.error || ("HTTP " + (inc.status || ""))) + "</div>" +
-            "<div class=\"sheet-hint\">开始：" + esc(fmtClock(inc.startedAt)) + (inc.resolvedAt ? (" · 恢复：" + esc(fmtClock(inc.resolvedAt))) : "") + "</div>" +
+            "<div class=\"sheet-hint\">" + esc(tx("开始：", "Started: ")) + esc(fmtClock(inc.startedAt)) + (inc.resolvedAt ? (esc(tx(" · 恢复：", " · Recovered: ")) + esc(fmtClock(inc.resolvedAt))) : "") + "</div>" +
           "</div>";
         }).join("") + "</div>");
   }
@@ -660,7 +679,7 @@
     if (!pane) return;
     const m = getMonitor(svcId);
     if (!m) {
-      pane.innerHTML = "<div class=\"sheet-section\"><div class=\"sheet-label\">监控策略</div><div class=\"sheet-text\">未找到该服务的监控引擎配置（可能尚未就绪）。</div></div>";
+      pane.innerHTML = "<div class=\"sheet-section\"><div class=\"sheet-label\">" + esc(tx("监控策略", "Monitor Policy")) + "</div><div class=\"sheet-text\">" + esc(tx("未找到该服务的监控引擎配置（可能尚未就绪）。", "Monitor engine config not found for this service (may still be initializing).")) + "</div></div>";
       state.policyRenderedSvcId = null;
       return;
     }
@@ -674,8 +693,9 @@
     const channelsBlockHtml = "<div id=\"sheet-mon-channels\">" + buildSheetChannelsHtml(svcId) + "</div>";
     const isTesting = state.testingMonitors.has(svcId);
     const resendVal = draft ? draft.resendIntervalMin : (m.resendIntervalMin != null ? m.resendIntervalMin : 0);
-    const hasPreset = INTERVAL_PRESETS.some(function (p) { return p.sec === intervalVal; });
-    const intOpts = (hasPreset ? [] : [{ sec: intervalVal, label: "当前：每 " + intervalVal + " 秒" }]).concat(INTERVAL_PRESETS).map(function (p) {
+    const intervalPresets = getIntervalPresets();
+    const hasPreset = intervalPresets.some(function (p) { return p.sec === intervalVal; });
+    const intOpts = (hasPreset ? [] : [{ sec: intervalVal, label: tx("当前：每 {s} 秒", "Current: Every {s}s", { s: intervalVal }) }]).concat(intervalPresets).map(function (p) {
       return "<option value=\"" + p.sec + "\"" + (p.sec === intervalVal ? " selected" : "") + ">" + esc(p.label) + "</option>";
     }).join("");
     const codesStr = draft ? draft.codesRaw : (Array.isArray(m.acceptedStatusCodes) ? m.acceptedStatusCodes.join(",") : "200-399");
@@ -689,43 +709,43 @@
     state.policyRenderedSvcId = svcId;
     pane.innerHTML =
       "<div class=\"sheet-section\">" +
-        "<div class=\"sheet-label\">运行状态与维护静音</div>" +
-        "<div class=\"mon-toggle-row\"><span>暂停此服务探活</span><label><input id=\"mon-paused\" type=\"checkbox\"" + (pausedVal ? " checked" : "") + "> 暂停</label></div>" +
+        "<div class=\"sheet-label\">" + esc(tx("运行状态与维护静音", "Status & Maintenance Mute")) + "</div>" +
+        "<div class=\"mon-toggle-row\"><span>" + esc(tx("暂停此服务探活", "Pause probing for this service")) + "</span><label><input id=\"mon-paused\" type=\"checkbox\"" + (pausedVal ? " checked" : "") + "> " + esc(tx("暂停", "Paused")) + "</label></div>" +
         "<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px\">" +
-          "<span class=\"sheet-hint\" style=\"margin-right:4px\">快速维护静音：</span>" +
+          "<span class=\"sheet-hint\" style=\"margin-right:4px\">" + esc(tx("快速维护静音：", "Quick maintenance:")) + "</span>" +
           "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"30\" data-mon-id=\"" + esc(svcId) + "\">30m</button>" +
           "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"120\" data-mon-id=\"" + esc(svcId) + "\">2h</button>" +
           "<button class=\"btn btn-sm\" type=\"button\" data-mon-maint=\"1440\" data-mon-id=\"" + esc(svcId) + "\">24h</button>" +
-          (inMaint ? "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-maint=\"0\" data-mon-id=\"" + esc(svcId) + "\">取消维护</button>" : "") +
+          (inMaint ? "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-maint=\"0\" data-mon-id=\"" + esc(svcId) + "\">" + esc(tx("取消维护", "End Maintenance")) + "</button>" : "") +
         "</div>" +
-        (inMaint ? "<div class=\"sheet-hint\" style=\"color:var(--accent)\">当前维护静音至：" + esc(fmtClock(m.maintenanceUntil)) + "</div>" : "") +
+        (inMaint ? "<div class=\"sheet-hint\" style=\"color:var(--accent)\">" + esc(tx("当前维护静音至：", "Maintenance muted until: ")) + esc(fmtClock(m.maintenanceUntil)) + "</div>" : "") +
       "</div>" +
       "<div class=\"sheet-section\">" +
-        "<div class=\"sheet-label\">探测与重试参数</div>" +
+        "<div class=\"sheet-label\">" + esc(tx("探测与重试参数", "Probe & Retry Parameters")) + "</div>" +
         "<div class=\"mon-form-grid\">" +
-          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-interval\">探测频率</label><select id=\"mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
-          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retries\">最大重试次数 (0-5)</label><input id=\"mon-retries\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"5\" value=\"" + esc(retriesVal) + "\"></div>" +
-          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retry-sec\">重试间隔 (秒)</label><input id=\"mon-retry-sec\" class=\"sheet-input\" type=\"number\" min=\"5\" max=\"300\" value=\"" + esc(retrySecVal) + "\"></div>" +
-          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-timeout\">超时时间 (ms)</label><input id=\"mon-timeout\" class=\"sheet-input\" type=\"number\" min=\"1000\" max=\"30000\" step=\"500\" value=\"" + esc(timeoutVal) + "\"></div>" +
-          "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"mon-codes\">正常状态码 (Accepted Status Codes)</label>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-interval\">" + esc(tx("探测频率", "Probe Interval")) + "</label><select id=\"mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retries\">" + esc(tx("最大重试次数 (0-5)", "Max Retries (0-5)")) + "</label><input id=\"mon-retries\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"5\" value=\"" + esc(retriesVal) + "\"></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-retry-sec\">" + esc(tx("重试间隔 (秒)", "Retry Interval (s)")) + "</label><input id=\"mon-retry-sec\" class=\"sheet-input\" type=\"number\" min=\"5\" max=\"300\" value=\"" + esc(retrySecVal) + "\"></div>" +
+          "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-timeout\">" + esc(tx("超时时间 (ms)", "Timeout (ms)")) + "</label><input id=\"mon-timeout\" class=\"sheet-input\" type=\"number\" min=\"1000\" max=\"30000\" step=\"500\" value=\"" + esc(timeoutVal) + "\"></div>" +
+          "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"mon-codes\">" + esc(tx("正常状态码 (Accepted Status Codes)", "Accepted Status Codes")) + "</label>" +
             "<input id=\"mon-codes\" class=\"sheet-input\" type=\"text\" value=\"" + esc(codesStr) + "\" placeholder=\"200-399,401\">" +
             "<div class=\"mon-preset-chips\">" + presetChips + "</div>" +
           "</div>" +
-          "<div class=\"sheet-field full\"><div class=\"mon-toggle-row\"><span>跟随 HTTP 重定向 (Follow Redirects)</span><label><input id=\"mon-redirects\" type=\"checkbox\"" + (followRedirectsVal ? " checked" : "") + "> 开启</label></div></div>" +
+          "<div class=\"sheet-field full\"><div class=\"mon-toggle-row\"><span>" + esc(tx("跟随 HTTP 重定向 (Follow Redirects)", "Follow HTTP Redirects")) + "</span><label><input id=\"mon-redirects\" type=\"checkbox\"" + (followRedirectsVal ? " checked" : "") + "> " + esc(tx("开启", "On")) + "</label></div></div>" +
         "</div>" +
       "</div>" +
       "<div class=\"sheet-section\">" +
-        "<div class=\"sheet-label\">告警通知渠道</div>" +
+        "<div class=\"sheet-label\">" + esc(t("mon.channelsHeader", null, "告警通知渠道")) + "</div>" +
         channelsBlockHtml +
-        "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-resend\">持续故障重发间隔（分钟，0 为不重发）</label><input id=\"mon-resend\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"1440\" value=\"" + esc(resendVal) + "\"></div>" +
+        "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"mon-resend\">" + esc(tx("持续故障重发间隔（分钟，0 为不重发）", "Resend Interval on Outage (min, 0 = off)")) + "</label><input id=\"mon-resend\" class=\"sheet-input\" type=\"number\" min=\"0\" max=\"1440\" value=\"" + esc(resendVal) + "\"></div>" +
         "<div style=\"display:flex;flex-wrap:wrap;gap:8px;margin-top:6px\">" +
-          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-mon-save=\"" + esc(svcId) + "\">💾 保存策略</button>" +
-          "<button class=\"btn btn-sm\" type=\"button\" data-mon-probe=\"" + esc(svcId) + "\">⚡ 立即探测</button>" +
-          "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-test-alert=\"" + esc(svcId) + "\"" + (isTesting ? " disabled" : "") + ">" + (isTesting ? "发送中..." : "🔔 发送测试通知") + "</button>" +
+          "<button class=\"btn btn-sm btn-primary\" type=\"button\" data-mon-save=\"" + esc(svcId) + "\">" + esc(t("mon.savePolicy", null, "💾 保存策略")) + "</button>" +
+          "<button class=\"btn btn-sm\" type=\"button\" data-mon-probe=\"" + esc(svcId) + "\">" + esc(t("mon.probeNow", null, "⚡ 立即探测")) + "</button>" +
+          "<button class=\"btn btn-sm btn-warn\" type=\"button\" data-mon-test-alert=\"" + esc(svcId) + "\"" + (isTesting ? " disabled" : "") + ">" + esc(isTesting ? t("mon.sending", null, "发送中...") : t("mon.sendTestAlert", null, "🔔 发送测试通知")) + "</button>" +
         "</div>" +
       "</div>" +
       "<div class=\"sheet-section\">" +
-        "<div class=\"sheet-label\">近期故障事件记录</div><div id=\"sheet-mon-incidents\">" + incHtml + "</div>" +
+        "<div class=\"sheet-label\">" + esc(t("mon.recentIncidents", null, "近期故障事件记录")) + "</div><div id=\"sheet-mon-incidents\">" + incHtml + "</div>" +
       "</div>";
   }
 
@@ -800,7 +820,7 @@
   }
 
   async function probeMonitor(svcId, btnEl) {
-    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "探测中..."; }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = t("mon.probing", null, "探测中..."); }
     try {
       const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId) + "/probe", {
         method: "POST",
@@ -815,11 +835,11 @@
       }
       if (state.activeSheetSvcId === svcId) hydrateSheetOverview(svcId);
       const hb = data.heartbeat;
-      toast(hb && hb.ok ? ("探测成功 · " + hb.latencyMs + "ms") : ("探测异常 · " + ((hb && hb.error) || "不可达")));
+      toast(hb && hb.ok ? (tx("探测成功 · ", "Probe OK · ") + hb.latencyMs + "ms") : (tx("探测异常 · ", "Probe failed · ") + ((hb && hb.error) || t("mon.stateDown", null, "不可达"))));
     } catch (e) {
-      toast("立即探测失败：" + (e.message || "网络异常"));
+      toast(tx("立即探测失败：", "Probe failed: ") + (e.message || t("common.networkError", null, "网络异常")));
     } finally {
-      if (btnEl) { btnEl.disabled = false; btnEl.textContent = "⚡ 立即探测"; }
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = t("mon.probeNow", null, "⚡ 立即探测"); }
     }
   }
 
@@ -827,7 +847,7 @@
     if (!svcId || state.testingMonitors.has(svcId)) return false;
     state.testingMonitors.add(svcId);
     const activeBtn = btnEl || document.querySelector("[data-mon-test-alert=\"" + cssEsc(svcId) + "\"]");
-    if (activeBtn) { activeBtn.disabled = true; activeBtn.textContent = "发送中..."; }
+    if (activeBtn) { activeBtn.disabled = true; activeBtn.textContent = t("mon.sending", null, "发送中..."); }
     try {
       const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId) + "/test-alert", {
         method: "POST",
@@ -836,31 +856,31 @@
       const data = await res.json().catch(function () { return null; });
       if (!res.ok || !data) throw new Error((data && data.error) || ("HTTP " + res.status));
       if (data.deduplicated === true) {
-        toast(data.detail || "测试通知正在发送或刚刚已发送，已忽略重复触发");
+        toast(data.detail || tx("测试通知正在发送或刚刚已发送，已忽略重复触发", "Test alert already sent recently; duplicate skipped."));
         return true;
       }
       if (typeof data.attempted === "number") {
         if (data.attempted === 0) {
-          toast("尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加" + (data.detail ? "（" + data.detail + "）" : ""));
+          toast(tx("尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加", "No enabled alert channels bound to this service. Enable one above or add in Settings.") + (data.detail ? " (" + data.detail + ")" : ""));
         } else if ((data.succeeded || 0) > 0 && (data.failed || 0) > 0) {
-          toast("测试通知部分成功：" + data.succeeded + "/" + data.attempted + " 成功，" + data.failed + " 失败" + (data.detail ? " · " + data.detail : ""));
+          toast(tx("测试通知部分成功：{ok}/{all} 成功，{fail} 失败", "Test alert partial: {ok}/{all} succeeded, {fail} failed", { ok: data.succeeded, all: data.attempted, fail: data.failed }) + (data.detail ? " · " + data.detail : ""));
         } else if ((data.succeeded || 0) > 0 || data.sent) {
-          toast("测试通知已发送（" + (data.succeeded || data.attempted) + "/" + data.attempted + " 个渠道成功）" + (data.detail ? " · " + data.detail : ""));
+          toast(tx("测试通知已发送（{ok}/{all} 个渠道成功）", "Test alert sent ({ok}/{all} channels succeeded)", { ok: data.succeeded || data.attempted, all: data.attempted }) + (data.detail ? " · " + data.detail : ""));
         } else {
-          toast("测试通知发送失败（" + (data.failed || data.attempted) + "/" + data.attempted + "）：" + (data.detail || "请检查渠道配置"));
+          toast(tx("测试通知发送失败（{fail}/{all}）：", "Test alert failed ({fail}/{all}): ", { fail: data.failed || data.attempted, all: data.attempted }) + (data.detail || tx("请检查渠道配置", "Please check channel config")));
         }
       } else {
-        toast(data.sent ? ("测试通知已发送：" + (data.detail || "成功")) : ("测试通知发送未成功：" + (data.detail || "请检查渠道配置")));
+        toast(data.sent ? (tx("测试通知已发送：", "Test alert sent: ") + (data.detail || tx("成功", "OK"))) : (tx("测试通知发送未成功：", "Test alert failed: ") + (data.detail || tx("请检查渠道配置", "Please check channel config"))));
       }
       return true;
     } catch (e) {
-      toast("发送测试通知失败：" + (e.message || "网络异常"));
+      toast(tx("发送测试通知失败：", "Failed to send test alert: ") + (e.message || t("common.networkError", null, "网络异常")));
       return false;
     } finally {
       state.testingMonitors.delete(svcId);
       const liveBtn = document.querySelector("[data-mon-test-alert=\"" + cssEsc(svcId) + "\"]");
-      if (liveBtn) { liveBtn.disabled = false; liveBtn.textContent = "🔔 发送测试通知"; }
-      if (btnEl && btnEl !== liveBtn) { btnEl.disabled = false; btnEl.textContent = "🔔 发送测试通知"; }
+      if (liveBtn) { liveBtn.disabled = false; liveBtn.textContent = t("mon.sendTestAlert", null, "🔔 发送测试通知"); }
+      if (btnEl && btnEl !== liveBtn) { btnEl.disabled = false; btnEl.textContent = t("mon.sendTestAlert", null, "🔔 发送测试通知"); }
     }
   }
 
@@ -884,10 +904,10 @@
           if (state.activeSheetTab === "monitor") renderSheetPolicyPane(svcId);
         }
       }
-      if (!opts || !opts.silent) toast(successMsg || "监控策略已保存");
+      if (!opts || !opts.silent) toast(successMsg || tx("监控策略已保存", "Monitor policy saved"));
       return true;
     } catch (e) {
-      toast("保存策略失败：" + (e.message || "网络异常"));
+      toast(tx("保存策略失败：", "Failed to save policy: ") + (e.message || t("common.networkError", null, "网络异常")));
       return false;
     }
   }
@@ -905,7 +925,7 @@
       followRedirects: Boolean(document.getElementById("mon-redirects") && document.getElementById("mon-redirects").checked),
       resendIntervalMin: Math.max(0, Number(document.getElementById("mon-resend") && document.getElementById("mon-resend").value) || 0)
     };
-    await patchMonitorConfig(svcId, payload, "监控策略已保存生效", { clearDraft: true });
+    await patchMonitorConfig(svcId, payload, tx("监控策略已保存生效", "Monitor policy saved and applied"), { clearDraft: true });
   }
 
   async function deleteCustomMonitor(svcId) {
@@ -919,9 +939,9 @@
       state.monitors.delete(svcId);
       if (typeof window.__portalCloseSheet === "function") window.__portalCloseSheet();
       if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
-      toast("已删除自定义监控");
+      toast(tx("已删除自定义监控", "Custom monitor deleted"));
     } catch (e) {
-      toast("删除失败：" + (e.message || "网络异常"));
+      toast(tx("删除失败：", "Delete failed: ") + (e.message || t("common.networkError", null, "网络异常")));
     }
   }
 
@@ -936,8 +956,9 @@
     const draftMap = (draft && draft.channelEvents && typeof draft.channelEvents === "object") ? draft.channelEvents : {};
     const channels = Array.isArray(state.channels) ? state.channels : [];
     let bodyHtml = "";
+    const evMeta = getChannelEventMeta();
     if (channels.length === 0) {
-      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">尚未配置告警通知渠道，创建后可在「⚙ 设置 → 遥测与统一通知」中添加并订阅。</div>";
+      bodyHtml = "<div class=\"sheet-hint mon-bot-empty\">" + esc(tx("尚未配置告警通知渠道，创建后可在「⚙ 设置 → 遥测与统一通知」中添加并订阅。", "No alert channels configured yet. Add and subscribe channels in Settings → Telemetry & Alerts.")) + "</div>";
     } else {
       bodyHtml = "<div class=\"mon-ch-list\">" + channels.map(function (ch) {
         const isEnabled = ch.enabled !== false;
@@ -946,22 +967,22 @@
         const hasSelected = selectedEvs.length > 0;
         const globalEvSummary = formatChannelEventsSummary(ch);
         const controlHtml = isGlobal
-          ? "<span class=\"mon-ch-global-badge is-static\">全局订阅 (*) · " + esc(globalEvSummary) + "</span>"
-          : ("<div class=\"mon-ch-ev-pills\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " 初始触发事件\">" +
-              CHANNEL_EVENT_META.map(function (em) {
+          ? "<span class=\"mon-ch-global-badge is-static\">" + esc(tx("全局订阅 (*) · ", "Global (*) · ")) + esc(globalEvSummary) + "</span>"
+          : ("<div class=\"mon-ch-ev-pills\" role=\"group\" aria-label=\"" + esc(ch.name || ch.id) + " " + esc(tx("初始触发事件", "initial trigger events")) + "\">" +
+              evMeta.map(function (em) {
                 const active = selectedEvs.indexOf(em.key) >= 0;
-                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-add-ch-id=\"" + esc(ch.id) + "\" data-add-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\">" + em.icon + " " + em.label + "</button>";
+                return "<button type=\"button\" class=\"mon-ch-ev-pill is-" + em.key + (active ? " is-active" : "") + "\" data-add-ch-id=\"" + esc(ch.id) + "\" data-add-ch-ev=\"" + em.key + "\" aria-pressed=\"" + (active ? "true" : "false") + "\">" + em.icon + " " + esc(em.label) + "</button>";
               }).join("") +
             "</div>");
         const metaText = isGlobal
-          ? ("自动覆盖新增监控 · " + globalEvSummary)
-          : (hasSelected ? ("初始触发事件：" + formatEventLabels(selectedEvs, " / ")) : "点击右侧胶囊勾选初始触发事件（可单独选故障 / 恢复 / 重发）");
+          ? (tx("自动覆盖新增监控 · ", "Auto-covers new monitors · ") + globalEvSummary)
+          : (hasSelected ? (tx("初始触发事件：", "Initial triggers: ") + formatEventLabels(selectedEvs, " / ")) : tx("点击右侧胶囊勾选初始触发事件（可单独选故障 / 恢复 / 重发）", "Click pills on the right to pick initial trigger events"));
         return "<div class=\"mon-ch-item" + (isEnabled ? "" : " is-disabled") + (isGlobal || hasSelected ? " is-subscribed" : "") + "\">" +
           "<div class=\"mon-ch-main\">" +
             "<div class=\"mon-ch-title-row\">" +
               formatChannelTypeBadge(ch.type) +
               "<span class=\"mon-ch-name\">" + esc(ch.name || ch.id) + "</span>" +
-              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + (isEnabled ? "已启用" : "已停用") + "</span>" +
+              "<span class=\"mon-ch-status " + (isEnabled ? "is-on" : "is-off") + "\">" + esc(isEnabled ? t("common.enabled", null, "已启用") : t("common.disabled", null, "已停用")) + "</span>" +
             "</div>" +
             "<div class=\"mon-ch-meta\">" + esc(metaText) + "</div>" +
           "</div>" +
@@ -971,8 +992,8 @@
     }
     return "<div class=\"mon-channels-box\">" +
       "<div class=\"mon-channels-head\">" +
-        "<span>告警通知渠道</span>" +
-        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">⚙ 管理通知渠道</button>" +
+        "<span>" + esc(t("mon.channelsHeader", null, "告警通知渠道")) + "</span>" +
+        "<button class=\"btn btn-sm\" type=\"button\" data-mon-open-channels=\"1\">" + esc(t("mon.manageChannels", null, "⚙ 管理通知渠道")) + "</button>" +
       "</div>" +
       bodyHtml +
     "</div>";
@@ -980,7 +1001,7 @@
 
   function openAddMonitorModal() {
     if (window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled("customMonitors")) {
-      toast("当前已关闭自定义监控模块，可在「⚙ 设置」中开启");
+      toast(tx("当前已关闭自定义监控模块，可在「⚙ 设置」中开启", "Custom Monitors module is disabled. Enable it in Settings."));
       return;
     }
     let host = document.getElementById("portal-modal-host");
@@ -991,18 +1012,21 @@
     }
     if (!host) return;
     state.addMonitorDraft = { channelEvents: {} };
-    let groupOptsHtml = "<option value=\"services\" selected>服务</option><option value=\"homelab\">家庭实验室</option><option value=\"bookmarks\">书签</option>";
+    const localizeDef = function (s) {
+      return (window.PortalI18n && typeof window.PortalI18n.localizeDefaultText === "function") ? window.PortalI18n.localizeDefaultText(s) : s;
+    };
+    let groupOptsHtml = "<option value=\"services\" selected>" + esc(tx("服务", "Services")) + "</option><option value=\"homelab\">" + esc(tx("家庭实验室", "Homelab")) + "</option><option value=\"bookmarks\">" + esc(tx("书签", "Bookmarks")) + "</option>";
     if (window.PortalConfig && typeof window.PortalConfig.get === "function") {
       const cfg = window.PortalConfig.get();
       const cfgGroups = (cfg && Array.isArray(cfg.groups) ? cfg.groups : []).filter(function (g) { return g && g.id && !g.hidden && g.id !== "collab"; });
       if (cfgGroups.length > 0) {
         groupOptsHtml = cfgGroups.map(function (g, idx) {
           const sel = (g.id === "ops" || (idx === 0 && !cfgGroups.some(function (x) { return x.id === "ops"; }))) ? " selected" : "";
-          return "<option value=\"" + esc(g.id) + "\"" + sel + ">" + esc(g.label || g.id) + "</option>";
+          return "<option value=\"" + esc(g.id) + "\"" + sel + ">" + esc(localizeDef(g.label || g.id)) + "</option>";
         }).join("");
       }
     }
-    const intOpts = INTERVAL_PRESETS.map(function (p) {
+    const intOpts = getIntervalPresets().map(function (p) {
       return "<option value=\"" + p.sec + "\"" + (p.sec === 300 ? " selected" : "") + ">" + esc(p.label) + "</option>";
     }).join("");
     const presetChips = STATUS_CODE_PRESETS.map(function (p) {
@@ -1010,23 +1034,23 @@
     }).join("");
     host.innerHTML =
       "<div class=\"portal-modal-backdrop\" data-modal-backdrop=\"1\">" +
-        "<div class=\"portal-modal\" role=\"dialog\" aria-modal=\"true\" aria-label=\"新增自定义监控\">" +
-          "<div class=\"portal-modal-head\"><span class=\"portal-modal-title\">+ 新增自定义监控</span><button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">关闭</button></div>" +
+        "<div class=\"portal-modal\" role=\"dialog\" aria-modal=\"true\" aria-label=\"" + esc(t("mon.addAria", null, "新增自定义监控")) + "\">" +
+          "<div class=\"portal-modal-head\"><span class=\"portal-modal-title\">" + esc(t("mon.addTitle", null, "+ 新增自定义监控")) + "</span><button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">" + esc(t("common.close", null, "关闭")) + "</button></div>" +
           "<div class=\"mon-form-grid\">" +
-            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-name\">服务名称 *</label><input id=\"add-mon-name\" class=\"sheet-input\" type=\"text\" maxlength=\"60\" placeholder=\"例如：内网 API 网关\"></div>" +
-            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-url\">探测目标 URL / host:port *</label><input id=\"add-mon-url\" class=\"sheet-input\" type=\"text\" placeholder=\"https://status.example.com/health 或 100.64.0.1:5432（TCP 自动补全 tcp://）\"></div>" +
-            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-type\">协议类型</label><select id=\"add-mon-type\" class=\"param-select\"><option value=\"http\" selected>HTTP / HTTPS</option><option value=\"tcp\">TCP 端口</option></select></div>" +
-            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-group\">所属分组</label><select id=\"add-mon-group\" class=\"param-select\">" + groupOptsHtml + "</select></div>" +
-            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-host\">主机标识（可选）</label><input id=\"add-mon-host\" class=\"sheet-input\" type=\"text\" placeholder=\"自动提取或自定义\"></div>" +
-            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-interval\">探测频率</label><select id=\"add-mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
-            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-desc\">简短描述（可选）</label><input id=\"add-mon-desc\" class=\"sheet-input\" type=\"text\" maxlength=\"120\" placeholder=\"卡片副标题说明\"></div>" +
-            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-codes\">正常状态码</label><input id=\"add-mon-codes\" class=\"sheet-input\" type=\"text\" value=\"200-399\"><div class=\"mon-preset-chips\">" + presetChips + "</div></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-name\">" + esc(tx("服务名称 *", "Service Name *")) + "</label><input id=\"add-mon-name\" class=\"sheet-input\" type=\"text\" maxlength=\"60\" placeholder=\"" + esc(tx("例如：内网 API 网关", "e.g. Internal API Gateway")) + "\"></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-url\">" + esc(tx("探测目标 URL / host:port *", "Target URL / host:port *")) + "</label><input id=\"add-mon-url\" class=\"sheet-input\" type=\"text\" placeholder=\"" + esc(tx("https://status.example.com/health 或 100.64.0.1:5432（TCP 自动补全 tcp://）", "https://status.example.com/health or 100.64.0.1:5432 (auto tcp://)")) + "\"></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-type\">" + esc(tx("协议类型", "Protocol")) + "</label><select id=\"add-mon-type\" class=\"param-select\"><option value=\"http\" selected>HTTP / HTTPS</option><option value=\"tcp\">" + esc(tx("TCP 端口", "TCP Port")) + "</option></select></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-group\">" + esc(tx("所属分组", "Group")) + "</label><select id=\"add-mon-group\" class=\"param-select\">" + groupOptsHtml + "</select></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-host\">" + esc(tx("主机标识（可选）", "Host Label (optional)")) + "</label><input id=\"add-mon-host\" class=\"sheet-input\" type=\"text\" placeholder=\"" + esc(tx("自动提取或自定义", "Auto-detected or custom")) + "\"></div>" +
+            "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-interval\">" + esc(tx("探测频率", "Probe Interval")) + "</label><select id=\"add-mon-interval\" class=\"param-select\">" + intOpts + "</select></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-desc\">" + esc(tx("简短描述（可选）", "Short Description (optional)")) + "</label><input id=\"add-mon-desc\" class=\"sheet-input\" type=\"text\" maxlength=\"120\" placeholder=\"" + esc(tx("卡片副标题说明", "Card subtitle")) + "\"></div>" +
+            "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-codes\">" + esc(tx("正常状态码", "Accepted Status Codes")) + "</label><input id=\"add-mon-codes\" class=\"sheet-input\" type=\"text\" value=\"200-399\"><div class=\"mon-preset-chips\">" + presetChips + "</div></div>" +
             "<div class=\"sheet-field full\" id=\"add-mon-channels\">" + buildAddMonitorChannelsHtml() + "</div>" +
           "</div>" +
           "<div id=\"add-mon-error\" class=\"sheet-edit-error hidden\"></div>" +
           "<div class=\"portal-modal-foot\">" +
-            "<button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">取消</button>" +
-            "<button id=\"btn-submit-add-monitor\" class=\"btn btn-sm btn-primary\" type=\"button\" data-add-mon-submit=\"1\">创建并开始探测</button>" +
+            "<button class=\"btn btn-sm\" type=\"button\" data-modal-close=\"1\">" + esc(t("common.cancel", null, "取消")) + "</button>" +
+            "<button id=\"btn-submit-add-monitor\" class=\"btn btn-sm btn-primary\" type=\"button\" data-add-mon-submit=\"1\">" + esc(t("mon.createAndProbe", null, "创建并开始探测")) + "</button>" +
           "</div>" +
         "</div>" +
       "</div>";
@@ -1053,14 +1077,14 @@
       return { id: cid, events: normalizeChannelEvents(draftChEvents[cid]) };
     }).filter(function (entry) { return entry.events.length > 0; });
     if (!name || !url) {
-      if (errEl) { errEl.textContent = "请填写服务名称和探测目标地址"; errEl.classList.remove("hidden"); }
+      if (errEl) { errEl.textContent = tx("请填写服务名称和探测目标地址", "Please enter both service name and target URL."); errEl.classList.remove("hidden"); }
       return;
     }
     if (type === "tcp" && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
       url = "tcp://" + url;
     }
     if (errEl) errEl.classList.add("hidden");
-    if (btn) { btn.disabled = true; btn.textContent = "创建中..."; }
+    if (btn) { btn.disabled = true; btn.textContent = t("mon.creating", null, "创建中..."); }
     try {
       const payload = {
         name: name, url: url, type: type, group: group, intervalSec: intervalSec,
@@ -1099,14 +1123,14 @@
       closeAddMonitorModal();
       if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
       if (bindError) {
-        toast("已新增监控：" + data.monitor.name + "，但通知渠道订阅更新失败：" + (bindError.message || "网络异常"));
+        toast(tx("已新增监控：{name}，但通知渠道订阅更新失败：{err}", "Monitor added: {name}, but channel subscription failed: {err}", { name: data.monitor.name, err: bindError.message || t("common.networkError", null, "网络异常") }));
       } else {
-        toast("已新增监控：" + data.monitor.name);
+        toast(tx("已新增监控：{name}", "Monitor added: {name}", { name: data.monitor.name }));
       }
     } catch (e) {
-      if (errEl) { errEl.textContent = e.message || "创建失败"; errEl.classList.remove("hidden"); }
+      if (errEl) { errEl.textContent = e.message || tx("创建失败", "Creation failed"); errEl.classList.remove("hidden"); }
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "创建并开始探测"; }
+      if (btn) { btn.disabled = false; btn.textContent = t("mon.createAndProbe", null, "创建并开始探测"); }
     }
   }
 
@@ -1156,13 +1180,13 @@
     if (!badge) return;
     badge.classList.remove("hidden", "ok", "warn", "paused");
     if (enabled > 0) {
-      badge.textContent = enabled + " 个渠道";
+      badge.textContent = t("mon.channelsBadge", { count: enabled }, enabled + " 个渠道");
       badge.classList.add("ok");
     } else if (total > 0) {
-      badge.textContent = "已停用";
+      badge.textContent = t("common.disabled", null, "已停用");
       badge.classList.add("paused");
     } else {
-      badge.textContent = "未配置";
+      badge.textContent = t("common.unconfigured", null, "未配置");
       badge.classList.add("warn");
     }
   }
@@ -1283,8 +1307,8 @@
             } else {
               notifyLiveStatusChange({ id: d.monitorId, name: d.name, host: d.host, tier: d.tier, state: d.to, lastError: d.error || null });
             }
-            if (d.to === "down") toast("⚠ 服务不可达：" + (d.name || d.monitorId) + (d.error ? " · " + d.error : ""));
-            else if (d.from === "down" && d.to === "up") toast("✅ 服务已恢复：" + (d.name || d.monitorId));
+            if (d.to === "down") toast(tx("⚠ 服务不可达：", "⚠ Service unreachable: ") + (d.name || d.monitorId) + (d.error ? " · " + d.error : ""));
+            else if (d.from === "down" && d.to === "up") toast(tx("✅ 服务已恢复：", "✅ Service recovered: ") + (d.name || d.monitorId));
             if (window.PortalOpsViews) window.PortalOpsViews.onOverviewUpdated("incidents");
           }
         } catch (_) {}
@@ -1528,7 +1552,7 @@
         const mins = Number(maintBtn.getAttribute("data-mon-maint"));
         const id = maintBtn.getAttribute("data-mon-id");
         const until = mins > 0 ? new Date(Date.now() + mins * 60000).toISOString() : null;
-        patchMonitorConfig(id, { maintenanceUntil: until }, mins > 0 ? ("已开启维护静音 " + mins + " 分钟") : "已取消维护静音");
+        patchMonitorConfig(id, { maintenanceUntil: until }, mins > 0 ? tx("已开启维护静音 {m} 分钟", "Maintenance muted for {m} min", { m: mins }) : tx("已取消维护静音", "Maintenance mute cleared"));
         return;
       }
       const delBtn = e.target && e.target.closest ? e.target.closest("[data-mon-delete]") : null;
@@ -1536,11 +1560,11 @@
         const id = delBtn.getAttribute("data-mon-delete");
         if (!delBtn.classList.contains("btn-confirming")) {
           delBtn.classList.add("btn-confirming");
-          delBtn.textContent = "再次点击确认删除";
+          delBtn.textContent = t("mon.confirmDelete", null, "再次点击确认删除");
           setTimeout(function () {
             if (delBtn.classList.contains("btn-confirming")) {
               delBtn.classList.remove("btn-confirming");
-              delBtn.textContent = "🗑 删除自定义监控";
+              delBtn.textContent = t("mon.deleteCustom", null, "🗑 删除自定义监控");
             }
           }, 3500);
           return;
@@ -1572,6 +1596,18 @@
       }
       connectSse();
     });
+    if (window.PortalI18n && typeof window.PortalI18n.subscribe === "function") {
+      window.PortalI18n.subscribe(function () {
+        patchAllCards();
+        if (state.channelsLoaded) updateChannelsBadgeFromState();
+        if (state.activeSheetSvcId) {
+          hydrateSheetOverview(state.activeSheetSvcId);
+          if (state.activeSheetTab === "monitor" && !state.policyDirty) {
+            renderSheetPolicyPane(state.activeSheetSvcId);
+          }
+        }
+      });
+    }
   }
 
   window.PortalMonitor = {
