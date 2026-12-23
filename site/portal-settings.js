@@ -62,7 +62,13 @@
     if (!p || !p.id) return p;
     const id = p.id;
     const known = ["starter", "minimal-nav", "homelab-monitor", "full-ops"].indexOf(id) >= 0;
-    if (!known) return p;
+    if (!known) {
+      return Object.assign({}, p, {
+        name: p.name || id,
+        badge: p.badge || "",
+        desc: p.desc || ""
+      });
+    }
     return Object.assign({}, p, {
       name: i18nT("preset." + id + ".name", null, p.name || id),
       badge: i18nT("preset." + id + ".badge", null, p.badge || ""),
@@ -77,9 +83,21 @@
   }
   const FALLBACK_PRESETS = getFallbackPresets();
 
-  function getModuleGroups() {
-    return [
+  function resolveLocalizedField(val, fallbackEn) {
+    if (typeof val === "function") {
+      try { return String(val() || ""); } catch (_) { return ""; }
+    }
+    if (val && typeof val === "object") {
+      return tx(String(val.zh || val.en || ""), String(val.en || val.zh || ""));
+    }
+    const zh = String(val || "");
+    return fallbackEn ? tx(zh, String(fallbackEn)) : zh;
+  }
+
+  function getModuleGroups(rt) {
+    const groups = [
       {
+        id: "core",
         title: tx("核心展示与探活", "Core Dashboard & Probes"),
         items: [
           { key: "liveProbes", title: tx("实时服务探活", "Live Service Probes"), desc: tx("显示卡片在线圆点、延迟角标与 Hero 顶部状态条", "Show live status dots, latency badges, and Hero status pill") },
@@ -89,6 +107,7 @@
         ]
       },
       {
+        id: "monitoring",
         title: tx("监控与告警生态", "Monitoring & Alerting"),
         items: [
           { key: "customMonitors", title: tx("自定义 HTTP / TCP 监控", "Custom HTTP / TCP Monitors"), desc: tx("允许创建和管理自定义探活监控卡片与心跳历史", "Create and manage custom probe cards with heartbeat history") },
@@ -97,6 +116,7 @@
         ]
       },
       {
+        id: "ops",
         title: tx("控制平面与运维控制台", "Control Plane & Ops Console"),
         items: [
           { key: "controlPlaneViews", title: tx("控制平面视图", "Control Plane Views"), desc: tx("启用容器概览、计划任务与告警事件子视图", "Enable Containers, Scheduled Tasks, and Incidents views") },
@@ -104,6 +124,44 @@
         ]
       }
     ];
+    const extMods = (typeof window !== "undefined" && window.PortalExtensions && typeof window.PortalExtensions.getExtraModules === "function")
+      ? window.PortalExtensions.getExtraModules()
+      : [];
+    if (!Array.isArray(extMods) || extMods.length === 0) return groups;
+    const seenKeys = new Set();
+    groups.forEach(function (g) { g.items.forEach(function (it) { seenKeys.add(it.key); }); });
+    const caps = (rt && rt.capabilities && typeof rt.capabilities === "object") ? rt.capabilities : {};
+    const extraGroupsByKey = new Map();
+    extMods.forEach(function (mod) {
+      if (!mod || typeof mod !== "object" || typeof mod.key !== "string") return;
+      const key = mod.key.trim();
+      if (!key || seenKeys.has(key)) return;
+      if (mod.requiresCap && !caps[mod.requiresCap] && !mod.showWhenCapUnavailable) return;
+      seenKeys.add(key);
+      const item = {
+        key: key,
+        title: resolveLocalizedField(mod.title || key, mod.titleEn),
+        desc: resolveLocalizedField(mod.desc || "", mod.descEn),
+        requiresCap: mod.requiresCap || ""
+      };
+      const targetGroup = mod.group ? groups.find(function (g) { return g.id === mod.group || g.title === mod.group; }) : null;
+      if (targetGroup) {
+        targetGroup.items.push(item);
+      } else {
+        const grpKey = String(mod.group || "__extensions__");
+        let grp = extraGroupsByKey.get(grpKey);
+        if (!grp) {
+          const grpTitle = mod.groupTitle
+            ? resolveLocalizedField(mod.groupTitle, mod.groupTitleEn)
+            : (mod.group ? String(mod.group) : tx("扩展模块", "Extension Modules"));
+          grp = { id: grpKey, title: grpTitle, items: [] };
+          extraGroupsByKey.set(grpKey, grp);
+          groups.push(grp);
+        }
+        grp.items.push(item);
+      }
+    });
+    return groups;
   }
 
   const CHANNEL_TYPE_META = {
@@ -1030,7 +1088,7 @@
       );
     }).join("");
 
-    const groupsHtml = getModuleGroups().map(function (grp) {
+    const groupsHtml = getModuleGroups(rt).map(function (grp) {
       const cards = grp.items.map(function (it) {
         const on = Boolean(cfg.modules && cfg.modules[it.key]);
         const capUnavailable = Boolean(it.requiresCap && rt && rt.capabilities && rt.capabilities[it.requiresCap] === false);
@@ -2650,7 +2708,7 @@
     const host = getOnboardHostEl();
     if (!host) return;
     if (!state.onboardOpen) { host.innerHTML = ""; return; }
-    const onboardPresets = getFallbackPresets();
+    const onboardPresets = (Array.isArray(state.presets) && state.presets.length ? state.presets.map(localizePreset) : getFallbackPresets());
     if (!onboardPresets.some(function (p) { return p.id === state.onboardPreset; })) {
       state.onboardPreset = onboardPresets[0] ? onboardPresets[0].id : "homelab-monitor";
     }
@@ -4830,6 +4888,8 @@
       if (eventType === "channels" && detail && Array.isArray(detail.items)) {
         state.channels = detail.items;
         if (state.open && state.tab === "monitor") render();
+      } else if (eventType === "extensions" && state.open && state.tab === "modules") {
+        render();
       } else if (eventType === "config" && state.open && !state.siteDirty) {
         initSiteDraft();
         if (!state.integrationsDirty) initIntegrationsDraft();

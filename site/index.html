@@ -452,9 +452,11 @@
       .search-box { flex: 1 1 100%; }
       .svc-grid { grid-template-columns: 1fr; }
     }
+    #portal-extension-panels:empty, #hero-extension-widgets:empty { display: none; }
   </style>
   <link rel="stylesheet" href="/portal-ui.css?v=2">
   <link rel="stylesheet" href="/portal-settings.css?v=1">
+  <!-- PORTAL_OVERLAY_HEAD -->
 </head>
 <body>
   <div class="wrap">
@@ -495,6 +497,7 @@
       <div id="global-mute-banner" class="global-mute-banner hidden"></div>
       <div id="telemetry" class="telemetry-grid"></div>
       <div id="host-detail-panel" class="host-detail-panel hidden"></div>
+      <div id="hero-extension-widgets" class="hero-ext-widgets"></div>
       <div id="alerts" class="alerts-wrap"></div>
     </section>
 
@@ -509,6 +512,7 @@
     <main id="pane-services" class="view-pane"></main>
     <section id="pane-ops-views" class="view-pane hidden" aria-label="控制平面视图" data-i18n-aria-label="nav.opsViewsAria"></section>
     <main id="pane-console" class="view-pane hidden"></main>
+    <div id="portal-extension-panels"></div>
   </div>
 
   <section id="runner-drawer" class="terminal-drawer glass" aria-live="polite">
@@ -663,20 +667,21 @@ const ICON_BG_SWATCHES = [
 ];
 const ICON_EMOJI_PICKS = ['🤖', '🚀', '🔐', '📚', '🎬', '📊', '🖥️', '🌐', '⚡', '🛠️'];
 
-const SERVICES = [];
+const __OV = (typeof window !== 'undefined' && window.__PORTAL_OVERLAY__ && typeof window.__PORTAL_OVERLAY__ === 'object') ? window.__PORTAL_OVERLAY__ : {};
+const SERVICES = Array.isArray(__OV.services) ? __OV.services : [];
 
 // 5. Ops Console Catalog (driven dynamically by PortalConfig)
-const CMD_CATS = [
-  { id: 'all', label: '全部指令' }
-];
+const CMD_CATS = (Array.isArray(__OV.cmdCats) && __OV.cmdCats.length > 0)
+  ? __OV.cmdCats
+  : [{ id: 'all', label: '全部指令' }];
 
-const QUICK_ACTIONS = [];
+const QUICK_ACTIONS = Array.isArray(__OV.quickActions) ? __OV.quickActions : [];
 
-const COMMANDS = [];
+const COMMANDS = Array.isArray(__OV.commands) ? __OV.commands : [];
 
-const TTY_CHEATS = [];
+const TTY_CHEATS = Array.isArray(__OV.ttyCheats) ? __OV.ttyCheats : [];
 
-const CONTAINERS = [];
+const CONTAINERS = Array.isArray(__OV.containers) ? __OV.containers : [];
 
 // 6. State & Rendering
 let activeView = 'services';
@@ -1309,11 +1314,13 @@ function renderServices() {
   if (pc && typeof pc.getVisibleGroups === 'function') {
     groups = pc.getVisibleGroups(allSvcs);
   } else {
-    groups = [
-      { id: 'services', title: i18nLocalizeDefault('服务') },
-      { id: 'homelab', title: i18nLocalizeDefault('家庭实验室') },
-      { id: 'bookmarks', title: i18nLocalizeDefault('书签') }
-    ];
+    groups = (Array.isArray(__OV.defaultGroups) && __OV.defaultGroups.length > 0)
+      ? __OV.defaultGroups.map(g => ({ id: g.id, title: i18nLocalizeDefault(g.label || g.title || g.id) }))
+      : [
+          { id: 'services', title: i18nLocalizeDefault('服务') },
+          { id: 'homelab', title: i18nLocalizeDefault('家庭实验室') },
+          { id: 'bookmarks', title: i18nLocalizeDefault('书签') }
+        ];
     if (collabServices.length > 0) {
       groups.push({ id: 'collab', title: i18nLocalizeDefault('共享服务') });
     }
@@ -1336,7 +1343,9 @@ function renderServices() {
       const hbHtml = (!isBookmark && showLiveProbes && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.buildCardHeartbeatRowHtml === 'function')
         ? window.PortalMonitor.buildCardHeartbeatRowHtml(s.id)
         : '';
-      const hsStripHtml = '';
+      const cardExtraHtml = (typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.renderCardExtra === 'function')
+        ? (window.PortalExtensions.renderCardExtra(s) || '')
+        : '';
       const urlCls = 'svc-host svc-url' + (eff.hasUrlOverride ? ' is-custom-url' : '');
       const urlDot = eff.hasUrlOverride ? '<span class="svc-url-dot" aria-hidden="true"></span>' : '';
       const cardCls = 'svc-card' + (isBookmark ? ' is-bookmark' : '');
@@ -1354,7 +1363,7 @@ function renderServices() {
             hbHtml +
           '</div>' +
         '</a>' +
-        hsStripHtml +
+        cardExtraHtml +
         '<button class="info-btn" type="button" data-info="' + esc(s.id) + '" title="' + (isBookmark ? '查看或编辑书签' : '查看服务说明、监控策略与快捷操作') + '">i</button>' +
       '</div>';
     }).join('');
@@ -1907,7 +1916,7 @@ function openSheet(svcId, opts) {
   backdropEl.classList.add('open');
   sheetEl.setAttribute('aria-hidden', 'false');
   if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.onSheetOpened === 'function') {
-    window.PortalMonitor.onSheetOpened(s.id, activeTab);
+    window.PortalMonitor.onSheetOpened(s.id, activeTab, s);
   }
   syncLoadedFavicons(document.getElementById('sheet-icon-preview'));
   if (sheetEditMode) {
@@ -2657,7 +2666,11 @@ function renderHeroSummary() {
   const collabOnline = live ? (live.collabOnline || 0) : 0;
   const collabSourceError = isCollabSourceError(live);
   const snapshotAgeMs = d && d.checked_at ? (Date.now() - Date.parse(d.checked_at)) : null;
-    const snapshotStale = snapshotAgeMs !== null && snapshotAgeMs > (6.5 * 3600 * 1000);
+  const defaultStaleMs = 6.5 * 3600 * 1000;
+  const staleThresholdMs = (typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.getStaleThresholdMs === 'function')
+    ? (window.PortalExtensions.getStaleThresholdMs(defaultStaleMs) ?? defaultStaleMs)
+    : defaultStaleMs;
+  const snapshotStale = snapshotAgeMs !== null && snapshotAgeMs > staleThresholdMs;
 
   const pillState = computeHeroPillState(live, d, liveStatusError, snapshotStale);
   pill.className = pillState.className;
@@ -2826,6 +2839,13 @@ function renderHeroSummary() {
       wrap.innerHTML = buildDynamicBackupCard(latestBackupStatus);
       if (wrap.firstChild) telEl.appendChild(wrap.firstChild);
     }
+  }
+  const heroExtEl = document.getElementById('hero-extension-widgets');
+  if (heroExtEl) {
+    const heroWidgetHtml = (typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.renderHeroWidget === 'function')
+      ? (window.PortalExtensions.renderHeroWidget({ health: d, live: live, beszel: latestBeszelHosts, backup: latestBackupStatus, watchdog: watchdogSchedule, snapshotStale: snapshotStale }) || '')
+      : '';
+    if (heroExtEl.innerHTML !== heroWidgetHtml) heroExtEl.innerHTML = heroWidgetHtml;
   }
   updateServiceDots();
 }
@@ -3807,6 +3827,7 @@ if (typeof window !== 'undefined') {
     getBuiltinServices: function () { return SERVICES.slice(); },
     getBuiltinCommands: function () { return COMMANDS.slice(); },
     renderServices: renderServices,
+    renderHeroSummary: renderHeroSummary,
     renderConsole: renderConsole,
     renderSubFilters: renderSubFilters,
     applyFilters: applyFilters,
@@ -3836,5 +3857,6 @@ if (typeof window !== 'undefined') {
 <script defer src="/portal-monitor.js?v=2"></script>
 <script defer src="/portal-ops-views.js?v=1"></script>
 <script defer src="/portal-settings.js?v=1"></script>
+<!-- PORTAL_OVERLAY_SCRIPTS -->
 </body>
 </html>

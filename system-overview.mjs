@@ -144,13 +144,13 @@ function hasDrift(host, rule) {
   return nano !== Math.round(Number(rule.cpus) * 1e9);
 }
 
-async function configuredDocker(docker, dataDir, healthLogsDir) {
+async function configuredDocker(docker, defaultLimitsFile, healthLogsDir) {
   if (!docker.enabled) return { ...dockerOverview([], '', []), engineUp: false };
   const raw = await dockerContainers(docker.apiUrl);
   const view = dockerOverview(raw, '', []);
   if (docker.limitsMode === 'disabled') return view;
   const rules = docker.limitsMode === 'config' ? docker.limits.filter(r => r.enabled)
-    : (await dockerLimits(docker, join(dataDir, 'docker-limits.yaml'))).effectiveRules;
+    : (await dockerLimits(docker, defaultLimitsFile)).effectiveRules;
   if (!rules.length) return view;
   const matches = rules.map(rule => rule.matchType === 'regex' ? new RegExp(rule.name) : rule.name);
   let snapshot = [];
@@ -198,8 +198,16 @@ export function adaptivePoll(refresh, isActive, activeMs, idleMs) {
 
 export function createOverviews({ emit = () => {}, healthLogsDir = logs, isActive = () => true,
   getIntegrations = () => ({ docker: { enabled: false } }), dataDir = runtimeDir,
-  docker = () => configuredDocker(getIntegrations().docker, dataDir, healthLogsDir),
-  tasks = () => loadTasks(getIntegrations?.().tasks),
+  defaultLimitsFile = join(dataDir, 'docker-limits.yaml'), defaultTaskPrefixes = [], fallbackDockerLoader,
+  docker = () => {
+    const config = getIntegrations().docker;
+    if (!config.enabled && fallbackDockerLoader) return fallbackDockerLoader();
+    return configuredDocker(config, defaultLimitsFile, healthLogsDir);
+  },
+  tasks = () => {
+    const config = getIntegrations().tasks;
+    return loadTasks({ ...config, prefixes: config?.prefixes?.length ? config.prefixes : defaultTaskPrefixes });
+  },
   watchFile = join(healthLogsDir, 'last-service-watch.json') } = {}) {
   const timers = [];
   let cache = {}, inflight = {}, watch, mtime;

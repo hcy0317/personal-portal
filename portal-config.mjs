@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { iconBackground, persist, readPrefs, replacePrefs, update } from './card-prefs.mjs';
-import { PROFILES, resolvePortalRuntime, checkMutationCsrf } from './portal-runtime.mjs';
+import { isValidProfile, registerRuntimeProfile, resolvePortalRuntime, checkMutationCsrf } from './portal-runtime.mjs';
 import { supportedTypes, sanitizeChannels } from './portal-channels.mjs';
 import { target } from './monitor-engine.mjs';
 import { validMemory } from './portal-integrations.mjs';
@@ -19,7 +19,19 @@ export const PRESETS = [
   ['full-ops', '完整运维', '启用全部运维模块', '🛠️', modules, { defaultMode: 'ops', showHero: true }],
 ].map(([id, name, desc, badge, enabled, defaultSitePatch]) => ({ id, name, desc, badge, modules: flags(enabled), defaultSitePatch }));
 
-export function createDefaultConfig(profile = 'starter') {
+const factories = new Map();
+export function registerProfile(name, factory, { reservedCategoryIds = [] } = {}) {
+  if (typeof factory !== 'function') throw TypeError('Invalid profile factory');
+  registerRuntimeProfile(name);
+  factories.set(name, { factory, reservedCategoryIds: [...reservedCategoryIds] });
+}
+
+export function registerPreset(preset) {
+  const index = PRESETS.findIndex(p => p.id === preset.id);
+  if (index < 0) PRESETS.push(preset); else PRESETS[index] = preset;
+}
+
+export function createDefaultConfig(profile = 'starter', ctx = {}) {
   const groups = [['services','服务','🧩'],['homelab','家庭实验室','🏠'],['bookmarks','书签','⭐']];
   const config = { version: 1, profile, updatedAt: null,
     site: { title: 'Personal Portal', shortTitle: 'Portal', subtitle: '我的服务与书签', networkBadge: '', logoEmoji: '🧭',
@@ -45,7 +57,7 @@ export function createDefaultConfig(profile = 'starter') {
       hindsight: { enabled: false, apiUrl: 'http://127.0.0.1:8888', configDir: '', containerName: 'hindsight' },
     },
     notifications: { channels: [] }, onboarding: { completed: false, dismissed: false }, extensions: [] };
-  return config;
+  return factories.get(profile)?.factory(config, { ...ctx, profile }) ?? config;
 }
 
 function check(ok, message = '无效的门户配置', statusCode = 400) {
@@ -143,7 +155,7 @@ function validateIntegrations(settings, defaults) {
 const choices = { theme: ['dark','light','system'], density: ['compact','comfortable','spacious'], gridColumns: ['auto',2,3,4],
   defaultMode: ['portal','ops'], defaultView: ['services','console'], locale: ['auto','zh-CN','en-US'] };
 const customId = /^custom:[a-z0-9][a-z0-9_-]{0,47}$/;
-function validateOpsConsole(ops, defaults) {
+function validateOpsConsole(ops, defaults, reserved) {
   fields(ops, Object.keys(defaults));
   bool(ops.hideAllBuiltins);
   list(ops.categories, 24, true);
@@ -152,7 +164,7 @@ function validateOpsConsole(ops, defaults) {
   const category = key => check(categories.has(key), '无效指令分类');
   for (const c of ops.categories) {
     fields(c, ['id','label','icon','order','hidden']);
-    check(/^[a-z0-9][a-z0-9_-]{0,31}$/.test(c.id) && c.id !== 'all', '无效分类 ID');
+    check(/^[a-z0-9][a-z0-9_-]{0,31}$/.test(c.id) && !reserved.has(c.id), '无效分类 ID');
     text(c.label, 32, true); text(c.icon, 16); check(Number.isFinite(c.order)); bool(c.hidden);
   }
   function builtin(key) { id(key); check(/^[a-z0-9][a-z0-9_-]*$/.test(key), '无效内置指令 ID'); }
@@ -227,12 +239,13 @@ function migrateLocale(config) {
   return { ...config, site: { ...config.site, locale: normalized } };
 }
 
-export function validatePortalConfig(input) {
-  safe(input); check(object(input) && PROFILES.includes(input.profile) && input.version === 1);
-  const defaults = createDefaultConfig(input.profile);
+export function validatePortalConfig(input, ctx = {}) {
+  safe(input); check(object(input) && isValidProfile(input.profile) && input.version === 1);
+  const defaults = createDefaultConfig(input.profile, ctx);
   fields(input, Object.keys(defaults));
   const c = merge(defaults, structuredClone(input));
-  validateOpsConsole(c.opsConsole, defaults.opsConsole);
+  const reserved = new Set(['all', ...(ctx.reservedCategoryIds ?? []), ...(factories.get(input.profile)?.reservedCategoryIds ?? [])]);
+  validateOpsConsole(c.opsConsole, defaults.opsConsole, reserved);
   validateIntegrations(c.integrations, defaults.integrations);
   const { site, cards, telemetry, collab } = c;
   check(c.updatedAt === null || typeof c.updatedAt === 'string' && Number.isFinite(Date.parse(c.updatedAt)));
@@ -277,12 +290,14 @@ export function validatePortalConfig(input) {
   list(telemetry.hosts, 12, true);
   for (const h of telemetry.hosts) {
     const sshFields = ['sshTarget','sshUser','sshPort','sshKeyPath','sshStrictHostKey'];
-    fields(h, ['id','label','type','enabled',...sshFields,'disks','gpu','winNetStream']);
+    fields(h, ['id','label','type','enabled',...sshFields,'disks','gpu','winNetStream','useWinNetStream','sshConnectTimeout','sshAliveInterval']);
     text(h.label, 80, true); bool(h.enabled); check(['local','ssh'].includes(h.type) && /^[a-zA-Z0-9._-]+$/.test(h.id));
     if (h.type === 'ssh' || sshFields.some(key => key in h)) Object.assign(h, normalizeSshHost(h));
     if ('disks' in h) { list(h.disks, 20); h.disks.forEach(d => { text(d, 256, true); check(!/^[\\/]{2}/.test(d)); }); }
     if ('gpu' in h) check([true,false,'auto'].includes(h.gpu));
     if ('winNetStream' in h) bool(h.winNetStream);
+    if ('useWinNetStream' in h) bool(h.useWinNetStream);
+    for (const key of ['sshConnectTimeout','sshAliveInterval']) if (key in h) check(Number.isSafeInteger(h[key]) && h[key] >= 0);
   }
   bool(collab.enabled); check(['disabled','file','inline'].includes(collab.mode)); text(collab.filePath, 512);
   check(typeof collab.inlineSites === 'string' && collab.inlineSites.length <= 65536);
@@ -305,22 +320,26 @@ function combine(a, b) {
   check(Array.isArray(b) && b.every(object));
   return [...new Map([...a, ...b].map(x => [x.id, x])).values()];
 }
-export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file = runtime.paths.configFile, profile = runtime.profile } = {}) {
+export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file = runtime.paths.configFile, profile = runtime.profile,
+  extraPresets = [], reservedCategoryIds = [] } = {}) {
+  const ctx = { runtime, reservedCategoryIds };
+  const validate = input => validatePortalConfig(input, ctx);
+  const presets = () => new Map([...PRESETS, ...extraPresets].map(p => [p.id, p]));
   let config, persisted = false, writes = Promise.resolve();
   try {
     const saved = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    config = validatePortalConfig(migrateLocale(saved)); persisted = true;
-  } catch (err) { if (!['ENOENT', 'EPERM', 'EACCES'].includes(err.code)) throw err; config = createDefaultConfig(profile); }
+    config = validate(migrateLocale(saved)); persisted = true;
+  } catch (err) { if (!['ENOENT', 'EPERM', 'EACCES'].includes(err.code)) throw err; config = createDefaultConfig(profile, ctx); }
   const get = () => structuredClone(config);
   function commit(change) {
     const result = writes.then(async () => {
-      const next = validatePortalConfig(change(get()));
+      const next = validate(change(get()));
       next.updatedAt = new Date().toISOString();
       await persist(file, next); config = next; persisted = true; return get();
     });
     writes = result.catch(() => {}); return result;
   }
-  return { get, isPersisted: () => persisted, getGroupIds: () => config.groups.map(g => g.id),
+  return { get, validate, isPersisted: () => persisted, getGroupIds: () => config.groups.map(g => g.id),
     replace: full => commit(() => full),
     patch: partial => commit(old => {
       check(object(partial)); safe(partial);
@@ -354,12 +373,13 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
       }
       return next;
     }),
+    listPresets: () => structuredClone([...presets().values()].filter(p => !(runtime.standalone === true && p.hiddenInStandalone === true))),
     applyPreset(presetId, { preserveSite = true, preserveCards = true } = {}) {
       return commit(old => {
-        const preset = PRESETS.find(p => p.id === presetId); check(preset, '无效预设');
+        const preset = presets().get(presetId); check(preset, '无效预设');
         bool(preserveSite); bool(preserveCards);
-        const next = createDefaultConfig();
-        next.modules = preset.modules; next.telemetry.enabled = preset.modules.telemetry;
+        const next = createDefaultConfig(preset.profile || 'starter', ctx);
+        next.modules = { ...next.modules, ...preset.modules }; next.telemetry.enabled = next.modules.telemetry;
         next.site = { ...(preserveSite ? old.site : next.site), ...preset.defaultSitePatch };
         if (preserveCards) { next.cards = old.cards; next.groups = old.groups; }
         next.onboarding.completed = true; next.notifications = old.notifications; next.extensions = old.extensions;
@@ -371,7 +391,7 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
       return { name: s.title, short_name: s.shortTitle || s.title, description: s.subtitle,
         ...(s.locale === 'auto' ? {} : { lang: s.locale }), start_url: '/', scope: '/',
         display: 'standalone', theme_color: s.accentColor, background_color: s.theme === 'light' ? '#ffffff' : '#0f172a',
-        icons: [
+        icons: s.faviconUrl && s.faviconUrl !== '/favicon.svg' ? [{ src: s.faviconUrl, sizes: 'any' }] : [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
@@ -397,7 +417,7 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
         for (const key of ['categories', 'customCommands']) next.opsConsole[key] = combine(config.opsConsole[key], next.opsConsole[key]);
         next.extensions = combine(config.extensions, next.extensions); next.telemetry.hosts = combine(config.telemetry.hosts, next.telemetry.hosts);
       }
-      const validated = validatePortalConfig(next);
+      const validated = validate(next);
       redactCommandHeaders(validated.opsConsole.customCommands, config.opsConsole.customCommands);
       return { ...bundle, config: validated };
     }
@@ -423,7 +443,7 @@ async function importBundle(body, { configStore, channelStore, monitors, runtime
   }
   if (channels != null) plan = channelStore.prepareImport(channels, mode);
   config.notifications.channels = channelStore.summary(plan?.items);
-  validatePortalConfig(config);
+  configStore.validate(config);
   const summary = { groups: groups.length, bookmarks: config.cards.bookmarks.length, customMonitors: rows?.length || 0,
     channels: plan?.items.length || 0, skippedRedactedSecrets: plan?.skipped || 0 };
   if (dryRun) return { dryRun, summary, config };
@@ -479,7 +499,7 @@ export async function handlePortalConfigRequest(req, res, deps) {
       const { authMode, standalone, capabilities } = runtime, config = current();
       return send({ config, persisted: store.isPersisted(), runtime: { profile: config.profile, authMode, standalone, capabilities } });
     }
-    if (sub === '/presets') return send({ activeProfile: store.get().profile, presets: PRESETS });
+    if (sub === '/presets') return send({ activeProfile: store.get().profile, presets: store.listPresets() });
     if (sub === '/config/export') {
       const includeSecrets = params.get('includeSecrets') === '1';
       check(!includeSecrets || checkMutationCsrf(req, runtime), '请求未通过安全校验', 403);

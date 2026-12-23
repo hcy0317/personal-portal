@@ -167,11 +167,41 @@
     return (cfg && cfg.telemetry && Array.isArray(cfg.telemetry.hosts)) ? cfg.telemetry.hosts : [];
   }
 
+  function getOverlayHostDefaults() {
+    const raw = (typeof window !== "undefined" && window.__PORTAL_OVERLAY__) ? window.__PORTAL_OVERLAY__.hostDefaults : null;
+    if (!raw || typeof raw !== "object") return { ids: [], map: {} };
+    const ids = [];
+    const map = {};
+    if (Array.isArray(raw)) {
+      raw.forEach(function (item) {
+        const id = typeof item === "string" ? item.trim() : (item && typeof item.id === "string" ? item.id.trim() : "");
+        if (!id || map[id]) return;
+        const label = (item && typeof item === "object" && typeof item.label === "string" && item.label.trim()) ? item.label.trim() : id;
+        ids.push(id);
+        map[id] = { id: id, label: label };
+      });
+    } else {
+      Object.keys(raw).forEach(function (key) {
+        const v = raw[key];
+        const id = (v && typeof v === "object" && typeof v.id === "string" && v.id.trim()) ? v.id.trim() : String(key || "").trim();
+        if (!id || map[id]) return;
+        const label = typeof v === "string" ? v.trim() : ((v && typeof v === "object" && typeof v.label === "string" && v.label.trim()) ? v.label.trim() : id);
+        ids.push(id);
+        map[id] = { id: id, label: label };
+      });
+    }
+    return { ids: ids, map: map };
+  }
+
   function getHostLabel(hostId, hostObj) {
     if (hostObj && hostObj.label) return hostObj.label;
     const cfgHosts = getConfiguredHosts();
     const matched = cfgHosts.find(function (h) { return h && h.id === hostId; });
     if (matched && matched.label) return matched.label;
+    const ovHosts = getOverlayHostDefaults();
+    if (ovHosts.map[hostId] && ovHosts.map[hostId].label) {
+      return ovHosts.map[hostId].label;
+    }
     if (HOST_DEFAULTS[hostId] && HOST_DEFAULTS[hostId].label) {
       return HOST_DEFAULTS[hostId].label;
     }
@@ -193,7 +223,11 @@
 
   function getHostOrder() {
     const keys = Object.keys(state.hosts);
-    const cfgEnabled = getConfiguredHosts().filter(function (h) { return h && h.id && h.enabled !== false; }).map(function (h) { return h.id; });
+    let cfgEnabled = getConfiguredHosts().filter(function (h) { return h && h.id && h.enabled !== false; }).map(function (h) { return h.id; });
+    if (cfgEnabled.length === 0) {
+      const ovIds = getOverlayHostDefaults().ids;
+      if (ovIds.length > 0) cfgEnabled = ovIds;
+    }
     if (keys.length > 0) {
       const ordered = [];
       cfgEnabled.forEach(function (id) { if (Object.prototype.hasOwnProperty.call(state.hosts, id) && !ordered.includes(id)) ordered.push(id); });
@@ -922,15 +956,14 @@
       return;
     }
     const hid = state.expandedHost;
-    const host = state.hosts[hid] || Object.assign({ status: "connecting", current: null, history: [] }, HOST_DEFAULTS[hid]);
+    const host = state.hosts[hid] || Object.assign({ id: hid, label: getHostLabel(hid, null), status: "connecting", current: null, history: [] }, HOST_DEFAULTS[hid]);
     const cur = host.current;
     const pts = filterHistoryByWindow(host && host.history ? host.history : []);
     const hasGpu = Boolean(cur && cur.gpu);
     panel.classList.remove("hidden");
 
     const tabsHtml = getHostOrder().map(function (id) {
-      const h = state.hosts[id] || HOST_DEFAULTS[id];
-      return "<button class=\"sub-pill" + (id === hid ? " active" : "") + "\" type=\"button\" data-expand-host-tab=\"" + id + "\">" + esc(localizeDefault((h && h.label) || id)) + "</button>";
+      return "<button class=\"sub-pill" + (id === hid ? " active" : "") + "\" type=\"button\" data-expand-host-tab=\"" + id + "\">" + esc(localizeDefault(getHostLabel(id, state.hosts[id]))) + "</button>";
     }).join("");
 
     const curLbl = t("charts.current", null, "当前");

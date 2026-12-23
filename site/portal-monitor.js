@@ -99,7 +99,9 @@
     sseBackoffMs: 1000,
     sseHadDisconnect: false,
     activeSheetSvcId: null,
-    activeSheetTab: "overview", // "overview" | "monitor" | "edit"
+    activeSheetSvc: null,
+    activeSheetExtTabs: [],
+    activeSheetTab: "overview", // "overview" | "monitor" | "edit" | custom ext tab
     policyDirty: false,
     policyDraft: null,
     policyRenderedSvcId: null,
@@ -770,27 +772,131 @@
     } catch (_) {}
   }
 
-  function onSheetOpened(svcId, initialTab) {
+  function resolveSheetService(svcId, svcArg) {
+    if (svcArg && typeof svcArg === "object") return svcArg;
+    if (svcId && typeof window !== "undefined" && window.__portalHooks && typeof window.__portalHooks.getAllServices === "function") {
+      try {
+        const list = window.__portalHooks.getAllServices();
+        if (Array.isArray(list)) {
+          const hit = list.find(function (x) { return x && x.id === svcId; });
+          if (hit) return hit;
+        }
+      } catch (_) {}
+    }
+    return svcId ? { id: svcId } : null;
+  }
+
+  function hydrateExtensionSheetPane(tabDef, pane, svc) {
+    if (!tabDef || !pane) return;
+    if (typeof tabDef.render === "function") {
+      try {
+        const html = tabDef.render(svc, pane);
+        if (typeof html === "string") pane.innerHTML = html;
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalMonitor] extension tab render failed", tabDef.id, err);
+        }
+      }
+    } else if (typeof tabDef.html === "string") {
+      pane.innerHTML = tabDef.html;
+    }
+    if (typeof tabDef.mount === "function") {
+      try {
+        tabDef.mount(pane, svc);
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalMonitor] extension tab mount failed", tabDef.id, err);
+        }
+      }
+    }
+  }
+
+  function renderExtensionSheetTabs(svc, activeTab) {
+    const extApi = (typeof window !== "undefined" && window.PortalExtensions) ? window.PortalExtensions : null;
+    const rawTabs = (extApi && typeof extApi.getSheetTabs === "function") ? extApi.getSheetTabs(svc) : [];
+    const builtinIds = new Set(["overview", "monitor", "edit"]);
+    const tabs = (Array.isArray(rawTabs) ? rawTabs : []).filter(function (tb) {
+      return tb && typeof tb === "object" && typeof tb.id === "string" && tb.id.trim() && !builtinIds.has(tb.id.trim());
+    });
+    state.activeSheetExtTabs = tabs;
+    if (tabs.length === 0) return;
+    const sheet = document.getElementById("service-sheet");
+    if (!sheet) return;
+    const tabsBar = sheet.querySelector(".sheet-tabs");
+    sheet.querySelectorAll("[data-ext-sheet-tab], [data-ext-sheet-pane]").forEach(function (el) {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+    tabs.forEach(function (tb) {
+      const tid = tb.id.trim();
+      const isActive = activeTab === tid;
+      if (tabsBar) {
+        const btn = document.createElement("button");
+        btn.className = "sheet-tab-btn" + (isActive ? " active" : "");
+        btn.type = "button";
+        btn.setAttribute("data-sheet-tab", tid);
+        btn.setAttribute("data-ext-sheet-tab", "1");
+        btn.textContent = String(tb.label || tid);
+        tabsBar.appendChild(btn);
+      }
+      const pane = document.createElement("div");
+      pane.id = "sheet-pane-ext-" + tid;
+      pane.className = "sheet-tab-pane" + (isActive ? "" : " hidden");
+      pane.setAttribute("data-ext-sheet-pane", tid);
+      pane.style.display = "flex";
+      pane.style.flexDirection = "column";
+      pane.style.gap = "12px";
+      sheet.appendChild(pane);
+      if (isActive) hydrateExtensionSheetPane(tb, pane, svc);
+    });
+  }
+
+  function emitSheetEvent(eventName, payload) {
+    if (typeof window !== "undefined" && window.PortalExtensions && typeof window.PortalExtensions.emit === "function") {
+      window.PortalExtensions.emit(eventName, payload);
+    }
+  }
+
+  function onSheetOpened(svcId, initialTab, svcArg) {
     if (state.activeSheetSvcId !== svcId) {
       clearPolicyDraft();
     }
+    const svc = resolveSheetService(svcId, svcArg);
     state.policyRenderedSvcId = null;
     state.activeSheetSvcId = svcId;
+    state.activeSheetSvc = svc;
     state.activeSheetTab = initialTab || "overview";
     hydrateSheetOverview(svcId);
     if (state.activeSheetTab === "monitor") renderSheetPolicyPane(svcId);
+    renderExtensionSheetTabs(svc, state.activeSheetTab);
     fetchSingleMonitor(svcId);
     loadChannels();
+    emitSheetEvent("sheet:open", {
+      svcId: svcId,
+      svc: svc,
+      tab: state.activeSheetTab,
+      sheet: document.getElementById("service-sheet")
+    });
   }
 
   function onSheetClosed() {
+    const prevSvcId = state.activeSheetSvcId;
+    const prevSvc = state.activeSheetSvc;
+    const prevTab = state.activeSheetTab;
     state.activeSheetSvcId = null;
+    state.activeSheetSvc = null;
+    state.activeSheetExtTabs = [];
     state.activeSheetTab = "overview";
     state.policyRenderedSvcId = null;
     clearPolicyDraft();
+    emitSheetEvent("sheet:close", {
+      svcId: prevSvcId,
+      svc: prevSvc,
+      tab: prevTab
+    });
   }
 
   function switchSheetTab(tab) {
+    const prevTab = state.activeSheetTab;
     if (state.activeSheetTab === "monitor" && state.policyDirty && state.activeSheetSvcId) {
       capturePolicyDraft(state.activeSheetSvcId);
     }
@@ -806,6 +912,12 @@
     if (pOverview) pOverview.classList.toggle("hidden", tab !== "overview");
     if (pMonitor) pMonitor.classList.toggle("hidden", tab !== "monitor");
     if (pEdit) pEdit.classList.toggle("hidden", tab !== "edit");
+    let activeExtPane = null;
+    sheet.querySelectorAll("[data-ext-sheet-pane]").forEach(function (pane) {
+      const match = pane.getAttribute("data-ext-sheet-pane") === tab;
+      pane.classList.toggle("hidden", !match);
+      if (match) activeExtPane = pane;
+    });
     if (typeof window.__portalOnSheetTabChange === "function") {
       window.__portalOnSheetTabChange(tab);
     }
@@ -817,6 +929,17 @@
         renderSheetPolicyPane(state.activeSheetSvcId);
       }
     }
+    if (activeExtPane && Array.isArray(state.activeSheetExtTabs)) {
+      const extTab = state.activeSheetExtTabs.find(function (tb) { return tb && tb.id && tb.id.trim() === tab; });
+      if (extTab) hydrateExtensionSheetPane(extTab, activeExtPane, state.activeSheetSvc);
+    }
+    emitSheetEvent("sheet:tab", {
+      svcId: state.activeSheetSvcId,
+      svc: state.activeSheetSvc,
+      tab: tab,
+      prevTab: prevTab,
+      sheet: sheet
+    });
   }
 
   async function probeMonitor(svcId, btnEl) {

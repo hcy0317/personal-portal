@@ -110,7 +110,7 @@ export async function dockerHostConfig(apiUrl, id) {
   return data.HostConfig;
 }
 
-const defaultLimits = runtime => join(runtime.paths.dataDir, 'docker-limits.yaml');
+const defaultLimits = runtime => runtime.paths.dockerLimitsFile || join(runtime.paths.dataDir, 'docker-limits.yaml');
 function backupSource(config, runtime) {
   if (config.mode === 'file') return config.summaryFilePath || join(runtime.paths.healthLogsDir, 'health-summary.json');
   if (config.mode === 'url') return config.statusUrl;
@@ -190,7 +190,7 @@ async function probe(integration, item, runtime, req, timeout, { explicit = fals
       case 'beszel': {
         if (!item.url) return result('disabled', '请先设置 Beszel 地址');
         const base = item.url.startsWith('/')
-          ? new URL(item.url, runtime.publicOrigin || `http://127.0.0.1:${req.socket.localPort}`).href
+          ? new URL(item.url, runtime.defaultGatewayOrigin || runtime.publicOrigin || `http://127.0.0.1:${req.socket.localPort}`).href
           : item.url;
         const data = await requestJson(append(base, '/api/collections/systems/records?perPage=1'), timeout, true);
         return result('ok', 'Beszel 接口可达', '', { count: Number(data?.totalItems) || 0 });

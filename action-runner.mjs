@@ -21,7 +21,8 @@ import { handlePortalIntegrationsRequest } from './portal-integrations.mjs';
 export async function createPortalApp(options = {}) {
 const runtime = options.runtime || resolvePortalRuntime(options);
 const { paths, capabilities } = runtime;
-const configStore = createPortalConfigStore({ runtime });
+const { plugins = [] } = options;
+const configStore = createPortalConfigStore({ ...options.configStoreOptions, runtime });
 let config = configStore.get();
 const checkAuth = createAuthChecker(runtime);
 const originCheck = req => checkPortalOrigin(req, runtime);
@@ -104,22 +105,37 @@ function humanProbeError(err, timeoutMs) {
 const STATE_DIR = paths.dataDir;
 const channelStore = createChannelStore({ runtime });
 const channelNotifier = createChannelNotifier(channelStore, { siteTitleGetter: () => config.site.title, fetchImpl: options.fetchImpl });
-const catalog = opts => loadCollabPortalCatalog({ ...opts, ...config.collab,
-  mode: config.modules.collabSites && config.collab.enabled ? config.collab.mode : 'disabled' });
+const preCtx = { runtime, configStore, getConfig: () => config, hub, channelStore, channelNotifier,
+  checkAuth, originCheck, sendJson, readJson, readBody, redact, logLine,
+  enableBgDaemons: ENABLE_BG_DAEMONS, liveProbeTimeoutMs: LIVE_PROBE_TIMEOUT_MS };
+const actions = { ...options.actions }, targets = [...(options.liveTargets ?? [])];
+const optionKeys = ['monitorOptions', 'telemetryOptions', 'overviewOptions', 'collabOptions'];
+const extensions = Object.fromEntries(optionKeys.map(key => [key, { ...options[key] }]));
+for (const plugin of plugins) {
+  Object.assign(actions, await plugin.actions?.(preCtx));
+  targets.push(...(await plugin.liveTargets?.(preCtx) ?? []));
+  for (const key of optionKeys) Object.assign(extensions[key], await plugin[key]?.(preCtx));
+}
+const liveTargets = [...new Map(targets.map(item => [item.id, item])).values()];
+const catalog = opts => loadCollabPortalCatalog({ ...config.collab, ...extensions.collabOptions, ...opts,
+  mode: config.modules.collabSites && config.collab.enabled ? (extensions.collabOptions.mode ?? config.collab.mode) : 'disabled' });
 const telemetryOptions = () => ({ ...config.telemetry, enabled: config.modules.telemetry && config.telemetry.enabled });
 const monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
   allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS,
   channelNotifier: { sendForMonitor: (...args) => config.modules.notifications && channelNotifier.sendForMonitor(...args) },
+  probe: target => probeTarget(target, options.humanProbeError || humanProbeError, extensions.monitorOptions),
+  extraNotifier: options.extraNotifier, ...extensions.monitorOptions, core: liveTargets,
   onRemove: async id => {
     if (await channelStore.removeServiceId(id)) onChannels();
-  },
-  probe: target => probeTarget(target, humanProbeError) });
+    await extensions.monitorOptions.onRemove?.(id);
+    for (const plugin of plugins) await plugin.onMonitorRemove?.(id);
+  } });
 const telemetry = createTelemetryCollector({ dir: STATE_DIR, emit: hub.emit,
-  telemetryConfig: telemetryOptions() });
+  ...extensions.telemetryOptions, telemetryConfig: telemetryOptions() });
 let lastRequestAt = 0;
 const isActive = () => hub.clientCount() > 0 || Date.now() - lastRequestAt < 60_000;
 const overviews = createOverviews({ emit: hub.emit, isActive, healthLogsDir: paths.healthLogsDir,
-  dataDir: paths.dataDir, getIntegrations: () => config.integrations });
+  dataDir: paths.dataDir, defaultLimitsFile: paths.dockerLimitsFile, getIntegrations: () => config.integrations, ...extensions.overviewOptions });
 function onChannels() {
   hub.broadcast('portal:channels', { items: channelStore.publicList(), updatedAt: new Date().toISOString() });
 }
@@ -140,12 +156,13 @@ async function onConfig(next) {
   if (started && ENABLE_BG_DAEMONS) {
     if (config.modules.liveProbes || config.modules.customMonitors) monitors.start(); else await monitors.stop();
   }
+  for (const plugin of plugins) await plugin.onConfig?.(next, old);
   hub.broadcast('portal:config', { config, updatedAt: config.updatedAt });
 }
 
 const faviconCache = createFaviconCache({ runtime });
 
-const jobs = new Map();
+const jobs = new Map(), lastRun = new Map();
 const jobOrder = [];
 
 function pruneJobs() {
@@ -266,11 +283,18 @@ async function runHttpCommand({ httpCommand: cmd, socket }, job, append, finaliz
   }
 }
 
-function startJob(actionId, actor, req) {
-  if (!actionId.startsWith('custom:')) throw Object.assign(Error('未知指令'), { statusCode: 404 });
-  const spec = customSpec(actionId, req);
-  const execSpec = spec.build();
+function startJob(actionId, actor, req, params = {}) {
+  const spec = actionId.startsWith('custom:') ? customSpec(actionId, req) : Object.hasOwn(actions, actionId) && actions[actionId];
+  if (!spec) throw Object.assign(Error('未知指令'), { statusCode: 404 });
   const t0 = Date.now();
+  if (spec.exclusive && [...jobs.values()].some(j => j.actionId === actionId && j.status === 'running')) {
+    throw Object.assign(Error('指令正在执行'), { statusCode: 409 });
+  }
+  if (spec.cooldownMs && lastRun.has(actionId) && t0 - lastRun.get(actionId) < spec.cooldownMs) {
+    throw Object.assign(Error('指令冷却中'), { statusCode: 429 });
+  }
+  const execSpec = spec.build(params);
+  if (spec.cooldownMs) lastRun.set(actionId, t0);
   const id = crypto.randomBytes(6).toString('hex');
   const timeoutMs = spec.timeoutMs || 60_000;
   const job = {
@@ -281,10 +305,10 @@ function startJob(actionId, actor, req) {
     status: 'running',
     exitCode: null,
     timedOut: false,
-    cancellable: true,
+    cancellable: spec.cancellable ?? true,
     cancelled: false,
     timeoutMs,
-    refreshHealth: false,
+    refreshHealth: spec.refreshHealth ?? false,
     startedAt: new Date(t0).toISOString(),
     finishedAt: null,
     durationMs: 0,
@@ -324,6 +348,13 @@ function startJob(actionId, actor, req) {
     pruneJobs();
   };
 
+  try {
+    for (const plugin of plugins) {
+      if (plugin.executeAction?.(execSpec, { ...ctx, id, jobId: id, job, actionId, actor, params, spec, req, append, finalize, timeoutMs })) return job;
+    }
+  } catch (err) {
+    append(err.message); finalize('failed', 1); return job;
+  }
   if (execSpec.httpCommand) {
     void runHttpCommand(execSpec, job, append, finalize);
     return job;
@@ -363,13 +394,15 @@ function startJob(actionId, actor, req) {
 function cancelJob(id, actor) {
   const job = jobs.get(id);
   if (!job) throw Object.assign(new Error('任务记录不存在或已过期'), { statusCode: 404 });
-  if (job.status !== 'running' || job.cancelled) return job;
+  if (job.status !== 'running' || job.cancelled || !job.cancellable) return job;
   const onAccepted = () => {
+    job.cancelled = true;
     job.output += `\n[手动终止] 已由 ${actor} 主动取消执行。\n`;
   };
+  for (const plugin of plugins) if (plugin.cancelAction?.(id, job, onAccepted)) return job;
   const controller = controllers.get(id);
   if (controller && !controller.signal.aborted) {
-    job.cancelled = true; onAccepted(); controller.abort();
+    onAccepted(); controller.abort();
   } else return job;
   logLine(`cancel job=${id} action=${job.actionId} actor=${actor}`);
   return job;
@@ -388,13 +421,14 @@ async function handle(req, res) {
       return sendJson(res, 200, {
         ok: true,
         profile: config.profile, portalConfigVersion: config.version,
-        actions: 0,
-        liveTargets: 0,
+        actions: Object.keys(actions).length,
+        liveTargets: liveTargets.length,
         collabTargets: monitors.collabCount,
         startedAt: new Date(STARTED_AT).toISOString(), pid: process.pid,
         monitorEngine: monitors.health(), telemetry: telemetry.health(),
         runningJobs: running,
-        uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000)
+        uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
+        ...Object.assign({}, ...plugins.map(plugin => plugin.health?.()))
       });
     }
 
@@ -406,6 +440,14 @@ async function handle(req, res) {
 
     lastRequestAt = Date.now(); // Exclude unauthenticated requests and automated /health probes.
     const params = url.searchParams;
+    const mutation = req.method !== 'GET';
+    const invalidType = runtime.standalone && (req.headers['transfer-encoding'] || Number(req.headers['content-length'])) && !jsonType.test(req.headers['content-type']);
+    // A CSRF exception belongs only to the plugin that handles the request.
+    for (const plugin of plugins) {
+      if (!plugin.handleRoute) continue;
+      if (mutation && plugin.skipDefaultCsrf?.(sub, req) !== true && (!checkMutationCsrf(req, runtime) || invalidType)) continue;
+      if (await plugin.handleRoute(req, res, { sub, url, params, auth })) return;
+    }
     if (portal && sub !== '/events') {
       const deps = { runtime, sub, params, configStore, channelStore, channelNotifier, sendJson, readJson, monitors, onConfig, onChannels };
       if (['/config','/config/export','/config/import','/presets','/manifest.webmanifest'].includes(sub)) {
@@ -419,7 +461,7 @@ async function handle(req, res) {
     }
     if (req.method !== 'GET' && sub !== '/card-prefs') {
       if (!checkMutationCsrf(req, runtime)) return sendJson(res, 403, { ok: false, error: 'CSRF 请求未通过安全校验' });
-      if (runtime.standalone && (req.headers['transfer-encoding'] || Number(req.headers['content-length'])) && !jsonType.test(req.headers['content-type'])) {
+      if (invalidType) {
         return sendJson(res, 415, { ok: false, error: '需要 JSON 请求' });
       }
     }
@@ -478,7 +520,9 @@ async function handle(req, res) {
     if (req.method === 'GET' && sub === '/catalog') {
       const customCommands = configStore.get().opsConsole.customCommands.map(({ id, title, cat, desc, kind, confirm, timeoutSec }) =>
         ({ id, title, cat, desc, kind, confirm, timeoutMs: timeoutSec * 1000 }));
-      return sendJson(res, 200, { ok: true, actor: auth.actor, actions: [], customCommands });
+      const summaries = Object.entries(actions).map(([id, { title, category, cat, desc, confirm, timeoutMs, exclusive, cooldownMs, refreshHealth }]) =>
+        ({ id, title, category: category ?? cat, cat: cat ?? category, desc, confirm, timeoutMs, exclusive, cooldownMs, refreshHealth }));
+      return sendJson(res, 200, { ok: true, actor: auth.actor, actions: summaries, customCommands });
     }
 
     if (req.method === 'GET' && sub === '/jobs') {
@@ -518,7 +562,7 @@ async function handle(req, res) {
       try { body = raw ? JSON.parse(raw) : {}; } catch { return sendJson(res, 400, { ok: false, error: 'JSON 格式错误' }); }
       const action = typeof body?.action === 'string' ? body.action : '';
       const actionId = action.startsWith('custom:') ? action : action.trim();
-      const job = startJob(actionId, auth.actor, req);
+      const job = startJob(actionId, auth.actor, req, body.params);
       return sendJson(res, 202, { ok: true, job });
     }
 
@@ -529,9 +573,13 @@ async function handle(req, res) {
 }
 
 let started = false;
+const ctx = { ...preCtx, monitors, telemetry, overviews, isActive, startJob, cancelJob, jobs,
+  controllers, actions, spawn, killProcessTree };
+for (const plugin of plugins) await plugin.setup?.(ctx);
 function start() {
   if (started) return;
   started = true;
+  for (const plugin of plugins) plugin.start?.();
   if (!ENABLE_BG_DAEMONS) return;
   hub.onClientCountChange(telemetry.setActiveViewers);
   telemetry.setActiveViewers(hub.clientCount());
@@ -542,6 +590,7 @@ function start() {
 async function close() {
   for (const controller of controllers.values()) controller.abort();
   hub.close(); overviews.stop();
+  await Promise.allSettled(plugins.map(async plugin => plugin.close?.()));
   await Promise.all([monitors.stop(), telemetry.stop()]);
 }
 return { handle, start, close, runtime, checkAuth, configStore, monitors, telemetry, channelStore, hub, host: HOST, port: PORT };

@@ -139,7 +139,7 @@ export function normalizeSshHost({ sshTarget, sshUser = '', sshPort = null, sshK
   return { sshTarget, sshUser, sshPort, sshKeyPath, sshStrictHostKey };
 }
 
-export function buildSshArgs(host, { connectTimeout = 8, aliveInterval = 15 } = {}) {
+export function buildSshArgs(host, { connectTimeout = host.sshConnectTimeout ?? 8, aliveInterval = host.sshAliveInterval ?? 15 } = {}) {
   const { sshTarget, sshUser, sshPort, sshKeyPath, sshStrictHostKey } = normalizeSshHost(host);
   const args = ['-o', 'BatchMode=yes', '-o', `ConnectTimeout=${connectTimeout}`,
     '-o', `ServerAliveInterval=${aliveInterval}`, '-o', 'ServerAliveCountMax=3'];
@@ -151,13 +151,14 @@ export function buildSshArgs(host, { connectTimeout = 8, aliveInterval = 15 } = 
 }
 
 export function createTelemetryCollector({ dir = runtimeDir, spawnFn = spawn, emit = () => {}, now = Date.now,
+  defaultHosts = [{ id: 'local', label: 'Local', type: 'local', gpu: 'auto' }], defaultDisks,
   telemetryConfig, hostsConfig, idleIntervalSec = 30, idleGraceMs = 60_000 } = {}) {
   const store = snapshotStore(dir, 'telemetry.json', 60000);
   const saved = store.load();
   let enabled, specs, requested = false, viewers;
   function validate(config) {
     const rows = config.hosts == null || (Array.isArray(config.hosts) && !config.hosts.length)
-      ? [{ id: 'local', label: 'Local', type: 'local', gpu: 'auto' }] : config.hosts;
+      ? defaultHosts : config.hosts;
     if (!Array.isArray(rows) || rows.length > 12 || new Set(rows.map(h => h.id)).size !== rows.length) throw Error('Invalid telemetry hosts');
     for (const h of rows) {
       if (typeof h.id !== 'string' || !/^[a-zA-Z0-9._-]{1,80}$/.test(h.id) || Object.hasOwn(Object.prototype, h.id)) throw Error('Invalid host ID');
@@ -256,14 +257,14 @@ export function createTelemetryCollector({ dir = runtimeDir, spawnFn = spawn, em
     }).status === 0);
     if (gpuAvailable) stream('nvidia-smi', sec => ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu',
       '--format=csv,noheader,nounits', '-l', String(sec)], line => { gpu = parseGpu(line); }, () => { gpu = null; });
-    if (process.platform === 'win32' && spec.winNetStream !== false) stream('python', sec => ['-u', fileURLToPath(new URL('./win-net-stream.py', import.meta.url)), String(sec)], line => {
+    if (process.platform === 'win32' && (spec.useWinNetStream ?? spec.winNetStream) !== false) stream('python', sec => ['-u', fileURLToPath(new URL('./win-net-stream.py', import.meta.url)), String(sec)], line => {
       const row = JSON.parse(line); net = netRate(counters, row, effectiveIntervalSec); counters = row;
     }, () => { counters = null; net = netRate(null, null, effectiveIntervalSec); });
     function tick() {
       if (process.platform === 'linux') {
         const row = linuxNet(); net = netRate(counters, row, effectiveIntervalSec); counters = row;
       }
-      const mounts = spec.disks?.length ? spec.disks : undefined;
+      const mounts = spec.disks?.length ? spec.disks : defaultDisks;
       const next = localSample(cpu, gpu, net, mounts); cpu = next.cpu; record(spec.id, next.sample);
     }
     function retime() {

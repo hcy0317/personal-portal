@@ -20,7 +20,7 @@ function renderIndex(data, { configStore, channelStore, runtime }) {
   let html = data.toString('utf8');
   const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const s = config.site;
-  html = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escape(s.title)}</title>`)
+  if (!runtime.isLegacyProfile) html = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escape(s.title)}</title>`)
     .replace(/<link rel="icon" [^>]*>/i, () => `<link rel="icon" href="${escape(s.faviconUrl || '/icon-192.png')}">`)
     .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*/i, (_, start) => start + escape(s.shortTitle || s.title))
     .replace(/(<div class="brand-mark">)[^<]*/, (_, start) => start + escape(s.logoEmoji || s.shortTitle))
@@ -32,7 +32,15 @@ function renderIndex(data, { configStore, channelStore, runtime }) {
 async function serve(req, res, root, name, extension = false, app) {
   const suffix = path.extname(name).toLowerCase();
   if (!Object.hasOwn(types, suffix) || (extension && !['.js','.css','.svg','.png'].includes(suffix))) return fail(res, 404);
-  const base = await realpath(root), file = await realpath(path.resolve(base, name));
+  let base, file;
+  for (const dir of [root].flat().filter(Boolean)) {
+    try {
+      base = await realpath(dir);
+      file = await realpath(path.resolve(base, name));
+      break;
+    } catch (err) { if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err; }
+  }
+  if (!file) return fail(res, 404);
   const relative = path.relative(base, file);
   if (path.isAbsolute(relative) || relative.split(path.sep).some(p => p.startsWith('.'))) return fail(res, 403);
   let data = await readFile(file);
@@ -45,7 +53,8 @@ async function serve(req, res, root, name, extension = false, app) {
 export async function createStandaloneServer(options = {}) {
   const host = options.host || process.env.PORTAL_HOST || '127.0.0.1';
   const port = Number(options.port ?? process.env.PORTAL_PORT ?? 8080);
-  const runtime = options.runtime || resolvePortalRuntime({ ...options, standalone: true, allowSameHostOrigin: true });
+  const { createApp = createPortalApp, resolveRuntime = resolvePortalRuntime } = options;
+  const runtime = options.runtime || await resolveRuntime({ ...options, standalone: true, allowSameHostOrigin: true });
   const { paths, authMode } = runtime;
   try {
     await mkdir(paths.dataDir, { recursive: true });
@@ -53,7 +62,7 @@ export async function createStandaloneServer(options = {}) {
   } catch {
     console.error(`门户数据目录不可写：${paths.dataDir}。请检查挂载权限，容器宿主机可执行 chown -R 1000:1000 <数据目录>。`);
   }
-  const app = await createPortalApp({ ...options, standalone: true, runtime, host, port });
+  const app = await createApp({ ...options, standalone: true, runtime, host, port });
   const server = http.createServer(async (req, res) => {
     try {
       // Inspect the original path before URL normalization erases dot segments.
@@ -71,8 +80,8 @@ export async function createStandaloneServer(options = {}) {
         return res.end(JSON.stringify(app.configStore.buildManifest()));
       }
       if (logs.has(pathname)) return await serve(req, res, paths.healthLogsDir, logs.get(pathname));
-      if (pathname.startsWith('/extensions/')) return await serve(req, res, paths.extensionsDir, pathname.slice(12), true);
-      return await serve(req, res, paths.siteDir, pathname === '/' ? 'index.html' : pathname.slice(1), false, app);
+      if (pathname.startsWith('/extensions/')) return await serve(req, res, [paths.extensionsDir, paths.builtinExtensionsDir], pathname.slice(12), true);
+      return await serve(req, res, [options.siteOverlayDir ?? paths.siteOverlayDir, paths.siteDir], pathname === '/' ? 'index.html' : pathname.slice(1), false, app);
     } catch { return fail(res, 404); }
   });
   let closing;

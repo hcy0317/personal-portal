@@ -48,11 +48,13 @@ export function accepts(status, codes) {
     return status >= lo && status <= hi;
   });
 }
-export function defaultCodes(id, tier) {
+export function defaultCodes(id, tier, overrides = {}) {
+  if (Object.hasOwn(overrides, id)) return [...overrides[id]];
   if (tier === 'collab') return ['200-399', '401', '403'];
   return ['200-399'];
 }
-export async function probeTarget(m, describe = err => err.code || err.message) {
+export async function probeTarget(m, describe = err => err.code || err.message,
+  { userAgent = 'PersonalPortal-LiveProbe/3.0' } = {}) {
   const started = Date.now();
   const signal = AbortSignal.timeout(m.timeoutMs);
   try {
@@ -70,7 +72,7 @@ export async function probeTarget(m, describe = err => err.code || err.message) 
       const resolveHost = (name, options, cb) => lookup(name, options, cb, blockLoopback);
       const { status, location } = await new Promise((resolve, reject) => {
         const client = url.protocol === 'https:' ? https : http;
-        client.get(url, { lookup: resolveHost, signal, agent: false, headers: { 'User-Agent': 'PersonalPortal-LiveProbe/3.0' } }, res => {
+        client.get(url, { lookup: resolveHost, signal, agent: false, headers: { 'User-Agent': userAgent } }, res => {
           resolve({ status: res.statusCode, location: res.headers.location });
           res.destroy();
         }).once('error', reject);
@@ -101,13 +103,13 @@ function validIconBg(value) {
   const rgb = /^(rgba?)\( *(\d{1,3}) *, *(\d{1,3}) *, *(\d{1,3})(?: *, *(0?\.\d+|0|1(?:\.0+)?))? *\)$/i.exec(value);
   return !!rgb && (rgb[1].length === 4) === !!rgb[5] && rgb.slice(2, 5).every(n => Number(n) <= 255);
 }
-function configure(base, patch, custom, groups) {
+function configureMonitor(base, patch, custom, groups, extraFlags) {
   const allowed = custom ? [...settings, ...Object.keys(text), 'type','group'] : settings;
   const next = { ...base };
   for (const [k, value] of Object.entries(patch)) {
-    if (!allowed.includes(k)) fail(`不支持修改字段 ${k}`);
+    if (!allowed.includes(k) && !extraFlags.includes(k)) fail(`不支持修改字段 ${k}`);
     if (ranges[k] && (!Number.isInteger(value) || value < ranges[k][0] || value > ranges[k][1])) fail(`无效参数 ${k}`);
-    if (flags.includes(k) && typeof value !== 'boolean') fail(`无效开关 ${k}`);
+    if ((flags.includes(k) || extraFlags.includes(k)) && typeof value !== 'boolean') fail(`无效开关 ${k}`);
     if (text[k] && (typeof value !== 'string' || value.length > text[k] || /[<>\x00-\x1f]/.test(value))) fail(`无效文本 ${k}`);
     if (k === 'iconBg' && !validIconBg(value)) fail('无效背景色 iconBg');
     if (k === 'acceptedStatusCodes' && (!Array.isArray(value) || !value.length || value.length > 32 || value.some(s => {
@@ -144,6 +146,7 @@ function stateOf(m, now) {
 }
 
 export async function createMonitorEngine({ core = [], catalog = loadCollabPortalCatalog, probe = probeTarget,
+  extraFlags = [], defaultExtraFlags = {}, extraNotifier, codeOverrides = {},
   notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000 } = {}) {
   const store = snapshotStore(dir, 'monitors.json', 30000);
   const saved = store.load();
@@ -153,10 +156,27 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   const incidents = (saved.incidents || []).slice(0,500);
   let muted = saved.globalMutedUntil ?? null, active = false, syncTimer, livePending;
   let updatedAt = saved.updatedAt || iso(now()), collab;
-  const dispatch = channelNotifier?.sendForMonitor?.bind(channelNotifier) ?? notifier;
+  const configure = (base, patch, custom, groups) => configureMonitor(base, patch, custom, groups, extraFlags);
+  const primary = channelNotifier?.sendForMonitor?.bind(channelNotifier) ?? notifier;
+  const enabled = key => typeof extraNotifier[key] === 'function' ? extraNotifier[key]() : extraNotifier[key];
+  async function deliverExtra(m, kind, detail, opts) {
+    if (enabled('active') === false) return;
+    if (enabled('isMultiTarget') && !extraNotifier.hasSubscription?.(m.id)) return;
+    return extraNotifier.send?.(m, kind, detail, opts);
+  }
+  async function deliver(m, kind, detail, opts) {
+    const results = await Promise.allSettled([
+      Promise.resolve().then(() => primary?.(m, kind, detail, opts)),
+      deliverExtra(m, kind, detail, opts)
+    ]);
+    const deliveries = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+    return { sent: deliveries.some(d => d === true || d?.sent), results: deliveries.flatMap(d => d?.results ?? []) };
+  }
+  const dispatch = extraNotifier ? deliver : primary;
   function publicMonitor(m, beats, now) {
     const { bins, heartbeats, ...fields } = m;
-    return { ...fields, state: stateOf(m, now), ...stats(m, now), heartbeats: beats ? heartbeats.slice(-beats) : [] };
+    const row = { ...fields, state: stateOf(m, now), ...stats(m, now), heartbeats: beats ? heartbeats.slice(-beats) : [] };
+    return Object.assign(row, extraNotifier?.decorateMonitor?.(row));
   }
   function muteUntil() { return muted === -1 || Date.parse(muted) > now() ? muted : null; }
   function changed() {
@@ -173,9 +193,11 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     // The legacy collab watcher already confirms failures with a second fresh probe.
     const defaults = { id, tier, custom, url, name, host, type: 'http', intervalSec: 300,
       maxRetries: tier === 'collab' ? 0 : 2, retryIntervalSec: 10,
-      timeoutMs, followRedirects: false, acceptedStatusCodes: defaultCodes(id, tier),
+      timeoutMs, followRedirects: false, acceptedStatusCodes: defaultCodes(id, tier, codeOverrides),
       notifyRecovery: true, resendIntervalMin: 360, paused: false, maintenanceUntil: null, state: 'unknown',
       consecutiveFailures: 0, lastCheckAt: null, lastStatus: null, lastLatencyMs: null, lastError: '', heartbeats: [], bins: [] };
+    const extras = typeof defaultExtraFlags === 'function' ? defaultExtraFlags(id, tier) : defaultExtraFlags;
+    for (const flag of extraFlags) defaults[flag] = extras?.[flag] ?? false;
     const previous = items.get(id) || saved.items?.[id];
     const m = { ...defaults, ...previous, id, tier, custom, url, name, host, nextCheckAt: null };
     if (tier === 'core') m.group = input.group || 'ops';
@@ -328,7 +350,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   }
   function history(id, limit = 50) { return incidents.filter(i => !id || i.monitorId === id).slice(0, limit); }
   function exportCustom() {
-    const keys = ['id', ...settings, ...Object.keys(text), 'type', 'group'];
+    const keys = ['id', ...settings, ...extraFlags, ...Object.keys(text), 'type', 'group'];
     return [...items.values()].filter(m => m.custom).map(m => Object.fromEntries(keys.filter(k => m[k] !== undefined).map(k => [k, m[k]])));
   }
   return { live, list, history, probeAll, exportCustom,
@@ -352,7 +374,8 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     has: id => items.has(id) && !removing.has(id),
     get collabCount() { return collab.entries.length; },
     health() {
-      return { active };
+      try { return { active, ...extraNotifier?.healthContribution?.() }; }
+      catch { return { active }; }
     },
     start() {
       if (active) return;

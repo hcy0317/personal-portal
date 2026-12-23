@@ -5,34 +5,52 @@ import { isIPv4 } from 'node:net';
 
 export const AUTH_MODES = Object.freeze(['tailscale', 'loopback', 'header', 'none']);
 export const PROFILES = Object.freeze(['starter', 'custom']);
+const profiles = new Set(PROFILES);
+export function registerRuntimeProfile(name) {
+  if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name)) throw Error('Invalid portal profile');
+  profiles.add(name);
+}
+export const isValidProfile = name => profiles.has(name);
+const resolveDefault = (value, ctx) => typeof value === 'function' ? value(ctx) : value;
 const split = s => (s instanceof Set ? [...s] : Array.isArray(s) ? s : String(s || '').split(',')).map(x => x.trim()).filter(Boolean);
 
 export function resolvePortalRuntime(overrides = {}) {
   const env = process.env, standalone = overrides.standalone ?? true;
+  for (const name of overrides.extraProfiles ?? []) registerRuntimeProfile(name);
   const requested = overrides.profile || env.PORTAL_PROFILE;
-  let profile = requested || 'starter';
-  const authMode = overrides.authMode || env.PORTAL_AUTH_MODE || 'none';
+  let profile = requested || overrides.defaultProfile || 'starter';
+  const authMode = overrides.authMode || env.PORTAL_AUTH_MODE || overrides.defaultAuthMode || 'none';
   const portalRoot = path.resolve(overrides.portalRoot || fileURLToPath(new URL('.', import.meta.url)));
+  const ctx = { env, standalone, portalRoot, profile, authMode };
   const dataDir = path.resolve(overrides.dataDir || env.PORTAL_DATA_DIR || env.PORTAL_STATE_DIR || env.PORTAL_RUNTIME_DIR ||
-    path.join(portalRoot, 'data'));
+    resolveDefault(overrides.defaultDataDir, ctx) || path.join(portalRoot, 'data'));
   const file = name => path.join(dataDir, name), configFile = file('portal-config.json');
   if (!requested) { try { if (existsSync(configFile)) profile = JSON.parse(readFileSync(configFile, 'utf8').replace(/^\uFEFF/, '')).profile || profile; } catch { /* ignore missing or restricted config */ } }
-  if (!PROFILES.includes(profile) || !AUTH_MODES.includes(authMode)) throw Error('Invalid portal profile or auth mode');
-  const healthLogsDir = overrides.healthLogsDir || env.PORTAL_HEALTH_LOGS_DIR || file('logs');
+  if (!isValidProfile(profile) || !AUTH_MODES.includes(authMode)) throw Error('Invalid portal profile or auth mode');
+  Object.assign(ctx, { profile, dataDir });
+  const isLegacyProfile = !!resolveDefault(overrides.isLegacyProfile, profile);
+  const healthLogsDir = overrides.healthLogsDir || env.PORTAL_HEALTH_LOGS_DIR ||
+    resolveDefault(overrides.defaultHealthLogsDir, ctx) || file('logs');
   const paths = { portalRoot, siteDir: overrides.siteDir || path.join(portalRoot, 'site'), dataDir, configFile,
     cardPrefsFile: env.PORTAL_CARD_PREFS_FILE || file('card-prefs.json'), monitorsFile: file('monitors.json'),
     telemetryFile: file('telemetry.json'), channelsFile: file('channels.json'),
-    faviconDir: file('favicons'), healthLogsDir, extensionsDir: file('extensions') };
+    faviconDir: file('favicons'), healthLogsDir, extensionsDir: file('extensions'),
+    siteOverlayDir: overrides.siteOverlayDir ?? null, builtinExtensionsDir: overrides.builtinExtensionsDir ?? null,
+    ...overrides.extraPaths };
   const host = overrides.host || env.PORTAL_HOST || '127.0.0.1';
   const customShell = env.PORTAL_ALLOW_CUSTOM_SHELL === '1' || (env.PORTAL_ALLOW_CUSTOM_SHELL !== '0' &&
-    (authMode !== 'none' || ['127.0.0.1', '::1', 'localhost'].includes(host)));
+    ((!standalone && overrides.defaultCustomShellWhenNonStandalone) || authMode !== 'none' || ['127.0.0.1', '::1', 'localhost'].includes(host)));
   const capabilities = { dockerOverview: false, tasksOverview: false, healthLogs: existsSync(healthLogsDir),
-    ...overrides.capabilities, actions: false, tailnetLock: false, hindsightModels: false, hasInfraOps: false, customShell };
-  const ownerLogin = overrides.ownerLogin || env.PORTAL_OWNER_LOGIN || '';
+    actions: false, tailnetLock: false, hindsightModels: false, hasInfraOps: false, ...overrides.capabilities, customShell };
+  const ownerVars = overrides.ownerLoginEnvVars ?? ['PORTAL_OWNER_LOGIN'];
+  const ownerLogin = overrides.ownerLogin || ownerVars.map(key => env[key]).find(Boolean) ||
+    resolveDefault(overrides.defaultOwnerLogin, { ...ctx, paths }) || '';
   const trustProxy = overrides.trustProxy ?? env.PORTAL_TRUST_PROXY === '1';
   const publicOrigin = overrides.publicOrigin || env.PORTAL_PUBLIC_ORIGIN;
-  const allowedOrigins = buildAllowedOrigins({ extraOrigins: overrides.allowedOrigins || env.PORTAL_ALLOWED_ORIGINS, publicOrigin });
+  const allowedOrigins = buildAllowedOrigins({ extraOrigins: overrides.allowedOrigins || env.PORTAL_ALLOWED_ORIGINS, publicOrigin,
+    defaultOrigins: overrides.defaultAllowedOrigins, includeDefaults: overrides.includeDefaultOrigins });
   return { standalone, profile, authMode, dataDir, paths, capabilities, ownerLogin, trustProxy, publicOrigin, allowedOrigins,
+    isLegacyProfile, defaultGatewayOrigin: overrides.defaultGatewayOrigin || '',
     allowSameHost: overrides.allowSameHostOrigin ?? standalone, authHeader: overrides.authHeader || env.PORTAL_AUTH_HEADER || 'remote-user',
     allowUsers: overrides.allowUsers ?? env.PORTAL_AUTH_ALLOW_USERS, allowLoopback: overrides.allowLoopback ?? env.PORTAL_AUTH_ALLOW_LOOPBACK === '1' };
 }
@@ -59,9 +77,9 @@ function validOrigin(value) {
   try { return typeof value === 'string' && /^https?:\/\//.test(value) && new URL(value).origin === value; }
   catch { return false; }
 }
-export function buildAllowedOrigins({ extraOrigins, publicOrigin } = {}) {
+export function buildAllowedOrigins({ extraOrigins, publicOrigin, defaultOrigins = [], includeDefaults = true } = {}) {
   const origins = new Set();
-  for (const origin of [...split(extraOrigins), ...split(publicOrigin)]) {
+  for (const origin of [...(includeDefaults ? split(defaultOrigins) : []), ...split(extraOrigins), ...split(publicOrigin)]) {
     const normalized = origin.replace(/\/$/, '');
     if (!validOrigin(normalized)) throw Error('Invalid portal origin');
     origins.add(normalized);

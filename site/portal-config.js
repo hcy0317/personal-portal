@@ -305,6 +305,51 @@
     return out;
   }
 
+  const PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+  const extRegistry = new Map();
+  const extListeners = new Map();
+  const extHooks = new Map();
+  const extModules = new Map();
+
+  function getOverlay() {
+    return (typeof window !== "undefined" && window.__PORTAL_OVERLAY__ && typeof window.__PORTAL_OVERLAY__ === "object")
+      ? window.__PORTAL_OVERLAY__
+      : null;
+  }
+
+  function getDefaultGroups() {
+    const ov = getOverlay();
+    if (ov && Array.isArray(ov.defaultGroups) && ov.defaultGroups.length > 0) {
+      const normalized = ov.defaultGroups
+        .filter(function (g) { return g && typeof g.id === "string" && g.id.trim(); })
+        .map(function (g, idx) {
+          return {
+            id: String(g.id).trim(),
+            label: String(g.label || g.id).trim(),
+            subtitle: typeof g.subtitle === "string" ? g.subtitle : "",
+            icon: typeof g.icon === "string" ? g.icon : "globe",
+            order: Number.isFinite(Number(g.order)) ? Number(g.order) : idx,
+            builtin: Boolean(g.builtin),
+            hidden: Boolean(g.hidden)
+          };
+        });
+      if (normalized.length > 0) return normalized;
+    }
+    return [
+      { id: "services", label: "服务", subtitle: "", icon: "cube", order: 0, builtin: false, hidden: false },
+      { id: "homelab", label: "家庭实验室", subtitle: "", icon: "home", order: 1, builtin: false, hidden: false },
+      { id: "bookmarks", label: "书签", subtitle: "", icon: "star", order: 2, builtin: false, hidden: false }
+    ];
+  }
+
+  function getDefaultBookmarks() {
+    const ov = getOverlay();
+    if (ov && Array.isArray(ov.defaultBookmarks) && ov.defaultBookmarks.length > 0) {
+      return deepClone(ov.defaultBookmarks);
+    }
+    return [];
+  }
+
   function createDefaultConfig() {
     return {
       version: 1,
@@ -342,16 +387,12 @@
         cardDragReorder: true
       },
       integrations: createDefaultIntegrations(),
-      groups: [
-        { id: "services", label: "服务", subtitle: "", icon: "cube", order: 0, builtin: false, hidden: false },
-        { id: "homelab", label: "家庭实验室", subtitle: "", icon: "home", order: 1, builtin: false, hidden: false },
-        { id: "bookmarks", label: "书签", subtitle: "", icon: "star", order: 2, builtin: false, hidden: false }
-      ],
+      groups: getDefaultGroups(),
       cards: {
         hideAllBuiltins: true,
         hiddenBuiltins: [],
         builtinOverrides: {},
-        bookmarks: []
+        bookmarks: getDefaultBookmarks()
       },
       opsConsole: createDefaultOpsConsole(),
       telemetry: {
@@ -383,6 +424,7 @@
       profile: "starter",
       authMode: "none",
       standalone: true,
+      isLegacyProfile: false,
       capabilities: {
         actions: false,
         dockerOverview: false,
@@ -400,8 +442,8 @@
     if (!raw || typeof raw !== "object") return def;
     const out = deepClone(def);
     out.version = 1;
-    if (raw.profile === "starter" || raw.profile === "custom") {
-      out.profile = raw.profile;
+    if (typeof raw.profile === "string" && PROFILE_ID_RE.test(raw.profile.trim())) {
+      out.profile = raw.profile.trim();
     }
     out.updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : null;
     if (raw.site && typeof raw.site === "object") {
@@ -426,6 +468,13 @@
           out.modules[k] = Boolean(raw.modules[k]);
         }
       });
+      if (typeof getExtraModules === "function") {
+        getExtraModules().forEach(function (m) {
+          if (m && m.key && Object.prototype.hasOwnProperty.call(raw.modules, m.key)) {
+            out.modules[m.key] = Boolean(raw.modules[m.key]);
+          }
+        });
+      }
     }
     out.integrations = normalizeIntegrations(raw.integrations);
     if (Array.isArray(raw.groups) && raw.groups.length > 0) {
@@ -580,6 +629,7 @@
     const base = createDefaultRuntime();
     if (!rawRuntime || typeof rawRuntime !== "object") return base;
     const merged = Object.assign(base, rawRuntime);
+    merged.isLegacyProfile = Boolean(rawRuntime.isLegacyProfile);
     if (rawRuntime.capabilities && typeof rawRuntime.capabilities === "object") {
       merged.capabilities = Object.assign(createDefaultRuntime().capabilities, rawRuntime.capabilities);
     }
@@ -607,6 +657,7 @@
     supportedChannelTypes: ["webhook", "feishu", "slack", "discord", "telegram", "ntfy", "bark", "wecom", "dingtalk"],
     defaultFaviconHref: null,
     defaultManifestHref: null,
+    defaultBrandMarkText: null,
     defaultFeishuBtnHref: null,
     defaultFeishuBtnHtml: null,
     defaultFeishuBtnTitle: null,
@@ -695,9 +746,14 @@
       }
     }
 
+    const isLegacyProfile = Boolean(state.runtime && state.runtime.isLegacyProfile);
+
     // 3. Brand mark (logoUrl / logoEmoji / initials, XSS-safe DOM APIs)
     const brandMark = document.querySelector(".brand-mark");
     if (brandMark) {
+      if (state.defaultBrandMarkText === null) {
+        state.defaultBrandMarkText = String(brandMark.textContent || "").trim();
+      }
       brandMark.textContent = "";
       brandMark.classList.remove("has-logo-img", "has-logo-emoji");
       if (site.logoUrl && isSafeUrl(site.logoUrl, true)) {
@@ -714,6 +770,8 @@
       } else if (site.logoEmoji && String(site.logoEmoji).trim()) {
         brandMark.classList.add("has-logo-emoji");
         brandMark.textContent = String(site.logoEmoji).trim().slice(0, 8);
+      } else if (isLegacyProfile && state.defaultBrandMarkText) {
+        brandMark.textContent = state.defaultBrandMarkText;
       } else {
         brandMark.textContent = deriveInitials(site);
       }
@@ -769,7 +827,7 @@
         state.defaultManifestHref = manifestLink.getAttribute("href") || "./manifest.webmanifest";
       }
       const isCustomBrand = (site.title && site.title !== DEFAULT_TITLE) || (site.shortTitle && site.shortTitle !== DEFAULT_SHORT_TITLE);
-      if (isCustomBrand || (state.runtime && state.runtime.standalone)) {
+      if (isCustomBrand || (!isLegacyProfile && state.runtime && state.runtime.standalone)) {
         const targetHref = state.apiBase + "/manifest.webmanifest";
         if (manifestLink.getAttribute("href") !== targetHref) {
           manifestLink.setAttribute("href", targetHref);
@@ -787,7 +845,7 @@
       }
       if (site.faviconUrl && isSafeUrl(site.faviconUrl, true)) {
         iconLink.setAttribute("href", site.faviconUrl.trim());
-      } else if (site.logoEmoji || (site.title && site.title !== DEFAULT_TITLE)) {
+      } else if (!isLegacyProfile && (site.logoEmoji || (site.title && site.title !== DEFAULT_TITLE))) {
         iconLink.setAttribute("href", buildSvgFaviconDataUri(site));
       } else if (state.defaultFaviconHref) {
         iconLink.setAttribute("href", state.defaultFaviconHref);
@@ -897,7 +955,7 @@
       if (!s || !s.group) return;
       countByGroup[s.group] = (countByGroup[s.group] || 0) + 1;
     });
-    const cfgGroups = Array.isArray(state.config.groups) ? state.config.groups.slice() : [];
+    const cfgGroups = (Array.isArray(state.config.groups) && state.config.groups.length > 0) ? state.config.groups.slice() : getDefaultGroups();
     cfgGroups.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     const result = [];
     const configuredIds = new Set();
@@ -974,7 +1032,8 @@
     }
 
     // 2. Bookmarks (never probed)
-    const defaultGroupId = (state.config.groups && state.config.groups[0] && state.config.groups[0].id) || "sovereign";
+    const fallbackGroups = getDefaultGroups();
+    const defaultGroupId = (state.config.groups && state.config.groups[0] && state.config.groups[0].id) || (fallbackGroups[0] && fallbackGroups[0].id) || "services";
     if (Array.isArray(cardsCfg.bookmarks)) {
       cardsCfg.bookmarks.forEach(function (bm) {
         if (!bm || !bm.id || !bm.url || seen.has(bm.id)) return;
@@ -1370,10 +1429,173 @@
   // ==========================================================================
   // PortalExtensions Registry (Same-Origin /extensions/... loader & slot mount)
   // ==========================================================================
-  const extRegistry = new Map();
   const loadedScripts = new Set();
   const loadedStyles = new Set();
   const initializedExts = new Set();
+
+  function onExtensionEvent(event, fn) {
+    if (typeof event !== "string" || !event.trim() || typeof fn !== "function") return function () {};
+    const key = event.trim();
+    let set = extListeners.get(key);
+    if (!set) { set = new Set(); extListeners.set(key, set); }
+    set.add(fn);
+    return function () {
+      const cur = extListeners.get(key);
+      if (cur) {
+        cur.delete(fn);
+        if (cur.size === 0) extListeners.delete(key);
+      }
+    };
+  }
+
+  function emitExtensionEvent(event, payload) {
+    if (typeof event !== "string" || !event.trim()) return;
+    const set = extListeners.get(event.trim());
+    if (!set || set.size === 0) return;
+    Array.from(set).forEach(function (fn) {
+      try {
+        fn(payload);
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] listener failed for", event, err);
+        }
+      }
+    });
+  }
+
+  function registerHook(name, fn) {
+    if (typeof name !== "string" || !name.trim() || typeof fn !== "function") return function () {};
+    const key = name.trim();
+    let list = extHooks.get(key);
+    if (!list) { list = []; extHooks.set(key, list); }
+    list.push(fn);
+    return function () {
+      const cur = extHooks.get(key);
+      if (!cur) return;
+      const idx = cur.indexOf(fn);
+      if (idx >= 0) cur.splice(idx, 1);
+      if (cur.length === 0) extHooks.delete(key);
+    };
+  }
+
+  function getHooks(name) {
+    if (typeof name !== "string" || !name.trim()) return [];
+    const list = extHooks.get(name.trim());
+    return list ? list.slice() : [];
+  }
+
+  function renderCardExtra(svc) {
+    const hooks = getHooks("cardExtra");
+    if (hooks.length === 0) return "";
+    const parts = [];
+    hooks.forEach(function (fn) {
+      try {
+        const html = fn(svc);
+        if (typeof html === "string" && html) parts.push(html);
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] cardExtra hook failed", err);
+        }
+      }
+    });
+    return parts.join("");
+  }
+
+  function getSheetTabs(svc) {
+    const hooks = getHooks("sheetTabs");
+    if (hooks.length === 0) return [];
+    const out = [];
+    const seen = new Set();
+    hooks.forEach(function (fn) {
+      try {
+        const res = fn(svc);
+        const items = Array.isArray(res) ? res : (res && typeof res === "object" ? [res] : []);
+        items.forEach(function (tab) {
+          if (!tab || typeof tab !== "object" || typeof tab.id !== "string") return;
+          const id = tab.id.trim();
+          if (!id || seen.has(id)) return;
+          seen.add(id);
+          out.push(Object.assign({}, tab, { id: id }));
+        });
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] sheetTabs hook failed", err);
+        }
+      }
+    });
+    return out;
+  }
+
+  function renderHeroWidget(ctx) {
+    const hooks = getHooks("heroWidget");
+    if (hooks.length === 0) return "";
+    const parts = [];
+    hooks.forEach(function (fn) {
+      try {
+        const html = fn(ctx);
+        if (typeof html === "string" && html) parts.push(html);
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] heroWidget hook failed", err);
+        }
+      }
+    });
+    return parts.join("");
+  }
+
+  function getStaleThresholdMs(defaultMs) {
+    const hooks = getHooks("staleThresholdMs");
+    let current = defaultMs;
+    hooks.forEach(function (fn) {
+      try {
+        const next = fn(current);
+        if (typeof next === "number" && Number.isFinite(next) && next > 0) {
+          current = next;
+        }
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] staleThresholdMs hook failed", err);
+        }
+      }
+    });
+    return current;
+  }
+
+  function registerModule(def) {
+    if (!def || typeof def !== "object" || typeof def.key !== "string" || !def.key.trim()) return false;
+    const key = def.key.trim();
+    extModules.set(key, Object.assign({}, def, { key: key }));
+    notify("extensions", { module: key });
+    return true;
+  }
+
+  function getExtraModules() {
+    const out = [];
+    const seen = new Set();
+    extModules.forEach(function (mod) {
+      if (!mod || !mod.key || seen.has(mod.key)) return;
+      seen.add(mod.key);
+      out.push(Object.assign({}, mod));
+    });
+    getHooks("moduleDefs").forEach(function (fn) {
+      try {
+        const res = fn();
+        const items = Array.isArray(res) ? res : (res && typeof res === "object" ? [res] : []);
+        items.forEach(function (mod) {
+          if (!mod || typeof mod !== "object" || typeof mod.key !== "string") return;
+          const key = mod.key.trim();
+          if (!key || seen.has(key)) return;
+          seen.add(key);
+          out.push(Object.assign({}, mod, { key: key }));
+        });
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] moduleDefs hook failed", err);
+        }
+      }
+    });
+    return out;
+  }
 
   function loadConfiguredExtensions(extensions) {
     if (!Array.isArray(extensions) || typeof document === "undefined" || !document.head) return;
@@ -1420,6 +1642,17 @@
 
   const PortalExtensions = {
     isSafePath: isSafeExtensionAssetPath,
+    loadFromConfig: loadConfiguredExtensions,
+    on: onExtensionEvent,
+    emit: emitExtensionEvent,
+    registerHook: registerHook,
+    getHooks: getHooks,
+    renderCardExtra: renderCardExtra,
+    getSheetTabs: getSheetTabs,
+    renderHeroWidget: renderHeroWidget,
+    getStaleThresholdMs: getStaleThresholdMs,
+    registerModule: registerModule,
+    getExtraModules: getExtraModules,
     register: function (ext) {
       if (!ext || typeof ext !== "object" || typeof ext.id !== "string" || !ext.id.trim()) {
         return false;
