@@ -204,18 +204,35 @@ async function accepted(type, res) {
   const reason = type === 'feishu' && feishuErrors[code] || '请求被拒绝，请检查渠道配置';
   return { ok: false, detail: `${providers[type]}错误 ${code}：${reason}` };
 }
-const cardEvents = { down: ['red', '故障告警'], recovery: ['green', '已恢复'], resend: ['orange', '持续异常'], test: ['blue', '通道测试'] };
-const plain = content => ({ tag: 'plain_text', content });
-function feishuCard(item, title, message, kind, { monitor, siteTitle, publicOrigin }) {
-  const [template, label] = cardEvents[kind];
-  const { keyword } = item.config;
+const eventStyles = {
+  down: { label: '故障告警', emoji: '🚨', severity: 'critical', colorHex: '#DC2626', feishuTemplate: 'red', wecomColor: 'warning', tag: 'rotating_light' },
+  recovery: { label: '已恢复', emoji: '✅', severity: 'success', colorHex: '#16A34A', feishuTemplate: 'green', wecomColor: 'info', tag: 'white_check_mark' },
+  resend: { label: '持续异常', emoji: '⚠️', severity: 'warning', colorHex: '#EA580C', feishuTemplate: 'orange', wecomColor: 'warning', tag: 'warning' },
+  test: { label: '通道测试', emoji: '🔔', severity: 'info', colorHex: '#2563EB', feishuTemplate: 'blue', wecomColor: 'comment', tag: 'bell' }
+};
+function alertView(item, subject, message, kind, { monitor, siteTitle, publicOrigin }) {
+  const style = eventStyles[kind];
+  const at = date();
+  const heading = monitor?.name ?? subject;
+  const title = `${style.emoji} ${style.label} · ${heading}`;
+  const prefix = item.config.keyword ? `${item.config.keyword} ` : '';
   const all = item.serviceIds.includes('*');
-  const metrics = monitor ? [
-    ['通知类型', kind === 'test' ? '卡片测试' : label], ['探测周期', monitor.intervalSec ? `${monitor.intervalSec} 秒` : '—'], ['连续失败', `${monitor.consecutiveFailures ?? 0} 次`]
+  const fields = monitor ? [
+    ['服务名', monitor.name], ['节点分组', monitor.group || monitor.tier || '—'], ['监控 ID', monitor.id],
+    ['探测周期', monitor.intervalSec ? `${monitor.intervalSec} 秒` : '—'], ['连续失败', `${monitor.consecutiveFailures ?? 0} 次`]
   ] : [
     ['渠道名称', item.name], ['订阅范围', all ? '全部服务' : `${item.serviceIds.length} 个服务`],
-    ['事件策略', all ? item.events.map(event => cardEvents[event][1]).join(' / ') || '未订阅' : '按服务配置']
+    ['事件策略', all ? item.events.map(event => eventStyles[event].label).join(' / ') || '未订阅' : '按服务配置']
   ];
+  const portalUrl = /^https?:\/\//i.test(publicOrigin) ? publicOrigin : null;
+  return { ...style, kind, colorInt: parseInt(style.colorHex.slice(1), 16), title, prefixedTitle: prefix + title, heading: prefix + heading,
+    subtitle: monitor ? `${siteTitle} · ${monitor.name}` : siteTitle, siteTitle, portalUrl, at,
+    atFormatted: new Date(at).toLocaleString('zh-CN'), fields, detail: message || '—', monitor,
+    urgent: kind === 'down' || kind === 'resend' };
+}
+const plain = content => ({ tag: 'plain_text', content });
+function feishuCard({ kind, label, feishuTemplate: template, monitor, fields, detail, portalUrl, prefixedTitle, atFormatted, siteTitle }) {
+  const metrics = monitor ? [['通知类型', kind === 'test' ? '卡片测试' : label], ...fields.slice(3)] : fields;
   const elements = [{ tag: 'column_set', flex_mode: 'none', horizontal_spacing: 'small',
     columns: metrics.map(([name, value]) => ({ tag: 'column', width: 'weighted', weight: 1, background_style: 'grey',
       elements: [{ tag: 'div', text: { ...plain(name), text_color: 'grey', text_size: 'notation' } },
@@ -224,55 +241,110 @@ function feishuCard(item, title, message, kind, { monitor, siteTitle, publicOrig
     elements.push({ tag: 'table', page_size: 4,
       columns: [{ name: 'field', display_name: '监控信息', data_type: 'text', width: '100px' },
         { name: 'value', display_name: '详情', data_type: 'text', width: 'auto' }],
-      rows: [{ field: '服务名', value: monitor.name }, { field: '节点分组', value: monitor.group || monitor.tier || '—' },
-        { field: '监控 ID', value: monitor.id }, { field: '异常详情', value: message || '—' }] });
+      rows: [...fields.slice(0, 3), ['异常详情', detail]].map(([field, value]) => ({ field, value })) });
   } else {
-    elements.push({ tag: 'div', text: plain(`测试说明：${message}`) });
+    elements.push({ tag: 'div', text: plain(`测试说明：${detail}`) });
   }
-  if (publicOrigin) elements.push({ tag: 'button', type: 'primary', text: plain('打开门户'),
-    behaviors: [{ type: 'open_url', default_url: publicOrigin }] });
+  if (portalUrl) elements.push({ tag: 'button', type: 'primary', text: plain('打开门户'),
+    behaviors: [{ type: 'open_url', default_url: portalUrl }] });
   elements.push({ tag: 'div', text: { ...plain(kind === 'test' ? '仅验证通知链路，不改变监控状态。' : '由服务监控自动发送。'),
     text_color: 'grey', text_size: 'notation' } });
   return { schema: '2.0', config: { wide_screen_mode: true }, header: { template,
-    title: plain(`${keyword ? keyword + ' ' : ''}${label} · ${monitor?.name ?? title}`),
-    subtitle: plain(`${new Date().toLocaleString('zh-CN')} · ${siteTitle}`),
+    title: plain(prefixedTitle),
+    subtitle: plain(`${atFormatted} · ${siteTitle}`),
     text_tag_list: [{ tag: 'text_tag', text: plain(monitor ? '服务监控' : '通知渠道'), color: template }]
   }, body: { elements } };
+}
+const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const clip = (value, max) => Array.from(value).slice(0, max).join('');
+function telegramText(v) {
+  const lines = [`<b>${escapeHtml(v.prefixedTitle)}</b>`, '', ...v.fields.map(([name, value]) =>
+    `<b>${name}</b>：<code>${escapeHtml(value)}</code>`), '', `<blockquote>${escapeHtml(v.detail)}</blockquote>`,
+    `${escapeHtml(v.siteTitle)} · ${escapeHtml(v.atFormatted)}`];
+  if (v.portalUrl) lines.push(`<a href="${escapeHtml(v.portalUrl)}">打开门户</a>`);
+  return lines.join('\n');
+}
+function markdownText(v, wecom = false) {
+  const heading = wecom ? `<font color="${v.wecomColor}">${v.emoji} ${v.label}</font> **${escapeHtml(v.heading)}**` : `### ${escapeHtml(v.prefixedTitle)}`;
+  const lines = [heading, '', ...v.fields.map(([name, value]) => `${wecom ? '' : '- '}**${name}**：${escapeHtml(value)}`),
+    '', `> ${escapeHtml(v.detail)}`, '', `${escapeHtml(v.siteTitle)} · ${v.atFormatted}`];
+  if (v.portalUrl) lines.push('', `[打开门户](${v.portalUrl})`);
+  return lines.join('\n');
+}
+function discordEmbed(v) {
+  return { title: clip(v.prefixedTitle, 256), description: clip(v.detail, 4096), color: v.colorInt,
+    fields: v.fields.map(([name, value]) => ({ name, value, inline: true })),
+    footer: { text: v.siteTitle }, timestamp: v.at, ...(v.portalUrl && { url: v.portalUrl }) };
+}
+function slackAttachment(v) {
+  const text = value => ({ type: 'plain_text', text: value });
+  const blocks = [
+    { type: 'header', text: text(clip(v.prefixedTitle, 150)) },
+    { type: 'section', fields: v.fields.map(([name, value]) => text(`${name}\n${value}`)) },
+    { type: 'section', text: text(clip(v.detail, 3000)) },
+    { type: 'context', elements: [text(`${v.siteTitle} · ${v.atFormatted}`)] }
+  ];
+  if (v.portalUrl) blocks.push({ type: 'actions', elements: [{ type: 'button', text: text('打开门户'), url: v.portalUrl }] });
+  return { color: v.colorHex, blocks };
+}
+function webhookMonitor({ id, name, host, group, tier, state, intervalSec, consecutiveFailures, maxRetries }) {
+  return { id, name, host, group: group || tier, state, intervalSec, consecutiveFailures, maxRetries };
 }
 function payload(item, title, message, kind, context) {
   const { type, config: c } = item;
   const url = endpoint(type === 'telegram' ? `https://api.telegram.org/bot${c.botToken}/sendMessage` : c.url);
-  const content = `${c.keyword ? c.keyword + ' ' : ''}${title}\n${message}`;
+  const v = alertView(item, title, message, kind, context);
   const headers = { ...c.headers };
   if (c.bearerToken) headers.Authorization = `Bearer ${c.bearerToken}`;
   let body;
   switch (type) {
-    case 'telegram': body = { chat_id: c.chatId, text: content }; break;
-    case 'slack': body = { text: content }; break;
-    case 'discord': body = { content, allowed_mentions: { parse: [] } }; break;
-    case 'bark': body = { title, body: message }; break;
-    case 'ntfy':
+    case 'telegram':
+      body = { chat_id: c.chatId, parse_mode: 'HTML', text: telegramText(v), disable_web_page_preview: true };
+      break;
+    case 'slack':
+      body = { text: escapeHtml(v.prefixedTitle), attachments: [slackAttachment(v)] };
+      break;
+    case 'discord':
+      body = { embeds: [discordEmbed(v)], allowed_mentions: { parse: [] } };
+      break;
+    case 'bark':
+      body = { title: v.prefixedTitle, subtitle: v.subtitle, group: v.siteTitle, level: v.urgent ? 'timeSensitive' : 'active',
+        body: [...v.fields.map(([name, value]) => `${name}：${value}`), '', v.detail, '', v.atFormatted].join('\n'),
+        ...(v.portalUrl && { url: v.portalUrl }) };
+      break;
+    case 'ntfy': {
       headers['Content-Type'] = 'text/plain; charset=utf-8';
-      if (c.priority) headers.Priority = c.priority;
-      return { url, headers, body: content };
+      headers.Title = `=?UTF-8?B?${Buffer.from(v.prefixedTitle).toString('base64')}?=`;
+      headers.Tags = v.tag;
+      headers.Markdown = 'yes';
+      headers.Priority = c.priority || (v.urgent ? '4' : '3');
+      if (v.portalUrl) headers.Click = /^[\x21-\x7e]+$/.test(v.portalUrl) ? v.portalUrl : new URL(v.portalUrl).href;
+      return { url, headers, body: markdownText(v) };
+    }
     case 'feishu': {
-      body = { msg_type: 'interactive', card: feishuCard(item, title, message, kind, context) };
+      body = { msg_type: 'interactive', card: feishuCard(v) };
       if (c.signingSecret) {
         body.timestamp = String(Math.floor(Date.now() / 1000));
         body.sign = createHmac('sha256', `${body.timestamp}\n${c.signingSecret}`).digest('base64');
       }
       break;
     }
-    case 'wecom': case 'dingtalk': {
-      body = { msgtype: 'text', text: { content } };
-      if (type === 'dingtalk' && c.signingSecret) {
+    case 'wecom':
+      body = { msgtype: 'markdown', markdown: { content: markdownText(v, true) } };
+      break;
+    case 'dingtalk': {
+      body = { msgtype: 'markdown', markdown: { title: v.prefixedTitle, text: markdownText(v) } };
+      if (c.signingSecret) {
         const ts = String(Date.now());
         url.searchParams.set('timestamp', ts);
         url.searchParams.set('sign', createHmac('sha256', c.signingSecret).update(`${ts}\n${c.signingSecret}`).digest('base64'));
       }
       break;
     }
-    default: body = { title, message, kind };
+    default:
+      body = { title, message, kind, schema: 'personal-portal.alert.v1', event: kind, severity: v.severity,
+        site: v.siteTitle, portalUrl: v.portalUrl, channel: { id: item.id, name: item.name },
+        ...(v.monitor && { monitor: webhookMonitor(v.monitor) }), sentAt: v.at };
   }
   return { url, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers }, body: JSON.stringify(body) };
 }

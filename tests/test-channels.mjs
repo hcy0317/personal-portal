@@ -46,6 +46,102 @@ test('all nine channel types support CRUD and keep secrets out of public views',
   await app.json(`${channels}/webhook`, { method: 'DELETE', status: 404 });
 });
 
+test('ntfy sends ASCII-safe titles and event metadata through the native HTTP transport', async t => {
+  setEnv(t, 'PORTAL_ALLOW_LOOPBACK_WEBHOOK', '1');
+  const receipts = [];
+  const receiver = await fixtureServer(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    receipts.push({ headers: req.headers, body: Buffer.concat(chunks).toString() });
+    res.writeHead(200).end();
+  });
+  const store = createChannelStore({ dir: await tempDir(t) });
+  await store.create({ id: 'topic', name: '测试', type: 'ntfy', url: receiver, serviceIds: ['*'], events: ['down', 'resend', 'recovery'] });
+  const notifier = createChannelNotifier(store, { publicOriginGetter: () => receiver });
+  for (const [kind, priority, tag] of [['test', '3', 'bell'], ['down', '4', 'rotating_light'],
+    ['resend', '4', 'warning'], ['recovery', '3', 'white_check_mark']]) {
+    const result = await notifier.sendForMonitor({ id: 'demo', name: '示例 🔔' }, kind, '说明');
+    assert.equal(result.sent, true);
+    const { headers, body } = receipts.shift();
+    assert.equal(headers['content-type'], 'text/plain; charset=utf-8');
+    assert.equal(headers.priority, priority);
+    assert.equal(headers.tags, tag);
+    assert.equal(headers.click, receiver);
+    assert.equal(headers.markdown, 'yes');
+    assert.match(headers.title, /^=\?UTF-8\?B\?[a-zA-Z0-9+/=]+\?=$/);
+    assert.match(Buffer.from(headers.title.split('?')[3], 'base64').toString(), /示例 🔔/);
+    assert.match(body, /- .*示例 🔔[\s\S]*说明/);
+  }
+  await store.update('topic', { priority: '5' });
+  await notifier.testChannel('topic');
+  assert.equal(receipts.shift().headers.priority, '5');
+});
+
+test('monitor events use native rich payloads without leaking channel or monitor secrets', async t => {
+  const store = createChannelStore({ dir: await tempDir(t) });
+  const signingSecret = 'fixture-signing-value';
+  for (const type of types) {
+    const config = type === 'telegram' ? { botToken: 'fixture-token', chatId: '42' } : { url: `https://example.test/${type}` };
+    await store.create({ id: type, name: type, type, config, serviceIds: ['*'], events: ['down'], keyword: '消息', signingSecret });
+  }
+  const portalUrl = 'https://example.test/?a=1&b=2';
+  const bodies = {}, targets = {};
+  const notifier = createChannelNotifier(store, { siteTitleGetter: () => 'Portal & Co', publicOriginGetter: () => portalUrl,
+    fetchImpl: async (target, { body }) => {
+      const url = new URL(target);
+      const type = url.hostname === 'api.telegram.org' ? 'telegram' : url.pathname.slice(1);
+      bodies[type] = type === 'ntfy' ? body : JSON.parse(body);
+      targets[type] = url;
+      return { ok: true, status: 200, rawText: JSON.stringify({ code: 0, errcode: 0, ok: true }) };
+    } });
+  const monitor = { id: 'example', name: 'Demo <A>', host: 'example.test', group: 'A&B', state: 'down',
+    intervalSec: 60, consecutiveFailures: 3, maxRetries: 2 };
+  const detail = '<script>&';
+  const result = await notifier.sendForMonitor({ ...monitor, url: 'https://example.test/private-path' }, 'down', detail);
+  assert.equal(result.results.filter(r => r.sent).length, types.length);
+  assert.doesNotMatch(JSON.stringify(bodies), /fixture-signing-value|fixture-token|private-path/);
+  const { feishu, wecom, dingtalk, discord, slack, telegram, bark, webhook } = bodies;
+  assert.equal(feishu.card.schema, '2.0');
+  assert.equal(feishu.card.header.template, 'red');
+  assert.match(feishu.card.header.title.content, /^消息 .*故障告警/);
+  assert.equal(wecom.msgtype, 'markdown');
+  assert.match(wecom.markdown.content, /<font color="warning">.*故障告警/);
+  assert.match(wecom.markdown.content, /消息[\s\S]*连续失败[\s\S]*打开门户/);
+  const ts = targets.dingtalk.searchParams.get('timestamp');
+  assert.match(ts, /^\d+$/);
+  assert.equal(targets.dingtalk.searchParams.get('sign'), createHmac('sha256', signingSecret).update(`${ts}\n${signingSecret}`).digest('base64'));
+  assert.equal(dingtalk.msgtype, 'markdown');
+  assert.match(dingtalk.markdown.title, /消息/);
+  assert.match(dingtalk.markdown.text, /^### 消息 🚨[\s\S]*- .*60 秒[\s\S]*> .*打开门户/s);
+  assert.deepEqual(discord.allowed_mentions, { parse: [] });
+  const [embed] = discord.embeds;
+  assert.match(embed.title, /消息 .*故障告警/);
+  assert.equal(embed.url, portalUrl);
+  assert.equal(embed.description, detail);
+  assert.ok(embed.fields.some(f => f.value === '3 次'));
+  assert.ok(Date.parse(embed.timestamp));
+  const [{ color, blocks }] = slack.attachments;
+  assert.match(slack.text, /故障告警/);
+  assert.equal(embed.color, parseInt(color.slice(1), 16));
+  assert.deepEqual(blocks.map(b => b.type), ['header', 'section', 'section', 'context', 'actions']);
+  assert.equal(blocks.at(-1).elements[0].url, portalUrl);
+  assert.equal(telegram.parse_mode, 'HTML');
+  assert.equal(telegram.disable_web_page_preview, true);
+  assert.match(telegram.text, /<b>消息 .*Demo &lt;A&gt;<\/b>/);
+  assert.match(telegram.text, /A&amp;B[\s\S]*<code>example<\/code>/);
+  assert.match(telegram.text, /<blockquote>&lt;script&gt;&amp;<\/blockquote>/);
+  assert.ok(telegram.text.includes('href="https://example.test/?a=1&amp;b=2"'));
+  assert.doesNotMatch(telegram.text, /<script>|<A>/);
+  assert.match(bark.title, /🚨/);
+  assert.match(bark.subtitle, /Demo/);
+  assert.match(bark.body, /连续失败.*3 次/);
+  assert.deepEqual([bark.group, bark.level, bark.url], ['Portal & Co', 'timeSensitive', portalUrl]);
+  assert.ok(Date.parse(webhook.sentAt));
+  assert.deepEqual(webhook, { title: 'Portal & Co · Demo <A> · down', message: detail, kind: 'down',
+    schema: 'personal-portal.alert.v1', event: 'down', severity: 'critical', site: 'Portal & Co', portalUrl,
+    channel: { id: 'webhook', name: 'webhook' }, monitor, sentAt: webhook.sentAt });
+});
+
 test('per-card subscriptions deliver the exact down/recovery/resend matrix', async t => {
   setEnv(t, 'PORTAL_ALLOW_LOOPBACK_WEBHOOK', '1');
   const receipts = [];
@@ -66,7 +162,8 @@ test('per-card subscriptions deliver the exact down/recovery/resend matrix', asy
   const send = async (id, kind, paths) => {
     const result = await notifier.sendForMonitor({ id, name: `Card ${id}` }, kind, 'Fixture detail');
     const received = receipts.splice(0).sort((a, b) => a.path.localeCompare(b.path));
-    assert.deepEqual(received, paths.sort().map(path => ({ method: 'POST', path: `/${path}`,
+    const legacy = received.map(({ method, path, body: { title, message, kind } }) => ({ method, path, body: { title, message, kind } }));
+    assert.deepEqual(legacy, paths.sort().map(path => ({ method: 'POST', path: `/${path}`,
       body: { title: `Fixture portal · Card ${id} · ${kind}`, message: 'Fixture detail', kind } })), `${id}/${kind}`);
     assert.equal(result.sent, paths.length > 0, `${id}/${kind}`);
     assert.deepEqual(result.results.map(r => [r.ok, r.sent, r.statusCode]), paths.map(() => [true, true, 204]));
@@ -132,7 +229,9 @@ test('webhooks deny loopback by default, still deny metadata when explicitly all
     body: { title: 'Local fixture', message: 'Received by the loopback listener' } });
   assert.deepEqual([delivery.ok, delivery.sent, delivery.statusCode], [true, true, 204]);
   assert.deepEqual(receipts, [{ method: 'POST', path: '/hook-fixture',
-    body: { title: 'Local fixture', message: 'Received by the loopback listener', kind: 'test' } }]);
+    body: { title: 'Local fixture', message: 'Received by the loopback listener', kind: 'test',
+      schema: 'personal-portal.alert.v1', event: 'test', severity: 'info', site: 'Personal Portal', portalUrl: null,
+      channel: { id: 'local-check', name: 'Receiver' }, sentAt: receipts[0].body.sentAt } }]);
 });
 
 async function cardReceiver(t) {
