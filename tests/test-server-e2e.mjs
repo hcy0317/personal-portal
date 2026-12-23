@@ -212,6 +212,7 @@ test('topbar language switch updates the cold-booted VM and persists English set
     assert.equal((await globals.PortalConfig.ready).site.locale, 'auto');
     await browser.settle();
     assert.equal(document.documentElement.lang, 'zh-CN');
+    assert.equal(document.getElementById('btn-lang-toggle').textContent, '🌐 中文');
     assert.equal(globals.PortalI18n.getLocale(), 'zh-CN');
 
     const i18n = browser.requests.find(r => new URL(r.path, app.origin).pathname === '/portal-i18n.js');
@@ -219,6 +220,7 @@ test('topbar language switch updates the cold-booted VM and persists English set
     globals.PortalSettings.closeOnboarding(false);
     document.getElementById('btn-lang-toggle').click();
     assert.equal(document.documentElement.lang, 'en-US');
+    assert.equal(document.getElementById('btn-lang-toggle').textContent, '🌐 EN');
     assert.equal(globals.PortalI18n.getLocale(), 'en-US');
 
     document.getElementById('btn-portal-settings').click();

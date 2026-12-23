@@ -272,9 +272,11 @@ test('Feishu signs keyword-prefixed interactive channel tests over a closing con
   assert.equal(body.msg_type, 'interactive');
   assert.equal(body.card.schema, '2.0');
   assert.match(body.card.header.title.content, /^消息 .*通道测试/);
-  assert.equal(body.card.header.template, 'blue');
+  assert.equal(body.card.header.template, 'green');
   assert.equal(body.card.body.elements.find(e => e.tag === 'column_set').columns.length, 3);
-  assert.equal(body.card.body.elements.find(e => e.tag === 'button').behaviors[0].default_url, receiver);
+  const btnRow = body.card.body.elements.findLast(e => e.tag === 'column_set');
+  assert.equal(btnRow.horizontal_align, 'center');
+  assert.equal(btnRow.columns[0].elements[0].behaviors[0].default_url, receiver);
   assert.match(body.timestamp, /^[0-9]+$/);
   assert.equal(body.sign, createHmac('sha256', `${body.timestamp}\n${signingSecret}`).digest('base64'));
 });
@@ -317,9 +319,9 @@ test('monitor test-notify routes only to enabled subscriptions and never retries
     assert.equal(body.card.schema, '2.0');
     const elements = body.card.body.elements;
     assert.match(JSON.stringify(elements.find(e => e.tag === 'column_set')), /120 秒/);
-    assert.deepEqual(elements.find(e => e.tag === 'table').rows.map(row => row.value),
-      [monitor.name, monitor.group, monitor.id, '主动触发的服务通知测试']);
-    assert.equal(elements.find(e => e.tag === 'button').behaviors[0].default_url, receiver);
+    assert.deepEqual(elements.find(e => e.tag === 'table').rows,
+      [{ svc: monitor.name, node: [monitor.host, monitor.group].filter(Boolean).join(' / '), id: monitor.id, state: '主动触发的服务通知测试' }]);
+    assert.equal(elements.findLast(e => e.tag === 'column_set').columns[0].elements[0].behaviors[0].default_url, receiver);
   }
 });
 

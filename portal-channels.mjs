@@ -231,29 +231,66 @@ function alertView(item, subject, message, kind, { monitor, siteTitle, publicOri
     urgent: kind === 'down' || kind === 'resend' };
 }
 const plain = content => ({ tag: 'plain_text', content });
-function feishuCard({ kind, label, feishuTemplate: template, monitor, fields, detail, portalUrl, prefixedTitle, atFormatted, siteTitle }) {
-  const metrics = monitor ? [['通知类型', kind === 'test' ? '卡片测试' : label], ...fields.slice(3)] : fields;
-  const elements = [{ tag: 'column_set', flex_mode: 'none', horizontal_spacing: 'small',
-    columns: metrics.map(([name, value]) => ({ tag: 'column', width: 'weighted', weight: 1, background_style: 'grey',
-      elements: [{ tag: 'div', text: { ...plain(name), text_color: 'grey', text_size: 'notation' } },
-        { tag: 'div', text: plain(value) }] })) }, { tag: 'hr' }];
+const greyMd = value => `<font color='grey'>${value}</font>`;
+const feishuMd = (content, textAlign) => ({ tag: 'markdown', content, ...(textAlign ? { text_align: textAlign } : {}) });
+function feishuCard({ kind, label, feishuTemplate, monitor, fields, detail, portalUrl, prefixedTitle, atFormatted, siteTitle }) {
+  const isChannelTest = !monitor && kind === 'test';
+  const template = isChannelTest ? 'green' : feishuTemplate;
+  const badgeLabel = monitor && kind === 'test' ? '卡片测试' : label;
+  const metrics = monitor ? [
+    { label: '通知类型', value: badgeLabel, color: template, sub: kind === 'test' ? '非真实故障' : '实时告警' },
+    { label: '探测周期', value: fields[3]?.[1] || '—', color: 'blue', sub: '自动复测' },
+    { label: '连续失败', value: fields[4]?.[1] || '0 次', color: template, sub: `最多重试 ${monitor.maxRetries ?? 0} 次` }
+  ] : [
+    { label: fields[0]?.[0] || '渠道名称', value: fields[0]?.[1] || '—', color: 'green', sub: '飞书通知渠道' },
+    { label: fields[1]?.[0] || '订阅范围', value: fields[1]?.[1] || '—', color: 'blue', sub: '按卡独立控制' },
+    { label: fields[2]?.[0] || '事件策略', value: fields[2]?.[1] || '—', color: 'green', sub: '故障 · 恢复 · 重发' }
+  ];
+  const elements = [{
+    tag: 'column_set', horizontal_spacing: '8px', horizontal_align: 'center', background_style: 'grey', flex_mode: 'trisect',
+    columns: metrics.map(({ label: name, value, color, sub }) => ({
+      tag: 'column', width: 'weighted', weight: 1, vertical_align: 'center', horizontal_align: 'center', padding: '8px 4px',
+      elements: [feishuMd([greyMd(name), `<font color='${color}'>**${value}**</font>`, greyMd(sub)].join('\n'), 'center')]
+    }))
+  }];
   if (monitor) {
-    elements.push({ tag: 'table', page_size: 4,
-      columns: [{ name: 'field', display_name: '监控信息', data_type: 'text', width: '100px' },
-        { name: 'value', display_name: '详情', data_type: 'text', width: 'auto' }],
-      rows: [...fields.slice(0, 3), ['异常详情', detail]].map(([field, value]) => ({ field, value })) });
+    const nodeGroup = [monitor.host, monitor.group || monitor.tier].filter(Boolean).join(' / ') || '—';
+    elements.push({
+      tag: 'table', page_size: 5, row_height: 'low',
+      header_style: { background_style: 'grey', bold: true, text_size: 'normal', text_align: 'center' },
+      columns: [
+        { name: 'svc', display_name: '服务名称', data_type: 'text', width: 'auto', horizontal_align: 'center', vertical_align: 'center' },
+        { name: 'node', display_name: '节点 / 分组', data_type: 'text', width: 'auto', horizontal_align: 'center', vertical_align: 'center' },
+        { name: 'id', display_name: '监控 ID', data_type: 'text', width: 'auto', horizontal_align: 'center', vertical_align: 'center' },
+        { name: 'state', display_name: '当前状态 / 异常详情', data_type: 'text', width: 'auto', horizontal_align: 'center', vertical_align: 'center' }
+      ],
+      rows: [{ svc: monitor.name, node: nodeGroup, id: monitor.id, state: detail || badgeLabel }]
+    });
   } else {
-    elements.push({ tag: 'div', text: plain(`测试说明：${detail}`) });
+    const note = detail && detail !== '通知测试' && detail !== '—' ? `**测试说明**：${detail}` : '**通道测试**：收到此卡片表示飞书通知渠道已连通，可在设置中心按服务卡片分别配置故障、恢复与周期重发策略。';
+    elements.push(feishuMd(note, 'center'));
   }
-  if (portalUrl) elements.push({ tag: 'button', type: 'primary', text: plain('打开门户'),
-    behaviors: [{ type: 'open_url', default_url: portalUrl }] });
-  elements.push({ tag: 'div', text: { ...plain(kind === 'test' ? '仅验证通知链路，不改变监控状态。' : '由服务监控自动发送。'),
-    text_color: 'grey', text_size: 'notation' } });
-  return { schema: '2.0', config: { wide_screen_mode: true }, header: { template,
-    title: plain(prefixedTitle),
-    subtitle: plain(`${atFormatted} · ${siteTitle}`),
-    text_tag_list: [{ tag: 'text_tag', text: plain(monitor ? '服务监控' : '通知渠道'), color: template }]
-  }, body: { elements } };
+  elements.push({ tag: 'hr' });
+  const footerText = kind === 'test'
+    ? '这是一条主动触发的结构化卡片测试消息，不会改变监控状态。'
+    : (kind === 'recovery' ? '该服务已恢复正常并退出告警跟踪队列。' : '可在门户页面点击「立即探测」实时复测服务状态。');
+  elements.push(feishuMd(greyMd(footerText), 'center'));
+  if (portalUrl) {
+    elements.push({
+      tag: 'column_set', horizontal_spacing: '8px', horizontal_align: 'center',
+      columns: [{ tag: 'column', width: 'auto', horizontal_align: 'center', elements: [{ tag: 'button', type: 'primary', text: plain('打开门户'), behaviors: [{ type: 'open_url', default_url: portalUrl }] }] }]
+    });
+  }
+  const tags = isChannelTest
+    ? [{ tag: 'text_tag', text: plain('通道测试'), color: 'green' }, { tag: 'text_tag', text: plain('Card 2.0'), color: 'blue' }]
+    : (kind === 'test'
+        ? [{ tag: 'text_tag', text: plain(badgeLabel), color: template }, { tag: 'text_tag', text: plain('非真实故障'), color: 'neutral' }, { tag: 'text_tag', text: plain('Card 2.0'), color: 'turquoise' }]
+        : [{ tag: 'text_tag', text: plain(badgeLabel), color: template }, { tag: 'text_tag', text: plain(monitor?.host || '服务监控'), color: 'blue' }, { tag: 'text_tag', text: plain(monitor?.group || monitor?.tier || 'Card 2.0'), color: 'neutral' }]);
+  return {
+    schema: '2.0', config: { wide_screen_mode: true },
+    header: { template, title: plain(prefixedTitle), subtitle: plain(`${atFormatted} · ${siteTitle}`), text_tag_list: tags },
+    body: { elements }
+  };
 }
 const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const clip = (value, max) => Array.from(value).slice(0, max).join('');
