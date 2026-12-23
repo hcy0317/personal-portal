@@ -426,6 +426,14 @@
   ];
   const CHANNEL_EVENT_LABEL_MAP = { down: "故障", recovery: "恢复", resend: "重发", test: "测试" };
 
+  function getChannelEventMeta() {
+    return [
+      { key: "down", icon: "🔴", label: tx("故障", "Down") },
+      { key: "recovery", icon: "🟢", label: tx("恢复", "Recovery") },
+      { key: "resend", icon: "🔁", label: tx("重发", "Resend") }
+    ];
+  }
+
   function normalizeChannelEvents(list) {
     if (!Array.isArray(list)) return [];
     if (list.indexOf("*") >= 0) return CHANNEL_EVENT_KEYS.slice();
@@ -438,7 +446,8 @@
 
   function formatEventLabels(evs, sep) {
     const list = normalizeChannelEvents(evs);
-    return list.map(function (k) { return CHANNEL_EVENT_LABEL_MAP[k] || k; }).join(sep || " / ");
+    const map = { down: tx("故障", "Down"), recovery: tx("恢复", "Recovery"), resend: tx("重发", "Resend"), test: tx("测试", "Test") };
+    return list.map(function (k) { return map[k] || CHANNEL_EVENT_LABEL_MAP[k] || k; }).join(sep || " / ");
   }
 
   function getChannelEventsForService(ch, svcId) {
