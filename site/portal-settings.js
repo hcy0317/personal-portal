@@ -4904,6 +4904,8 @@
       });
     }
     pc.ready.then(function (cfg) {
+      const rt = typeof pc.getRuntime === "function" ? pc.getRuntime() : null;
+      if (rt && rt.isLegacyProfile === true) return;
       if (cfg && cfg.onboarding && !cfg.onboarding.completed && !cfg.onboarding.dismissed) {
         openOnboarding();
       }

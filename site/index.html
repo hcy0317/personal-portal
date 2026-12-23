@@ -1180,12 +1180,24 @@ function renderSubFilters() {
   } else {
     let cats;
     let cmdsForCount = COMMANDS;
+    const overlayPanelCats = (Array.isArray(CMD_CATS) ? CMD_CATS : []).filter(c => {
+      if (!c || !c.id || !c.panelOnly) return false;
+      if (c.requiresModule && pc && typeof pc.isModuleEnabled === 'function' && !pc.isModuleEnabled(c.requiresModule)) return false;
+      const rtCaps = (pc && typeof pc.getRuntime === 'function' && pc.getRuntime() && pc.getRuntime().capabilities) || null;
+      if (c.requiresCap && rtCaps && rtCaps[c.requiresCap] === false) return false;
+      return true;
+    });
     if (pc && typeof pc.getConsoleCategories === 'function') {
       cmdsForCount = typeof pc.getMergedCommands === 'function' ? pc.getMergedCommands(COMMANDS) : COMMANDS;
       cats = [{ id: 'all', label: i18nT('nav.allCommands', null, '全部指令') }].concat(pc.getConsoleCategories().map(c => ({
         id: c.id,
-        label: (c.icon ? (c.icon + ' ') : '') + i18nLocalizeDefault(c.label || c.id)
+        label: (c.icon ? (c.icon + ' ') : '') + i18nLocalizeDefault(c.label || c.id),
+        panelOnly: Boolean(c.panelOnly)
       })));
+      const seenIds = new Set(cats.map(c => c.id));
+      overlayPanelCats.forEach(c => { if (!seenIds.has(c.id)) { seenIds.add(c.id); cats.push({ id: c.id, label: c.label || c.id, panelOnly: true }); } });
+    } else if (Array.isArray(CMD_CATS) && CMD_CATS.length > 0) {
+      cats = CMD_CATS.map(c => ({ id: c.id, label: c.label || c.id, panelOnly: Boolean(c.panelOnly) }));
     } else {
       cats = [{ id: 'all', label: i18nT('nav.allCommands', null, '全部指令') }];
     }
