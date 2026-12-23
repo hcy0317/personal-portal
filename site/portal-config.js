@@ -1501,6 +1501,23 @@
     return parts.join("");
   }
 
+  function renderSheetActions(svc) {
+    const hooks = getHooks("sheetActions");
+    if (hooks.length === 0) return "";
+    const parts = [];
+    hooks.forEach(function (fn) {
+      try {
+        const html = fn(svc);
+        if (typeof html === "string" && html) parts.push(html);
+      } catch (err) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[PortalExtensions] sheetActions hook failed", err);
+        }
+      }
+    });
+    return parts.join("");
+  }
+
   function getSheetTabs(svc) {
     const hooks = getHooks("sheetTabs");
     if (hooks.length === 0) return [];
@@ -1648,6 +1665,7 @@
     registerHook: registerHook,
     getHooks: getHooks,
     renderCardExtra: renderCardExtra,
+    renderSheetActions: renderSheetActions,
     getSheetTabs: getSheetTabs,
     renderHeroWidget: renderHeroWidget,
     getStaleThresholdMs: getStaleThresholdMs,

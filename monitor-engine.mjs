@@ -178,10 +178,13 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   async function testNotify(id, opts) {
     const m = byId(id);
     const detail = typeof opts?.detail === 'string' && opts.detail || '主动触发的服务通知测试';
-    const result = await channelNotifier?.sendForMonitor?.(m, 'test', detail);
+    const explicitTarget = Boolean(opts && (opts.botId || (Array.isArray(opts.botIds) && opts.botIds.length)));
+    const result = explicitTarget ? null : await channelNotifier?.sendForMonitor?.(m, 'test', detail);
     if (result && (result.sent === true || result.matched !== 0)) return result;
     let delivery;
-    if (extraNotifier && enabled('active')) delivery = await deliverExtra(m, 'test', detail, opts);
+    if (extraNotifier && enabled('active')) {
+      delivery = typeof extraNotifier.test === 'function' ? await extraNotifier.test(m, opts) : await deliverExtra(m, 'test', detail, opts);
+    }
     else if (typeof notifier?.active === 'function' ? notifier.active() : notifier?.active) {
       const send = typeof notifier === 'function' ? notifier : notifier.send.bind(notifier);
       delivery = await send(m, 'test', detail, opts);

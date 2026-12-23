@@ -873,10 +873,13 @@
     state.policyRenderedSvcId = null;
     state.activeSheetSvcId = svcId;
     state.activeSheetSvc = svc;
-    state.activeSheetTab = initialTab || "overview";
+    const requested = initialTab || "overview";
+    renderExtensionSheetTabs(svc, requested);
+    const validOpenTabs = ["overview", "monitor", "edit"].concat((state.activeSheetExtTabs || []).map(function (tb) { return tb && tb.id; }).filter(Boolean));
+    state.activeSheetTab = validOpenTabs.indexOf(requested) >= 0 ? requested : "overview";
     hydrateSheetOverview(svcId);
     if (state.activeSheetTab === "monitor") renderSheetPolicyPane(svcId);
-    renderExtensionSheetTabs(svc, state.activeSheetTab);
+    if (state.activeSheetTab !== requested) switchSheetTab(state.activeSheetTab);
     fetchSingleMonitor(svcId);
     loadChannels();
     emitSheetEvent("sheet:open", {
@@ -904,8 +907,10 @@
     });
   }
 
-  function switchSheetTab(tab) {
+  function switchSheetTab(requestedTab) {
     const prevTab = state.activeSheetTab;
+    const validTabs = ["overview", "monitor", "edit"].concat((state.activeSheetExtTabs || []).map(function (tb) { return tb && tb.id; }).filter(Boolean));
+    const tab = validTabs.indexOf(requestedTab) >= 0 ? requestedTab : "overview";
     if (state.activeSheetTab === "monitor" && state.policyDirty && state.activeSheetSvcId) {
       capturePolicyDraft(state.activeSheetSvcId);
     }

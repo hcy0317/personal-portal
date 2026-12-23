@@ -1811,7 +1811,11 @@ function openSheet(svcId, opts) {
   }).join('');
   const authChipCls = s.auth === 'OIDC' ? ' oidc' : (s.group === 'collab' ? ' collab' : '');
   const requestedTab = sheetEditMode ? 'edit' : ((opts && opts.tab) || 'overview');
-  const activeTab = requestedTab;
+  const extTabs = (typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.getSheetTabs === 'function')
+    ? window.PortalExtensions.getSheetTabs(s)
+    : [];
+  const allowedTabs = ['overview', 'monitor', 'edit'].concat(extTabs.map(tb => tb && tb.id).filter(Boolean));
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : 'overview';
   const deleteCustomBtn = s.custom ? ('<button class="btn btn-sm btn-danger" type="button" data-mon-delete="' + esc(s.id) + '">' + esc(i18nT('mon.deleteCustom', null, '🗑 删除自定义监控')) + '</button>') : '';
   const iconPreviewHtml = buildSheetIconPreviewHtml(s, eff, sheetIconDraft);
   const iconModeBtnsHtml = [
@@ -1904,7 +1908,9 @@ function openSheet(svcId, opts) {
     '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('功能介绍', 'Overview')) + '</div><div class="sheet-text">' + esc(s.detail) + '</div></div>' +
     '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('使用与运维要点', 'Notes & Tips')) + '</div><div class="sheet-text">' + esc(s.tip) + '</div></div>' +
     (s.cli ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('关联终端命令', 'Related CLI')) + '</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>' : '') +
-    '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + actBtns + '</div>' +
+    ((typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.renderSheetActions === 'function')
+        ? '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + (window.PortalExtensions.renderSheetActions(s) || '') + actBtns + '</div>'
+        : '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + actBtns + '</div>') +
   '</div>';
   const monitorPaneHtml = '<div id="sheet-pane-monitor" class="sheet-tab-pane' + (activeTab === 'monitor' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px"></div>';
   sheetEl.innerHTML = '<div class="sheet-head">' +
