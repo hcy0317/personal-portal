@@ -145,6 +145,8 @@ function stateOf(m, now) {
   return !m.consecutiveFailures ? 'up' : m.consecutiveFailures > m.maxRetries ? 'down' : 'pending';
 }
 
+export const noChannelDetail = '尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加';
+
 export async function createMonitorEngine({ core = [], catalog = loadCollabPortalCatalog, probe = probeTarget,
   extraFlags = [], defaultExtraFlags = {}, extraNotifier, codeOverrides = {},
   notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000 } = {}) {
@@ -173,6 +175,20 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     return { sent: deliveries.some(d => d === true || d?.sent), results: deliveries.flatMap(d => d?.results ?? []) };
   }
   const dispatch = extraNotifier ? deliver : primary;
+  async function testNotify(id, opts) {
+    const m = byId(id);
+    const detail = typeof opts?.detail === 'string' && opts.detail || '主动触发的服务通知测试';
+    const result = await channelNotifier?.sendForMonitor?.(m, 'test', detail);
+    if (result && (result.sent === true || result.matched !== 0)) return result;
+    let delivery;
+    if (extraNotifier && enabled('active')) delivery = await deliverExtra(m, 'test', detail, opts);
+    else if (typeof notifier?.active === 'function' ? notifier.active() : notifier?.active) {
+      const send = typeof notifier === 'function' ? notifier : notifier.send.bind(notifier);
+      delivery = await send(m, 'test', detail, opts);
+    }
+    if (delivery != null) return typeof delivery === 'boolean' ? { ok: delivery, sent: delivery, results: [] } : delivery;
+    return result ?? { ok: false, sent: false, matched: 0, results: [], detail: noChannelDetail };
+  }
   function publicMonitor(m, beats, now) {
     const { bins, heartbeats, ...fields } = m;
     const row = { ...fields, state: stateOf(m, now), ...stats(m, now), heartbeats: beats ? heartbeats.slice(-beats) : [] };
@@ -392,10 +408,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
       const m = byId(id); if (m.paused) fail('监控已暂停', 409);
       return await run(m) || fail('监控配置已更改', 409);
     },
-    test(id, opts) {
-      const m = byId(id);
-      return dispatch?.(m, 'test', '', opts) || { sent: false, results: [] };
-    },
+    test: testNotify, testNotify,
     async create(input) {
       if ([...items.values()].filter(m => m.custom).length >= 40) fail('自定义监控上限为 40', 409);
       const slug = String(input.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
@@ -446,12 +459,12 @@ export async function monitorRequest(engine, method, sub, params, body, send) {
     if (params.get('async') === '1') { probes.catch(() => {}); return send(202, { ok: true }); }
     await probes; return send(200, engine.list());
   }
-  const match = sub.match(/^\/monitors\/([^/]+)(?:\/(probe|test-alert))?$/);
+  const match = sub.match(/^\/monitors\/([^/]+)(?:\/(probe|test-alert|test-notify))?$/);
   if (!match) fail('接口不存在', 404);
   let id; try { id = decodeURIComponent(match[1]); } catch { fail('无效 ID'); }
   if (match[2]) {
     if (method !== 'POST') fail('需要 POST', 405);
-    if (match[2] === 'test-alert') return send(200, await engine.test(id, body));
+    if (match[2] !== 'probe') return send(200, await engine.testNotify(id, body));
     const heartbeat = await engine.probe(id); return send(200, { ok: true, monitor: engine.get(id), heartbeat });
   }
   if (method === 'GET') return send(200, { ok: true, monitor: engine.get(id), incidents: engine.history(id) });

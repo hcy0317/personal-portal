@@ -104,7 +104,8 @@ function humanProbeError(err, timeoutMs) {
 
 const STATE_DIR = paths.dataDir;
 const channelStore = createChannelStore({ runtime });
-const channelNotifier = createChannelNotifier(channelStore, { siteTitleGetter: () => config.site.title, fetchImpl: options.fetchImpl });
+const channelNotifier = createChannelNotifier(channelStore, { siteTitleGetter: () => config.site.title,
+  publicOriginGetter: () => runtime.publicOrigin, fetchImpl: options.fetchImpl });
 const preCtx = { runtime, configStore, getConfig: () => config, hub, channelStore, channelNotifier,
   checkAuth, originCheck, sendJson, readJson, readBody, redact, logLine,
   enableBgDaemons: ENABLE_BG_DAEMONS, liveProbeTimeoutMs: LIVE_PROBE_TIMEOUT_MS };
@@ -122,7 +123,8 @@ const catalog = opts => loadCollabPortalCatalog({ ...config.collab, ...extension
 const telemetryOptions = () => ({ ...config.telemetry, enabled: config.modules.telemetry && config.telemetry.enabled });
 const monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
   allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS,
-  channelNotifier: { sendForMonitor: (...args) => config.modules.notifications && channelNotifier.sendForMonitor(...args) },
+  channelNotifier: { sendForMonitor: (...args) => config.modules.notifications ? channelNotifier.sendForMonitor(...args) :
+    { ok: false, sent: false, matched: 0, results: [], detail: '通知模块未启用，请在设置中心开启通知渠道' } },
   probe: target => probeTarget(target, options.humanProbeError || humanProbeError, extensions.monitorOptions),
   extraNotifier: options.extraNotifier, ...extensions.monitorOptions, core: liveTargets,
   onRemove: async id => {

@@ -5,7 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { persist } from './card-prefs.mjs';
 import { checkMutationCsrf } from './portal-runtime.mjs';
-import { isLoopback, lookup, target } from './monitor-engine.mjs';
+import { isLoopback, lookup, noChannelDetail, target } from './monitor-engine.mjs';
 
 export const supportedTypes = Object.freeze(['webhook','feishu','slack','discord','telegram','ntfy','bark','wecom','dingtalk']);
 const secretKeys = ['url','webhookUrl','signingSecret','botToken','bearerToken','headers'];
@@ -150,40 +150,100 @@ export function createChannelStore({ runtime, dir = runtime?.paths.dataDir, file
 }
 export const createPortalChannelStore = createChannelStore;
 
+const maxResponseBytes = 8192;
+function responseBuffer() {
+  const chunks = [];
+  let size = 0;
+  return {
+    push(chunk) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (size < maxResponseBytes) chunks.push(bytes.subarray(0, maxResponseBytes - size));
+      size += bytes.length;
+    },
+    result: () => ({ rawText: Buffer.concat(chunks).toString('utf8'), bodyTruncated: size > maxResponseBytes })
+  };
+}
 // Validate DNS records at connect time; no second lookup and no redirect following.
 function request(url, { body, signal, headers }) {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === 'https:' ? https : http;
+    headers = { ...headers, 'Content-Length': String(Buffer.byteLength(body, 'utf8')) };
     const req = transport.request(url, { method: 'POST', signal, headers, agent: false,
       lookup: (host, options, cb) => lookup(host, options, cb, !allowLoopback()) }, res => {
-      resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, body: res });
+      // Attach before returning: a close-delimited response can finish in this tick.
+      const buffer = responseBuffer();
+      res.on('data', buffer.push);
+      res.on('error', reject);
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, ...buffer.result() }));
     });
     req.once('error', reject); req.end(body);
   });
 }
+const feishuErrors = {
+  19024: '关键词不匹配', 19021: '签名校验失败或时间偏差', 19001: 'Webhook Token 无效', 19022: 'IP 不在白名单'
+};
 async function accepted(type, res) {
-  const success = res.ok && res.status >= 200 && res.status < 300;
-  if (!success || !['feishu','wecom','dingtalk','telegram'].includes(type)) {
-    res.body?.destroy?.();
-    return success;
+  if (!res.ok || res.status < 200 || res.status >= 300) return { ok: false, detail: '发送失败' };
+  const success = { ok: true, detail: '发送成功' };
+  const providers = { feishu: '飞书', wecom: '企业微信', dingtalk: '钉钉', telegram: 'Telegram' };
+  if (!Object.hasOwn(providers, type)) { res.body?.destroy?.(); return success; }
+  let { rawText, bodyTruncated } = res;
+  if (typeof rawText !== 'string') {
+    if (typeof res.text === 'function') rawText = await res.text();
+    else {
+      const buffer = responseBuffer();
+      for await (const chunk of res.body) buffer.push(chunk);
+      ({ rawText, bodyTruncated } = buffer.result());
+    }
   }
-  if (!res.body) return true;
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of res.body) {
-    size += chunk.byteLength;
-    if (size > 4096) return false;
-    chunks.push(chunk);
-  }
-  const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if (type === 'feishu') return data.code === 0 || data.StatusCode === 0;
-  if (type === 'telegram') return data.ok !== false;
-  return data.errcode === 0;
+  if (bodyTruncated || Buffer.byteLength(rawText) > maxResponseBytes) return { ok: false, detail: '渠道响应过长' };
+  const data = JSON.parse(rawText);
+  const code = type === 'feishu' ? data.code ?? data.StatusCode : type === 'telegram' ? data.error_code : data.errcode;
+  if (type === 'telegram' ? data.ok === true && !code : code === 0) return success;
+  if (!Number.isSafeInteger(code)) return { ok: false, detail: '渠道响应格式异常' };
+  const reason = type === 'feishu' && feishuErrors[code] || '请求被拒绝，请检查渠道配置';
+  return { ok: false, detail: `${providers[type]}错误 ${code}：${reason}` };
 }
-function payload({ type, config: c }, title, message, kind) {
+const cardEvents = { down: ['red', '故障告警'], recovery: ['green', '已恢复'], resend: ['orange', '持续异常'], test: ['blue', '通道测试'] };
+const plain = content => ({ tag: 'plain_text', content });
+function feishuCard(item, title, message, kind, { monitor, siteTitle, publicOrigin }) {
+  const [template, label] = cardEvents[kind];
+  const { keyword } = item.config;
+  const all = item.serviceIds.includes('*');
+  const metrics = monitor ? [
+    ['通知类型', kind === 'test' ? '卡片测试' : label], ['探测周期', monitor.intervalSec ? `${monitor.intervalSec} 秒` : '—'], ['连续失败', `${monitor.consecutiveFailures ?? 0} 次`]
+  ] : [
+    ['渠道名称', item.name], ['订阅范围', all ? '全部服务' : `${item.serviceIds.length} 个服务`],
+    ['事件策略', all ? item.events.map(event => cardEvents[event][1]).join(' / ') || '未订阅' : '按服务配置']
+  ];
+  const elements = [{ tag: 'column_set', flex_mode: 'none', horizontal_spacing: 'small',
+    columns: metrics.map(([name, value]) => ({ tag: 'column', width: 'weighted', weight: 1, background_style: 'grey',
+      elements: [{ tag: 'div', text: { ...plain(name), text_color: 'grey', text_size: 'notation' } },
+        { tag: 'div', text: plain(value) }] })) }, { tag: 'hr' }];
+  if (monitor) {
+    elements.push({ tag: 'table', page_size: 4,
+      columns: [{ name: 'field', display_name: '监控信息', data_type: 'text', width: '100px' },
+        { name: 'value', display_name: '详情', data_type: 'text', width: 'auto' }],
+      rows: [{ field: '服务名', value: monitor.name }, { field: '节点分组', value: monitor.group || monitor.tier || '—' },
+        { field: '监控 ID', value: monitor.id }, { field: '异常详情', value: message || '—' }] });
+  } else {
+    elements.push({ tag: 'div', text: plain(`测试说明：${message}`) });
+  }
+  if (publicOrigin) elements.push({ tag: 'button', type: 'primary', text: plain('打开门户'),
+    behaviors: [{ type: 'open_url', default_url: publicOrigin }] });
+  elements.push({ tag: 'div', text: { ...plain(kind === 'test' ? '仅验证通知链路，不改变监控状态。' : '由服务监控自动发送。'),
+    text_color: 'grey', text_size: 'notation' } });
+  return { schema: '2.0', config: { wide_screen_mode: true }, header: { template,
+    title: plain(`${keyword ? keyword + ' ' : ''}${label} · ${monitor?.name ?? title}`),
+    subtitle: plain(`${new Date().toLocaleString('zh-CN')} · ${siteTitle}`),
+    text_tag_list: [{ tag: 'text_tag', text: plain(monitor ? '服务监控' : '通知渠道'), color: template }]
+  }, body: { elements } };
+}
+function payload(item, title, message, kind, context) {
+  const { type, config: c } = item;
   const url = endpoint(type === 'telegram' ? `https://api.telegram.org/bot${c.botToken}/sendMessage` : c.url);
   const content = `${c.keyword ? c.keyword + ' ' : ''}${title}\n${message}`;
-  const headers = { 'Content-Type': 'application/json', ...c.headers };
+  const headers = { ...c.headers };
   if (c.bearerToken) headers.Authorization = `Bearer ${c.bearerToken}`;
   let body;
   switch (type) {
@@ -196,7 +256,7 @@ function payload({ type, config: c }, title, message, kind) {
       if (c.priority) headers.Priority = c.priority;
       return { url, headers, body: content };
     case 'feishu': {
-      body = { msg_type: 'text', content: { text: content } };
+      body = { msg_type: 'interactive', card: feishuCard(item, title, message, kind, context) };
       if (c.signingSecret) {
         body.timestamp = String(Math.floor(Date.now() / 1000));
         body.sign = createHmac('sha256', `${body.timestamp}\n${c.signingSecret}`).digest('base64');
@@ -214,20 +274,20 @@ function payload({ type, config: c }, title, message, kind) {
     }
     default: body = { title, message, kind };
   }
-  return { url, headers, body: JSON.stringify(body) };
+  return { url, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers }, body: JSON.stringify(body) };
 }
-export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal', fetchImpl = request } = {}) {
+export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal', publicOriginGetter = () => null, fetchImpl = request } = {}) {
   const testing = new Map();
-  async function deliver(item, title, message, kind) {
+  async function deliver(item, title, message, kind, { monitor } = {}) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
-    let statusCode = null, ok = false;
+    let statusCode = null, ok = false, detail = '发送失败';
     try {
-      const { url, headers, body } = payload(item, title, message, kind);
+      const { url, headers, body } = payload(item, title, message, kind, { monitor, siteTitle: siteTitleGetter(), publicOrigin: publicOriginGetter() });
       const res = await fetchImpl(fetchImpl === request ? url : url.href, { method: 'POST', headers, body, redirect: 'manual', signal: controller.signal });
-      statusCode = res.status; ok = await accepted(item.type, res);
+      statusCode = res.status; ({ ok, detail } = await accepted(item.type, res));
     } catch { /* Never include provider errors or request URLs in public delivery results. */ }
     finally { clearTimeout(timer); }
-    const delivery = { ok, sent: ok, statusCode, detail: ok ? '发送成功' : '发送失败', at: date() };
+    const delivery = { ok, sent: ok, statusCode, detail, at: date() };
     store.record?.(item.id, delivery); return delivery;
   }
   return {
@@ -239,13 +299,19 @@ export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal',
     },
     async sendForMonitor(monitor, kind, detail) {
       const rows = store.list().filter(c => {
-        if (!c.enabled) return false;
-        if (c.serviceIds.includes('*')) return c.events.includes(kind);
-        if (c.serviceEvents && Object.hasOwn(c.serviceEvents, monitor.id)) return c.serviceEvents[monitor.id].includes(kind);
+        if (c.enabled !== true) return false;
+        const all = c.serviceIds.includes('*');
+        const specific = c.serviceEvents && Object.hasOwn(c.serviceEvents, monitor.id);
+        if (kind === 'test') return all || specific || c.serviceIds.includes(monitor.id);
+        if (all) return c.events.includes(kind);
+        if (specific) return c.serviceEvents[monitor.id].includes(kind);
         return c.serviceIds.includes(monitor.id) && c.events.includes(kind);
       });
-      const results = await Promise.all(rows.map(c => deliver(c, `${siteTitleGetter()} · ${monitor.name} · ${kind}`, detail || '', kind)));
-      return { sent: results.some(r => r.sent), results };
+      if (!rows.length) return { ok: false, sent: false, matched: 0, results: [], detail: noChannelDetail };
+      const results = await Promise.all(rows.map(c => deliver(c, `${siteTitleGetter()} · ${monitor.name} · ${kind}`, detail || '', kind, { monitor })));
+      const sent = results.some(r => r.sent);
+      return { ok: sent, sent, matched: rows.length, results,
+        detail: sent ? (kind === 'test' ? '测试通知已发送' : '通知已发送') : results[0].detail };
     }
   };
 }

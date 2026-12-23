@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import { createChannelNotifier, createChannelStore } from '../portal-channels.mjs';
 import { fixtureServer, portal, setEnv, tempDir } from './support/fixture.mjs';
 
@@ -132,4 +133,115 @@ test('webhooks deny loopback by default, still deny metadata when explicitly all
   assert.deepEqual([delivery.ok, delivery.sent, delivery.statusCode], [true, true, 204]);
   assert.deepEqual(receipts, [{ method: 'POST', path: '/hook-fixture',
     body: { title: 'Local fixture', message: 'Received by the loopback listener', kind: 'test' } }]);
+});
+
+async function cardReceiver(t) {
+  setEnv(t, 'PORTAL_ALLOW_LOOPBACK_WEBHOOK', '1');
+  const receipts = [];
+  const receiver = await fixtureServer(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const raw = Buffer.concat(chunks);
+    receipts.push({ path: req.url, headers: req.headers, size: raw.length, body: JSON.parse(raw) });
+    res.writeHead(200, { Connection: 'close', 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(req.url === '/reject' ? { code: 19024, msg: 'Key Words Not Found', data: 'https://example.test/fixture-secret' } :
+      { StatusCode: 0, StatusMessage: 'success', code: 0, data: {}, msg: 'success' }));
+  });
+  return { receiver, receipts };
+}
+
+test('Feishu business errors on closed HTTP 200 responses expose only safe diagnostics', async t => {
+  const { receiver } = await cardReceiver(t);
+  const store = createChannelStore({ dir: await tempDir(t) });
+  await store.create({ id: 'reject', type: 'feishu', name: 'Rejected', url: `${receiver}/reject`, signingSecret: 'fixture-secret' });
+  const result = await createChannelNotifier(store).testChannel('reject');
+  assert.deepEqual([result.ok, result.statusCode], [false, 200]);
+  assert.match(result.detail, /19024.*关键词/);
+  assert.doesNotMatch(result.detail, /https?:|fixture-secret|reject|Key Words/);
+});
+
+test('Feishu signs keyword-prefixed interactive channel tests over a closing connection', async t => {
+  const { receiver, receipts } = await cardReceiver(t);
+  const store = createChannelStore({ dir: await tempDir(t) });
+  const signingSecret = 'fixture-secret';
+  await store.create({ id: 'card', name: 'Channel', type: 'feishu', url: receiver, keyword: '消息', signingSecret });
+  const result = await createChannelNotifier(store, { publicOriginGetter: () => receiver }).testChannel('card');
+  assert.deepEqual([result.ok, result.statusCode], [true, 200]);
+  const [{ headers, size, body }] = receipts;
+  assert.equal(headers['content-length'], String(size));
+  assert.equal(headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(body.msg_type, 'interactive');
+  assert.equal(body.card.schema, '2.0');
+  assert.match(body.card.header.title.content, /^消息 .*通道测试/);
+  assert.equal(body.card.header.template, 'blue');
+  assert.equal(body.card.body.elements.find(e => e.tag === 'column_set').columns.length, 3);
+  assert.equal(body.card.body.elements.find(e => e.tag === 'button').behaviors[0].default_url, receiver);
+  assert.match(body.timestamp, /^[0-9]+$/);
+  assert.equal(body.sign, createHmac('sha256', `${body.timestamp}\n${signingSecret}`).digest('base64'));
+});
+
+test('monitor test-notify routes only to enabled subscriptions and never retries matched failures via legacy', async t => {
+  const { receiver, receipts } = await cardReceiver(t);
+  const legacy = { active: false, send: () => { legacy.calls++; return { sent: true }; }, calls: 0 };
+  const app = await portal(t, { publicOrigin: receiver, extraNotifier: legacy });
+  const monitors = '/api/actions/monitors';
+  const { monitor } = await app.json(monitors, { method: 'POST', status: 201,
+    body: { name: 'Example', url: receiver, paused: true, intervalSec: 120 } });
+  const send = (route = 'test-notify') => app.json(`${monitors}/${monitor.id}/${route}`, { method: 'POST' });
+  const add = (id, subscription) => app.json(channels, { method: 'POST', status: 201,
+    body: { id, name: id, type: 'feishu', url: `${receiver}/${id}`, events: [], ...subscription } });
+  await add('disabled', { enabled: false });
+  await add('other', { serviceEvents: { other: ['down'] } });
+  assert.match((await send()).detail, /通知模块未启用/);
+  await app.json('/api/portal/config', { method: 'PATCH', body: { modules: { notifications: true } } });
+  const empty = await send();
+  assert.deepEqual([empty.ok, empty.sent, empty.matched, empty.results], [false, false, 0, []]);
+  assert.match(empty.detail, /尚未绑定已启用的告警通知渠道/);
+  legacy.active = true;
+  assert.equal((await send('test-alert')).sent, true);
+  assert.equal(legacy.calls, 1);
+  await add('reject', { serviceIds: ['*'] });
+  const rejected = await send();
+  assert.deepEqual([rejected.ok, rejected.sent, rejected.matched], [false, false, 1]);
+  assert.match(rejected.detail, /19024/);
+  assert.equal(legacy.calls, 1);
+  await app.json(`${channels}/reject`, { method: 'DELETE' });
+  receipts.length = 0;
+  await add('all', { serviceIds: ['*'] });
+  await add('specific', { serviceEvents: { [monitor.id]: ['recovery'] } });
+  const result = await send();
+  assert.deepEqual([result.ok, result.sent, result.matched, result.detail], [true, true, 2, '测试通知已发送']);
+  assert.equal(legacy.calls, 1);
+  assert.deepEqual(receipts.map(r => r.path).sort(), ['/all', '/specific']);
+  for (const { body } of receipts) {
+    assert.equal(body.msg_type, 'interactive');
+    assert.equal(body.card.schema, '2.0');
+    const elements = body.card.body.elements;
+    assert.match(JSON.stringify(elements.find(e => e.tag === 'column_set')), /120 秒/);
+    assert.deepEqual(elements.find(e => e.tag === 'table').rows.map(row => row.value),
+      [monitor.name, monitor.group, monitor.id, '主动触发的服务通知测试']);
+    assert.equal(elements.find(e => e.tag === 'button').behaviors[0].default_url, receiver);
+  }
+});
+
+test('Web responses and iterable bodies return provider codes without echoing their messages', async t => {
+  setEnv(t, 'PORTAL_ALLOW_LOOPBACK_WEBHOOK', '1');
+  const receiver = await fixtureServer(t, (req, res) => {
+    req.resume();
+    const code = req.url === '/telegram' ? { ok: false, error_code: 403 } : { errcode: 40001 };
+    res.end(JSON.stringify({ ...code, msg: 'fixture-secret' }));
+  });
+  const store = createChannelStore({ dir: await tempDir(t) });
+  for (const type of ['wecom', 'dingtalk', 'telegram']) {
+    const config = type === 'telegram' ? { chatId: '1', botToken: 'fixture-secret' } : { url: receiver };
+    await store.create({ id: type, name: type, type, config });
+    const notifier = createChannelNotifier(store, { fetchImpl: async (_, options) => {
+      const response = await fetch(`${receiver}/${type}`, options);
+      return type === 'wecom' ? { ok: response.ok, status: response.status, body: response.body } : response;
+    } });
+    const result = await notifier.testChannel(type);
+    assert.equal(result.ok, false);
+    assert.match(result.detail, type === 'telegram' ? /403/ : /40001/);
+    assert.doesNotMatch(result.detail, /fixture-secret|https?:/);
+  }
 });
