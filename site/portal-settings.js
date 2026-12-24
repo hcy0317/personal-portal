@@ -785,9 +785,9 @@
 
   const SYSTEM_EVENT_KEYS = ["alert", "recovery", "summary"];
   function getSystemEventLabel(k) {
-    if (k === "alert") return tx("异常告警", "Alert");
-    if (k === "recovery") return tx("恢复通知", "Recovery");
-    if (k === "summary") return tx("正常摘要", "Summary");
+    if (k === "alert") return i18nT("mon.evAlert", null, "告警");
+    if (k === "recovery") return i18nT("mon.evRecovery", null, "恢复");
+    if (k === "summary") return i18nT("mon.evSummary", null, "摘要");
     return k;
   }
 
@@ -868,7 +868,7 @@
 
   function formatSystemEventsSummaryLine(sysEventsMap) {
     const st = computeSystemEventsStats(sysEventsMap);
-    return tx("已订阅 {s} 项 · 异常告警 {a} / 恢复通知 {r} / 正常摘要 {sm}", "{s} subscribed · Alert {a} / Recovery {r} / Summary {sm}", { s: st.subscribed, a: st.alert, r: st.recovery, sm: st.summary });
+    return tx("已订阅 {s} 项 · 告警 {a} / 恢复 {r} / 摘要 {sm}", "{s} subscribed · Alert {a} / Recovery {r} / Summary {sm}", { s: st.subscribed, a: st.alert, r: st.recovery, sm: st.summary });
   }
 
   function groupSystemTopics(topics) {
@@ -960,7 +960,11 @@
         sysSummary = tx("全部系统通知 (*)", "All system topics (*)") + (sysEvText ? (" (" + sysEvText + ")") : "");
       } else {
         const sysSt = computeSystemEventsStats(buildSystemEventsMap(ch));
-        sysSummary = tx("{s} 项系统通知", "{s} system topic(s)", { s: sysSt.subscribed });
+        const sysParts = [];
+        if (sysSt.alert > 0) sysParts.push(getSystemEventLabel("alert") + " " + sysSt.alert);
+        if (sysSt.recovery > 0) sysParts.push(getSystemEventLabel("recovery") + " " + sysSt.recovery);
+        if (sysSt.summary > 0) sysParts.push(getSystemEventLabel("summary") + " " + sysSt.summary);
+        sysSummary = tx("{s} 项系统通知", "{s} system topic(s)", { s: sysSt.subscribed }) + (sysParts.length ? (" (" + sysParts.join(" · ") + ")") : "");
       }
       return svcSummary + " · " + sysSummary;
     }
@@ -2594,7 +2598,7 @@
       const activeEvents = normalizeChannelEvents(Array.isArray(ec.events) ? ec.events : ["down", "recovery"]);
       const eventDefs = [
         { key: "down", title: i18nT("mon.evDown", null, "宕机"), code: "down", desc: tx("监控服务探活失败或离线时立即触发推送", "Trigger immediately when a monitored service goes down"), tone: "down" },
-        { key: "recovery", title: i18nT("mon.evRecovery", null, "恢复"), code: "recovery", desc: tx("离线服务重新恢复正常响应时发送恢复通知", "Notify when an offline service recovers"), tone: "recovery" },
+        { key: "recovery", title: i18nT("mon.evRecovery", null, "恢复"), code: "recovery", desc: tx("离线服务恢复正常响应时发送恢复确认", "Notify when an offline service recovers"), tone: "recovery" },
         { key: "resend", title: i18nT("mon.evResend", null, "周期重发"), code: "resend", desc: tx("服务长时间保持离线状态时按周期再次提醒", "Periodically re-alert while a service remains down"), tone: "resend" }
       ];
       const eventCardsHtml = eventDefs.map(function (ev) {
@@ -2695,7 +2699,7 @@
             const sysEventDefs = [
               { key: "alert", title: getSystemEventLabel("alert"), code: "alert", desc: tx("系统任务失败、巡检异常或关键告警触发时推送", "Trigger when system jobs fail or alerts fire"), tone: "down" },
               { key: "recovery", title: getSystemEventLabel("recovery"), code: "recovery", desc: tx("异常状态恢复正常后发送恢复确认", "Notify when a system alert recovers"), tone: "recovery" },
-              { key: "summary", title: getSystemEventLabel("summary"), code: "summary", desc: tx("巡检通过、定时汇总或正常状态摘要报告", "Periodic summaries and healthy run digests"), tone: "summary" }
+              { key: "summary", title: getSystemEventLabel("summary"), code: "summary", desc: tx("巡检通过、定时汇总或状态摘要报告", "Periodic summaries and healthy run digests"), tone: "summary" }
             ];
             const sysGlobalCardsHtml = sysEventDefs.map(function (ev) {
               const checked = sysGlobalEvs.includes(ev.key);
@@ -2766,7 +2770,7 @@
                    "<div class=\"ps-scope-toolbar\">" +
                      "<div class=\"ps-scope-summary-bar\" data-ps-sys-scope-summary=\"1\">" + esc(sysSummaryText) + "</div>" +
                      "<div class=\"ps-scope-toolbar-actions\">" +
-                       "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-preset=\"alert-only\">" + esc(tx("仅选全部告警", "Alerts Only")) + "</button>" +
+                       "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-preset=\"alert-only\">" + esc(tx("仅告警", "Alerts Only")) + "</button>" +
                        "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-preset=\"all\">" + esc(tx("全选", "Select All")) + "</button>" +
                        "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-clear=\"1\">" + esc(tx("清空", "Clear")) + "</button>" +
                      "</div>" +

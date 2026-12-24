@@ -93,8 +93,9 @@ test('serviceIds: [] never displays as global, lastDelivery renders fail/ok badg
 
   assert.match(html, /0 项服务（未订阅服务卡片）/);
   assert.ok(!html.includes('全部监控项 (*)'), 'serviceIds: [] must never display as global monitor wildcard');
-  assert.match(html, /1 项系统通知/);
-  assert.match(html, /全部系统通知 \(\*\)/);
+  assert.match(html, /1 项系统通知 \(告警 1\)/);
+  assert.match(html, /全部系统通知 \(\*\) \(告警 \/ 摘要\)/);
+  assert.ok(!html.includes('异常告警') && !html.includes('恢复通知') && !html.includes('正常摘要'), 'channel list must use unified 告警 / 恢复 / 摘要 copy');
   assert.match(html, /ps-ch-delivery is-fail/);
   assert.match(html, /最近投递失败：飞书错误 19024：关键词不匹配/);
   assert.match(html, /ps-ch-delivery is-ok/);
@@ -143,8 +144,22 @@ test('systemTopics section supports grouping, supported-event pills, batch butto
   assert.match(host.innerHTML, /巡检报告/);
   assert.match(host.innerHTML, /定时加密备份执行结果/);
 
+  // Verify unified event copy: service cards use 宕机 / 恢复 / 周期重发, system section uses 告警 / 恢复 / 摘要
+  const editorHtml = host.innerHTML;
+  const eventTitles = [...editorHtml.matchAll(/<span class="ps-event-title">([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual(eventTitles, ['宕机', '恢复', '周期重发']);
+  assert.match(editorHtml, /data-ps-sys-topic="backup-job" data-ps-sys-ev="alert"[^>]*>🔴 告警<\/button>/);
+  assert.match(editorHtml, /data-ps-sys-topic="backup-job" data-ps-sys-ev="recovery"[^>]*>🟢 恢复<\/button>/);
+  assert.match(editorHtml, /data-ps-sys-topic="backup-job" data-ps-sys-ev="summary"[^>]*>📋 摘要<\/button>/);
+  assert.match(editorHtml, /data-ps-ch-sys-preset="alert-only">仅告警<\/button>/);
+  assert.match(editorHtml, /data-ps-sys-scope-summary="1">已订阅 0 项 · 告警 0 \/ 恢复 0 \/ 摘要 0<\/div>/);
+  for (const legacy of ['恢复通知', '异常告警', '正常摘要', '仅选全部告警']) {
+    assert.ok(!editorHtml.includes(legacy), `editor HTML must not contain legacy copy: ${legacy}`);
+  }
+  const backupPillEls = host.querySelectorAll('[data-ps-sys-topic="backup-job"][data-ps-sys-ev]');
+
   // Each topic only renders pills for its supported events
-  const backupPills = host.querySelectorAll('[data-ps-sys-topic="backup-job"][data-ps-sys-ev]').map(el => el.getAttribute('data-ps-sys-ev'));
+  const backupPills = backupPillEls.map(el => el.getAttribute('data-ps-sys-ev'));
   const verifyPills = host.querySelectorAll('[data-ps-sys-topic="snapshot-verify"][data-ps-sys-ev]').map(el => el.getAttribute('data-ps-sys-ev'));
   const digestPills = host.querySelectorAll('[data-ps-sys-topic="daily-digest"][data-ps-sys-ev]').map(el => el.getAttribute('data-ps-sys-ev'));
   assert.deepEqual(backupPills, ['alert', 'recovery', 'summary']);
@@ -159,6 +174,7 @@ test('systemTopics section supports grouping, supported-event pills, batch butto
 
   // Test batch button: Alerts Only
   host.querySelector('[data-ps-ch-sys-preset=alert-only]').click();
+  assert.equal(host.querySelector('[data-ps-sys-scope-summary]').textContent.trim(), '已订阅 2 项 · 告警 2 / 恢复 0 / 摘要 0');
   assert.equal(host.querySelector('[data-ps-sys-topic="backup-job"][data-ps-sys-ev=alert]').getAttribute('aria-pressed'), 'true');
   assert.equal(host.querySelector('[data-ps-sys-topic="backup-job"][data-ps-sys-ev=recovery]').getAttribute('aria-pressed'), 'false');
   assert.equal(host.querySelector('[data-ps-sys-topic="snapshot-verify"][data-ps-sys-ev=alert]').getAttribute('aria-pressed'), 'true');
@@ -186,11 +202,18 @@ test('systemTopics section supports grouping, supported-event pills, batch butto
   await browser.settle();
   host.querySelector('[data-ps-ch-sys-mode=all]').click();
   await browser.settle();
+  const globalModeHtml = host.innerHTML;
+  const sysGlobalTitles = [...globalModeHtml.matchAll(/<span class="ps-event-title">([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual(sysGlobalTitles, ['告警', '恢复', '摘要']);
+  for (const legacy of ['恢复通知', '异常告警', '正常摘要', '仅选全部告警']) {
+    assert.ok(!globalModeHtml.includes(legacy), `global system mode HTML must not contain legacy copy: ${legacy}`);
+  }
   const summaryCb = host.querySelector('[data-ps-ch-sys-global-ev=summary]');
   summaryCb.checked = true;
   summaryCb.dispatch('change');
   host.querySelector('[data-ps-action=save-channel]').click();
   await browser.settle();
+  assert.match(host.innerHTML, /全部系统通知 \(\*\) \(告警 \/ 恢复 \/ 摘要\)/);
   saved = (await app.json('/portal/channels')).items[0];
   assert.deepEqual(saved.systemTopics, ['*']);
   assert.deepEqual(saved.systemGlobalEvents, ['alert', 'recovery', 'summary']);
