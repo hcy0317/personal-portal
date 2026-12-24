@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { iconBackground, persist, readPrefs, replacePrefs, update } from './card-prefs.mjs';
 import { isValidProfile, registerRuntimeProfile, resolvePortalRuntime, checkMutationCsrf } from './portal-runtime.mjs';
-import { supportedTypes, sanitizeChannels } from './portal-channels.mjs';
+import { supportedTypes, sanitizeChannels, normalizeSystemTopics } from './portal-channels.mjs';
 import { target } from './monitor-engine.mjs';
 import { validMemory } from './portal-integrations.mjs';
 import { normalizeSshHost } from './telemetry-collector.mjs';
@@ -37,7 +37,7 @@ export function createDefaultConfig(profile = 'starter', ctx = {}) {
     site: { title: 'Personal Portal', shortTitle: 'Portal', subtitle: '我的服务与书签', networkBadge: '', logoEmoji: '🧭',
       logoUrl: '', faviconUrl: '/favicon.svg', theme: 'dark', accentColor: '#38BDF8', density: 'comfortable', gridColumns: 'auto',
       defaultMode: 'portal', defaultView: 'services', showHero: true, showSearch: true, locale: 'auto' },
-    modules: flags(basic),
+    modules: flags(basic), systemTopics: [],
     groups: groups.map(([id, label, icon, subtitle = ''], order) => ({ id, label, icon, subtitle, order, builtin: false, hidden: false })),
     cards: { hideAllBuiltins: true, hiddenBuiltins: [], builtinOverrides: {}, bookmarks: [
       { id: 'example', group: 'services', name: 'Example', desc: '示例站点', url: 'https://example.com/', icon: 'emoji:🌐', iconBg: '#2563eb' },
@@ -239,11 +239,22 @@ function migrateLocale(config) {
   return { ...config, site: { ...config.site, locale: normalized } };
 }
 
+export function mergeSystemTopics(configured, defaults) {
+  const topics = normalizeSystemTopics(configured);
+  const ids = new Set(topics.map(topic => topic.id));
+  for (const topic of normalizeSystemTopics(defaults)) {
+    if (!ids.has(topic.id)) topics.push(topic);
+  }
+  check(topics.length <= 100);
+  return topics;
+}
+
 export function validatePortalConfig(input, ctx = {}) {
   safe(input); check(object(input) && isValidProfile(input.profile) && input.version === 1);
   const defaults = createDefaultConfig(input.profile, ctx);
   fields(input, Object.keys(defaults));
   const c = merge(defaults, structuredClone(input));
+  c.systemTopics = mergeSystemTopics(input.systemTopics, defaults.systemTopics);
   const reserved = new Set(['all', ...(ctx.reservedCategoryIds ?? []), ...(factories.get(input.profile)?.reservedCategoryIds ?? [])]);
   validateOpsConsole(c.opsConsole, defaults.opsConsole, reserved);
   validateIntegrations(c.integrations, defaults.integrations);
@@ -382,7 +393,7 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
         next.modules = { ...next.modules, ...preset.modules }; next.telemetry.enabled = next.modules.telemetry;
         next.site = { ...(preserveSite ? old.site : next.site), ...preset.defaultSitePatch };
         if (preserveCards) { next.cards = old.cards; next.groups = old.groups; }
-        next.onboarding.completed = true; next.notifications = old.notifications; next.extensions = old.extensions;
+        next.onboarding.completed = true; next.systemTopics = old.systemTopics; next.notifications = old.notifications; next.extensions = old.extensions;
         return next;
       });
     },

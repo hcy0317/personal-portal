@@ -48,6 +48,47 @@ function subscriptions(input, old) {
     [id, old?.serviceEvents && Object.hasOwn(old.serviceEvents, id) ? old.serviceEvents[id] : events])));
   return { events, serviceIds: Object.keys(serviceEvents), serviceEvents };
 }
+export const SYSTEM_EVENTS = Object.freeze(['alert', 'recovery', 'summary']);
+const defaultSystemEvents = ['alert', 'recovery'];
+function topicId(id) {
+  check(typeof id === 'string' && /^[a-z0-9._:@-]{1,80}$/i.test(id) && !['__proto__', 'prototype', 'constructor'].includes(id));
+  return id;
+}
+function systemKinds(values) {
+  check(Array.isArray(values) && values.length && values.every(k => SYSTEM_EVENTS.includes(k)));
+  return [...new Set(values)];
+}
+export function normalizeSystemTopics(topics = []) {
+  check(Array.isArray(topics) && topics.length <= 100);
+  const result = new Map();
+  for (const topic of topics) {
+    check(object(topic));
+    const { id, name = id, group = '', desc = '', events = defaultSystemEvents } = topic;
+    result.set(topicId(id), { id, name: text(name, 200) || id, group: text(group, 100), desc: text(desc, 500), events: systemKinds(events) });
+  }
+  return [...result.values()];
+}
+function systemSubscriptions(input, old) {
+  const { systemGlobalEvents = old?.systemGlobalEvents ?? defaultSystemEvents, systemEvents,
+    systemTopics = systemEvents === undefined ? old?.systemTopics ?? [] : [] } = input;
+  const global = systemKinds(systemGlobalEvents);
+  check(Array.isArray(systemTopics) && systemTopics.length <= 100);
+  for (const id of systemTopics) if (id !== '*') topicId(id);
+  const raw = systemEvents === undefined ? Object.fromEntries(systemTopics.filter(id => id !== '*').map(id =>
+    [id, Object.hasOwn(old?.systemEvents ?? {}, id) ? old.systemEvents[id] : global])) : systemEvents;
+  check(object(raw) && Object.keys(raw).length <= 100);
+  const events = Object.fromEntries(Object.entries(raw).map(([id, values]) => [topicId(id), systemKinds(values)]));
+  const all = systemTopics.includes('*');
+  return { systemTopics: all ? ['*'] : Object.keys(events), systemEvents: all ? {} : events, systemGlobalEvents: global };
+}
+function matchesMonitor(c, id, kind) {
+  if (c.enabled !== true) return false;
+  const all = c.serviceIds.includes('*');
+  const specific = c.serviceEvents && Object.hasOwn(c.serviceEvents, id);
+  if (kind === 'test') return all || specific || c.serviceIds.includes(id);
+  if (all) return c.events.includes(kind);
+  return specific ? c.serviceEvents[id].includes(kind) : c.serviceIds.includes(id) && c.events.includes(kind);
+}
 function normalize(input, old) {
   check(object(input) && (input.config === undefined || object(input.config)));
   const data = { ...input, ...input.config };
@@ -77,7 +118,7 @@ function normalize(input, old) {
     delete config.url;
     check(config.chatId && /^[a-zA-Z0-9:_-]+$/.test(config.botToken || ''));
   } else endpoint(config.url);
-  return { id, type, name: name.trim(), enabled, ...subscription, config, createdAt: old?.createdAt || date(), updatedAt: date() };
+  return { id, type, name: name.trim(), enabled, ...subscription, ...systemSubscriptions(input, old), config, createdAt: old?.createdAt || date(), updatedAt: date() };
 }
 export function sanitizeChannels(items) {
   return items?.map(item => {
@@ -116,8 +157,10 @@ export function createChannelStore({ runtime, dir = runtime?.paths.dataDir, file
     pending = operation.catch(() => {}); return operation;
   }
   function index(rows, id) { const i = rows.findIndex(x => x.id === id); check(i !== -1, 404); return i; }
+  const hasActiveDownChannel = id => items.some(c => matchesMonitor(c, id, 'down'));
   const publicItem = item => view(item, deliveries.get(item.id));
   return { list: () => structuredClone(items), publicList: () => items.map(publicItem),
+    hasActiveDownChannel, ownedDownServiceIds: ids => [...new Set(ids)].filter(hasActiveDownChannel),
     summary: (rows = items) => rows.map(({ id, type, name, enabled }) => ({ id, type, name, enabled })),
     record: (id, delivery) => deliveries.set(id, delivery),
     create: data => mutate(rows => { const item = normalize(data); rows.push(item); return publicItem(item); }),
@@ -210,12 +253,86 @@ const eventStyles = {
   resend: { label: '持续异常', emoji: '⚠️', severity: 'warning', colorHex: '#EA580C', feishuTemplate: 'orange', wecomColor: 'warning', tag: 'warning' },
   test: { label: '通道测试', emoji: '🔔', severity: 'info', colorHex: '#2563EB', feishuTemplate: 'blue', wecomColor: 'comment', tag: 'bell' }
 };
+function required(value, max) { const s = text(value, max); check(s); return s; }
+function multiline(value, max) {
+  check(typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value.replace(/[\r\n\t]/g, '')));
+  return value.trim();
+}
+function color(value) {
+  if (value === undefined) return undefined;
+  check(typeof value === 'string' && /^[a-z_]{1,32}$/i.test(value)); return value;
+}
+function systemTable(table) {
+  if (table === undefined) return undefined;
+  check(object(table) && Array.isArray(table.columns) && table.columns.length && table.columns.length <= 10);
+  check(Array.isArray(table.rows) && table.rows.length <= 30);
+  const columns = table.columns.map(column => {
+    check(object(column));
+    const result = { name: topicId(column.name) };
+    for (const key of ['display_name', 'label', 'data_type', 'width']) {
+      if (column[key] !== undefined) result[key] = required(column[key], 100);
+    }
+    return result;
+  });
+  const keys = new Set(columns.map(c => c.name));
+  check(keys.size === columns.length);
+  const rows = table.rows.map(row => {
+    check(object(row) && Object.keys(row).every(k => keys.has(k)));
+    return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, multiline(v, 500)]));
+  });
+  return { columns, rows };
+}
+const systemStyles = { critical: eventStyles.down, error: eventStyles.down, warning: eventStyles.resend,
+  info: eventStyles.test, success: eventStyles.recovery };
+function systemNotification(input) {
+  check(object(input) && SYSTEM_EVENTS.includes(input.event));
+  const { topic, event, title, subtitle = '', message = '', footer = '',
+    severity = { alert: 'critical', recovery: 'success', summary: 'info' }[event] } = input;
+  check(typeof severity === 'string' && Object.hasOwn(systemStyles, severity));
+  function list(key, max, normalize) {
+    const values = input[key] === undefined ? [] : input[key];
+    check(Array.isArray(values) && values.length <= max);
+    return values.map(value => { check(object(value)); return normalize(value); });
+  }
+  const { markdownBlocks = [], fields = [] } = input;
+  check(Array.isArray(markdownBlocks) && markdownBlocks.length <= 10 && Array.isArray(fields) && fields.length <= 12);
+  return { topic: topicId(topic), event, severity, title: required(title, 200), subtitle: text(subtitle, 200),
+    message: multiline(message, 4000), footer: multiline(footer, 300), table: systemTable(input.table),
+    tags: list('tags', 4, tag => ({ text: required(tag.text, 100), color: color(tag.color) })),
+    metrics: list('metrics', 6, ({ label, value, color: c, sub = '' }) => ({ label: required(label, 100),
+      value: required(Number.isFinite(value) ? String(value) : value, 500), color: color(c), sub: text(sub, 300) })),
+    markdownBlocks: markdownBlocks.map(block => multiline(block, 2000)),
+    fields: fields.map(pair => {
+      check(Array.isArray(pair) && pair.length === 2); return [required(pair[0], 200), multiline(pair[1], 2000)];
+    }),
+    buttons: list('buttons', 4, ({ label, url, type = 'default' }) => {
+      check(typeof url === 'string' && url.length <= 4096 && /^https?:\/\/[^/?#]/i.test(url) && !/[\s\\\p{Cc}]/u.test(url) && URL.canParse(url));
+      check(['default', 'primary', 'danger'].includes(type));
+      return { label: required(label, 100), url, type };
+    }) };
+}
+const withKeyword = (title, keyword) => keyword && !title.includes(keyword) ? `${keyword} ${title}` : title;
+const columnTitle = c => c.display_name ?? c.label ?? c.name;
+function systemView(item, system, siteTitle) {
+  const { severity, title, subtitle, message, tags, metrics, table, markdownBlocks, fields, footer, buttons } = system;
+  const style = systemStyles[severity];
+  const prefixedTitle = withKeyword(title, item.config.keyword);
+  const detail = [subtitle, tags.map(t => t.text).join(' · '), message,
+    ...metrics.map(m => `${m.label}：${m.value}${m.sub ? ` (${m.sub})` : ''}`),
+    ...fields.map(([k, v]) => `${k}：${v}`), ...buttons.map(b => `${b.label}：${b.url}`),
+    ...(table ? [table.columns.map(columnTitle).join(' | '), ...table.rows.map(row =>
+      table.columns.map(c => Object.hasOwn(row, c.name) ? row[c.name] : '').join(' | '))] : []),
+    ...markdownBlocks, footer].filter(Boolean).join('\n');
+  return { ...style, severity, system, prefixedTitle, subtitle, detail: detail || '—', siteTitle, fields: [],
+    colorInt: parseInt(style.colorHex.slice(1), 16), urgent: ['critical', 'error', 'warning'].includes(severity),
+    at: date(), atFormatted: new Date().toLocaleString('zh-CN'), portalUrl: buttons[0]?.url };
+}
 function alertView(item, subject, message, kind, { monitor, siteTitle, publicOrigin }) {
   const style = eventStyles[kind];
   const at = date();
   const heading = monitor?.name ?? subject;
   const title = `${style.emoji} ${style.label} · ${heading}`;
-  const prefix = item.config.keyword ? `${item.config.keyword} ` : '';
+  const keyword = item.config.keyword;
   const all = item.serviceIds.includes('*');
   const fields = monitor ? [
     ['服务名', monitor.name], ['节点分组', monitor.group || monitor.tier || '—'], ['监控 ID', monitor.id],
@@ -225,7 +342,7 @@ function alertView(item, subject, message, kind, { monitor, siteTitle, publicOri
     ['事件策略', all ? item.events.map(event => eventStyles[event].label).join(' / ') || '未订阅' : '按服务配置']
   ];
   const portalUrl = /^https?:\/\//i.test(publicOrigin) ? publicOrigin : null;
-  return { ...style, kind, colorInt: parseInt(style.colorHex.slice(1), 16), title, prefixedTitle: prefix + title, heading: prefix + heading,
+  return { ...style, kind, colorInt: parseInt(style.colorHex.slice(1), 16), title, prefixedTitle: withKeyword(title, keyword), heading: withKeyword(heading, keyword),
     subtitle: monitor ? `${siteTitle} · ${monitor.name}` : siteTitle, siteTitle, portalUrl, at,
     atFormatted: new Date(at).toLocaleString('zh-CN'), fields, detail: message || '—', monitor,
     urgent: kind === 'down' || kind === 'resend' };
@@ -233,6 +350,29 @@ function alertView(item, subject, message, kind, { monitor, siteTitle, publicOri
 const plain = content => ({ tag: 'plain_text', content });
 const greyMd = value => `<font color='grey'>${value}</font>`;
 const feishuMd = (content, textAlign) => ({ tag: 'markdown', content, ...(textAlign ? { text_align: textAlign } : {}) });
+function systemCard({ system, prefixedTitle, feishuTemplate: template }) {
+  const { subtitle, tags, metrics, table, message, markdownBlocks, fields, footer, buttons } = system;
+  const header = { template, title: plain(prefixedTitle) };
+  if (subtitle) header.subtitle = plain(subtitle);
+  if (tags.length) header.text_tag_list = tags.map(t => ({ tag: 'text_tag', text: plain(t.text), color: t.color || template }));
+  const elements = [];
+  for (let i = 0; i < metrics.length; i += 3) {
+    elements.push({ tag: 'column_set', horizontal_spacing: '8px', background_style: 'grey',
+      columns: metrics.slice(i, i + 3).map(m => ({ tag: 'column', width: 'weighted', weight: 1,
+        elements: [feishuMd([greyMd(m.label), `<font color='${m.color || template}'>**${m.value}**</font>`,
+          ...(m.sub ? [greyMd(m.sub)] : [])].join('\n'), 'center')] })) });
+  }
+  if (table) elements.push({ tag: 'table', page_size: 5, row_height: 'low', rows: table.rows,
+    columns: table.columns.map(c => ({ name: c.name, display_name: columnTitle(c), data_type: c.data_type || 'text', width: c.width || 'auto' })) });
+  for (const block of markdownBlocks) if (block) elements.push(feishuMd(block));
+  if (fields.length) elements.push(feishuMd(fields.map(([k, v]) => `**${k}**：${v}`).join('\n')));
+  if (message) elements.push(feishuMd(message));
+  if (footer) elements.push({ tag: 'hr' }, feishuMd(greyMd(footer), 'center'));
+  if (buttons.length) elements.push({ tag: 'column_set', columns: buttons.map(b => ({ tag: 'column', width: 'auto',
+    elements: [{ tag: 'button', type: b.type, text: plain(b.label), behaviors: [{ type: 'open_url', default_url: b.url }] }] })) });
+  if (!elements.length) elements.push(feishuMd(system.title));
+  return { schema: '2.0', config: { wide_screen_mode: true }, header, body: { elements } };
+}
 function feishuCard({ kind, label, feishuTemplate, monitor, fields, detail, portalUrl, prefixedTitle, atFormatted, siteTitle }) {
   const isChannelTest = !monitor && kind === 'test';
   const template = isChannelTest ? 'green' : feishuTemplate;
@@ -298,10 +438,11 @@ function telegramText(v) {
   const lines = [`<b>${escapeHtml(v.prefixedTitle)}</b>`, '', ...v.fields.map(([name, value]) =>
     `<b>${name}</b>：<code>${escapeHtml(value)}</code>`), '', `<blockquote>${escapeHtml(v.detail)}</blockquote>`,
     `${escapeHtml(v.siteTitle)} · ${escapeHtml(v.atFormatted)}`];
-  if (v.portalUrl) lines.push(`<a href="${escapeHtml(v.portalUrl)}">打开门户</a>`);
+  if (!v.system && v.portalUrl) lines.push(`<a href="${escapeHtml(v.portalUrl)}">打开门户</a>`);
   return lines.join('\n');
 }
 function markdownText(v, wecom = false) {
+  if (v.system) return `### ${escapeHtml(v.prefixedTitle)}\n\n${escapeHtml(v.detail)}`;
   const heading = wecom ? `<font color="${v.wecomColor}">${v.emoji} ${v.label}</font> **${escapeHtml(v.heading)}**` : `### ${escapeHtml(v.prefixedTitle)}`;
   const lines = [heading, '', ...v.fields.map(([name, value]) => `${wecom ? '' : '- '}**${name}**：${escapeHtml(value)}`),
     '', `> ${escapeHtml(v.detail)}`, '', `${escapeHtml(v.siteTitle)} · ${v.atFormatted}`];
@@ -317,11 +458,11 @@ function slackAttachment(v) {
   const text = value => ({ type: 'plain_text', text: value });
   const blocks = [
     { type: 'header', text: text(clip(v.prefixedTitle, 150)) },
-    { type: 'section', fields: v.fields.map(([name, value]) => text(`${name}\n${value}`)) },
+    ...(v.fields.length ? [{ type: 'section', fields: v.fields.map(([name, value]) => text(`${name}\n${value}`)) }] : []),
     { type: 'section', text: text(clip(v.detail, 3000)) },
     { type: 'context', elements: [text(`${v.siteTitle} · ${v.atFormatted}`)] }
   ];
-  if (v.portalUrl) blocks.push({ type: 'actions', elements: [{ type: 'button', text: text('打开门户'), url: v.portalUrl }] });
+  if (!v.system && v.portalUrl) blocks.push({ type: 'actions', elements: [{ type: 'button', text: text('打开门户'), url: v.portalUrl }] });
   return { color: v.colorHex, blocks };
 }
 function webhookMonitor({ id, name, host, group, tier, state, intervalSec, consecutiveFailures, maxRetries }) {
@@ -330,7 +471,7 @@ function webhookMonitor({ id, name, host, group, tier, state, intervalSec, conse
 function payload(item, title, message, kind, context) {
   const { type, config: c } = item;
   const url = endpoint(type === 'telegram' ? `https://api.telegram.org/bot${c.botToken}/sendMessage` : c.url);
-  const v = alertView(item, title, message, kind, context);
+  const v = context.system ? systemView(item, context.system, context.siteTitle) : alertView(item, title, message, kind, context);
   const headers = { ...c.headers };
   if (c.bearerToken) headers.Authorization = `Bearer ${c.bearerToken}`;
   let body;
@@ -359,7 +500,7 @@ function payload(item, title, message, kind, context) {
       return { url, headers, body: markdownText(v) };
     }
     case 'feishu': {
-      body = { msg_type: 'interactive', card: feishuCard(v) };
+      body = { msg_type: 'interactive', card: v.system ? systemCard(v) : feishuCard(v) };
       if (c.signingSecret) {
         body.timestamp = String(Math.floor(Date.now() / 1000));
         body.sign = createHmac('sha256', `${body.timestamp}\n${c.signingSecret}`).digest('base64');
@@ -379,19 +520,22 @@ function payload(item, title, message, kind, context) {
       break;
     }
     default:
-      body = { title, message, kind, schema: 'personal-portal.alert.v1', event: kind, severity: v.severity,
-        site: v.siteTitle, portalUrl: v.portalUrl, channel: { id: item.id, name: item.name },
-        ...(v.monitor && { monitor: webhookMonitor(v.monitor) }), sentAt: v.at };
+      body = v.system ? { ...v.system, title: v.prefixedTitle, schema: 'personal-portal.system-alert.v1', site: v.siteTitle, sentAt: v.at } :
+        { title, message, kind, schema: 'personal-portal.alert.v1', event: kind, severity: v.severity,
+          site: v.siteTitle, portalUrl: v.portalUrl, channel: { id: item.id, name: item.name },
+          ...(v.monitor && { monitor: webhookMonitor(v.monitor) }), sentAt: v.at };
   }
   return { url, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers }, body: JSON.stringify(body) };
 }
-export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal', publicOriginGetter = () => null, fetchImpl = request } = {}) {
+const notificationsOff = () => ({ ok: false, sent: false, matched: 0, results: [], detail: '通知模块未启用' });
+export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal', publicOriginGetter = () => null,
+  notificationsEnabled = () => true, fetchImpl = request } = {}) {
   const testing = new Map();
-  async function deliver(item, title, message, kind, { monitor } = {}) {
+  async function deliver(item, title, message, kind, { monitor, system } = {}) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
     let statusCode = null, ok = false, detail = '发送失败';
     try {
-      const { url, headers, body } = payload(item, title, message, kind, { monitor, siteTitle: siteTitleGetter(), publicOrigin: publicOriginGetter() });
+      const { url, headers, body } = payload(item, title, message, kind, { monitor, system, siteTitle: siteTitleGetter(), publicOrigin: publicOriginGetter() });
       const res = await fetchImpl(fetchImpl === request ? url : url.href, { method: 'POST', headers, body, redirect: 'manual', signal: controller.signal });
       statusCode = res.status; ({ ok, detail } = await accepted(item.type, res));
     } catch { /* Never include provider errors or request URLs in public delivery results. */ }
@@ -406,16 +550,19 @@ export function createChannelNotifier(store, { siteTitleGetter = () => 'Portal',
       const task = deliver(row, text(title), text(message, 2048), 'test').finally(() => testing.delete(id));
       testing.set(id, task); return task;
     },
+    async sendSystemNotification(input) {
+      if (!notificationsEnabled()) return notificationsOff();
+      const system = systemNotification(input);
+      const { topic, event, title, message } = system;
+      const rows = store.list().filter(c => c.enabled === true && (c.systemTopics?.includes('*') ? c.systemGlobalEvents.includes(event) :
+        Object.hasOwn(c.systemEvents ?? {}, topic) && c.systemEvents[topic].includes(event)));
+      if (!rows.length) return { ok: true, sent: false, matched: 0, results: [], detail: '无匹配的系统通知渠道' };
+      const results = await Promise.all(rows.map(c => deliver(c, title, message, event, { system })));
+      const sent = results.some(r => r.sent);
+      return { ok: sent, sent, matched: rows.length, results };
+    },
     async sendForMonitor(monitor, kind, detail) {
-      const rows = store.list().filter(c => {
-        if (c.enabled !== true) return false;
-        const all = c.serviceIds.includes('*');
-        const specific = c.serviceEvents && Object.hasOwn(c.serviceEvents, monitor.id);
-        if (kind === 'test') return all || specific || c.serviceIds.includes(monitor.id);
-        if (all) return c.events.includes(kind);
-        if (specific) return c.serviceEvents[monitor.id].includes(kind);
-        return c.serviceIds.includes(monitor.id) && c.events.includes(kind);
-      });
+      const rows = store.list().filter(c => matchesMonitor(c, monitor.id, kind));
       if (!rows.length) return { ok: false, sent: false, matched: 0, results: [], detail: noChannelDetail };
       const results = await Promise.all(rows.map(c => deliver(c, `${siteTitleGetter()} · ${monitor.name} · ${kind}`, detail || '', kind, { monitor })));
       const sent = results.some(r => r.sent);
@@ -428,8 +575,20 @@ export async function handlePortalChannelsRequest(req, res, deps) {
   const { channelStore: store, channelNotifier, sendJson, sub, readJson, runtime, onChannels } = deps;
   const match = /^\/channels(?:\/([^/]+)(\/test)?)?$/.exec(sub); check(match, 404);
   const [, id, test] = match;
-  if (req.method === 'GET' && !id) return sendJson(res, 200, { ok: true, items: store.publicList(), supportedTypes });
-  check(checkMutationCsrf(req, runtime), 403);
+  if (req.method === 'GET' && !id) {
+    const systemTopics = normalizeSystemTopics(deps.getSystemTopics?.() ?? deps.systemTopics);
+    return sendJson(res, 200, { ok: true, items: store.publicList(), supportedTypes, systemTopics });
+  }
+  const dispatch = sub === '/channels/dispatch' && req.method === 'POST';
+  check((dispatch && deps.dispatchAuth === true) || checkMutationCsrf(req, runtime), 403);
+  if (dispatch) {
+    if (!deps.configStore.get().modules.notifications) {
+      return sendJson(res, 200, notificationsOff());
+    }
+    const result = await channelNotifier.sendSystemNotification(await readJson(req));
+    if (result.matched) onChannels();
+    return sendJson(res, 200, result);
+  }
   const data = await readJson(req, !!test || req.method === 'DELETE');
   if (test && req.method === 'POST') {
     const delivery = await channelNotifier.testChannel(id, data); onChannels();

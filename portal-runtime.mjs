@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { isIPv4 } from 'node:net';
+import { timingSafeEqual } from 'node:crypto';
 
 export const AUTH_MODES = Object.freeze(['tailscale', 'loopback', 'header', 'none']);
 export const PROFILES = Object.freeze(['starter', 'custom']);
@@ -33,7 +34,7 @@ export function resolvePortalRuntime(overrides = {}) {
     resolveDefault(overrides.defaultHealthLogsDir, ctx) || file('logs');
   const paths = { portalRoot, siteDir: overrides.siteDir || path.join(portalRoot, 'site'), dataDir, configFile,
     cardPrefsFile: env.PORTAL_CARD_PREFS_FILE || file('card-prefs.json'), monitorsFile: file('monitors.json'),
-    telemetryFile: file('telemetry.json'), channelsFile: file('channels.json'),
+    telemetryFile: file('telemetry.json'), channelsFile: file('channels.json'), dispatchTokenFile: file('dispatch-token'),
     faviconDir: file('favicons'), healthLogsDir, extensionsDir: file('extensions'),
     siteOverlayDir: overrides.siteOverlayDir ?? null, builtinExtensionsDir: overrides.builtinExtensionsDir ?? null,
     ...overrides.extraPaths };
@@ -53,6 +54,20 @@ export function resolvePortalRuntime(overrides = {}) {
     isLegacyProfile, defaultGatewayOrigin: overrides.defaultGatewayOrigin || '',
     allowSameHost: overrides.allowSameHostOrigin ?? standalone, authHeader: overrides.authHeader || env.PORTAL_AUTH_HEADER || 'remote-user',
     allowUsers: overrides.allowUsers ?? env.PORTAL_AUTH_ALLOW_USERS, allowLoopback: overrides.allowLoopback ?? env.PORTAL_AUTH_ALLOW_LOOPBACK === '1' };
+}
+
+export function checkDispatchToken(req, runtime) {
+  const bearer = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '');
+  if (!bearer) return false;
+  let token = process.env.PORTAL_DISPATCH_TOKEN;
+  if (token === undefined) {
+    try { token = readFileSync(runtime.paths.dispatchTokenFile, 'utf8'); }
+    catch { return false; }
+  }
+  token = token.trim();
+  if (token.length < 32) return false;
+  const expected = Buffer.from(token), actual = Buffer.from(bearer[1]);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 export function createAuthChecker(runtime) {

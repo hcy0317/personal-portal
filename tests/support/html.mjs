@@ -59,6 +59,7 @@ export function createDocument(html, onAsset, capture) {
       this.parentNode = null;
       this.listeners = new Map();
       this.value = attrs.value ?? '';
+      this.checked = 'checked' in attrs;
       this.textContent = '';
       this.scrollTop = 0;
       this.style = { setProperty(name, value) { this[name] = value; } };
@@ -117,7 +118,7 @@ export function createDocument(html, onAsset, capture) {
         if (once) this.removeEventListener(type, fn);
         capture(fn, event);
       }
-      if (!event.stopped && type === 'click') this.parentNode?.dispatch(type, target);
+      if (!event.stopped && (type === 'click' || type === 'change' || type === 'input')) this.parentNode?.dispatch(type, target);
     }
     click() { this.dispatch('click'); }
     focus() { document.activeElement = this; }
@@ -131,7 +132,11 @@ export function createDocument(html, onAsset, capture) {
         if (i > 0) stack.length = i;
       } else {
         const el = new Element(tag, attributes(attr));
-        stack.at(-1).appendChild(el);
+        const container = stack.at(-1);
+        container.appendChild(el);
+        if (tag === 'option' && container.tagName === 'SELECT' && (el.hasAttribute('selected') || container.value === '')) {
+          container.value = el.value;
+        }
         if (!selfClosing.has(tag) && !whole.endsWith('/>')) stack.push(el);
       }
     }

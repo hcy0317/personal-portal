@@ -1366,6 +1366,7 @@
     const data = await apiRequest("/channels?t=" + Date.now(), { method: "GET" });
     if (Array.isArray(data.items)) state.channels = data.items;
     if (Array.isArray(data.supportedTypes)) state.supportedChannelTypes = data.supportedTypes;
+    if (Array.isArray(data.systemTopics)) state.systemTopics = data.systemTopics;
     return data;
   }
 

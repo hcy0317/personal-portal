@@ -166,7 +166,7 @@
 
   const CHANNEL_TYPE_META = {
     webhook: { label: "通用 Webhook", fields: ["url", "bearerToken", "headers"] },
-    feishu: { label: "飞书机器人", fields: ["url", "signingSecret"] },
+    feishu: { label: "飞书机器人", fields: ["url", "keyword", "signingSecret"] },
     slack: { label: "Slack Webhook", fields: ["url"] },
     discord: { label: "Discord Webhook", fields: ["url"] },
     telegram: { label: "Telegram Bot", fields: ["botToken", "chatId"] },
@@ -240,6 +240,7 @@
     hostTesting: false,
     hostTestResult: null,
     channels: [],
+    systemTopics: [],
     channelsLoaded: false,
     channelsError: "",
     editingChannel: null,
@@ -366,11 +367,15 @@
     try {
       const data = await pc.listChannels();
       state.channels = Array.isArray(data && data.items) ? data.items : [];
+      state.systemTopics = Array.isArray(data && data.systemTopics) ? data.systemTopics : [];
     } catch (e) {
       state.channelsError = (e && (e.friendlyHint || e.message)) || "无法读取通知渠道列表";
     }
     state.channelsLoaded = true;
-    if (state.open && state.tab === "monitor") render();
+    if (state.open && state.tab === "monitor") {
+      if (state.editingChannel) syncChannelFormToState();
+      render();
+    }
   }
 
   function getLogoMode(site) {
@@ -676,6 +681,25 @@
       ec.serviceEvents = cloneServiceEventsMap(ec.serviceEvents);
       ec.serviceIds = Object.keys(ec.serviceEvents);
     }
+    const sysSubAllEl = document.getElementById("ps-ch-sys-sub-all");
+    if (sysSubAllEl) ec.sysSubAll = Boolean(sysSubAllEl.checked);
+    const sysGlobalNodes = document.querySelectorAll("[data-ps-ch-sys-global-ev]");
+    if (sysGlobalNodes && sysGlobalNodes.length) {
+      const sysEvs = [];
+      const seenSysEv = new Set();
+      sysGlobalNodes.forEach(function (el) {
+        const evKey = el.getAttribute("data-ps-ch-sys-global-ev");
+        if (el.checked && evKey && !seenSysEv.has(evKey)) {
+          seenSysEv.add(evKey);
+          sysEvs.push(evKey);
+        }
+      });
+      ec.systemGlobalEvents = normalizeSystemEventsList(sysEvs);
+    }
+    if (!ec.sysSubAll) {
+      ec.systemEvents = cloneSystemEventsMap(ec.systemEvents, false);
+      ec.systemTopics = Object.keys(ec.systemEvents);
+    }
   }
 
   const CHANNEL_EVENT_KEYS = ["down", "recovery", "resend"];
@@ -759,32 +783,208 @@
     return tx("已订阅 {s} 项 · 宕机 {d} / 恢复 {r} / 周期重发 {rs}", "{s} subscribed · Down {d} / Recovery {r} / Resend {rs}", { s: st.subscribed, d: st.down, r: st.recovery, rs: st.resend });
   }
 
+  const SYSTEM_EVENT_KEYS = ["alert", "recovery", "summary"];
+  function getSystemEventLabel(k) {
+    if (k === "alert") return tx("异常告警", "Alert");
+    if (k === "recovery") return tx("恢复通知", "Recovery");
+    if (k === "summary") return tx("正常摘要", "Summary");
+    return k;
+  }
+
+  function isChannelServiceGlobal(ch) {
+    return Boolean(ch && Array.isArray(ch.serviceIds) && ch.serviceIds.includes("*"));
+  }
+
+  function isChannelSystemGlobal(ch) {
+    return Boolean(ch && Array.isArray(ch.systemTopics) && ch.systemTopics.includes("*"));
+  }
+
+  function normalizeSystemEventsList(list, allowed) {
+    if (!Array.isArray(list)) return [];
+    const allowSet = Array.isArray(allowed) && allowed.length ? new Set(allowed) : null;
+    const seen = new Set();
+    list.forEach(function (k) {
+      if (SYSTEM_EVENT_KEYS.indexOf(k) >= 0 && (!allowSet || allowSet.has(k))) seen.add(k);
+    });
+    return SYSTEM_EVENT_KEYS.filter(function (k) { return seen.has(k); });
+  }
+
+  function getSystemTopicById(tid) {
+    return (state.systemTopics || []).find(function (t) { return t && t.id === tid; }) || null;
+  }
+
+  function cloneSystemEventsMap(rawMap, clampToCatalog) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) return out;
+    Object.keys(rawMap).forEach(function (tid) {
+      if (!tid || tid === "*" || tid === "__proto__" || tid === "prototype" || tid === "constructor") return;
+      const topic = clampToCatalog ? getSystemTopicById(tid) : null;
+      const allowed = topic && Array.isArray(topic.events) ? topic.events : null;
+      const evs = normalizeSystemEventsList(rawMap[tid], allowed);
+      if (evs.length > 0) out[tid] = evs;
+    });
+    return out;
+  }
+
+  function buildSystemEventsMap(ch) {
+    const out = {};
+    if (!ch || typeof ch !== "object") return out;
+    const fallbackEvs = normalizeSystemEventsList(
+      Array.isArray(ch.systemGlobalEvents) && ch.systemGlobalEvents.length ? ch.systemGlobalEvents : ["alert", "recovery"]
+    );
+    const rawMap = (ch.systemEvents && typeof ch.systemEvents === "object" && !Array.isArray(ch.systemEvents)) ? ch.systemEvents : null;
+    if (rawMap) {
+      Object.keys(rawMap).forEach(function (tid) {
+        if (!tid || tid === "*" || tid === "__proto__" || tid === "prototype" || tid === "constructor") return;
+        const evs = normalizeSystemEventsList(rawMap[tid]);
+        if (evs.length > 0) out[tid] = evs;
+      });
+    }
+    const tids = Array.isArray(ch.systemTopics) ? ch.systemTopics.filter(function (x) { return x && x !== "*"; }) : [];
+    tids.forEach(function (tid) {
+      if (Object.prototype.hasOwnProperty.call(out, tid)) return;
+      if (rawMap && Object.prototype.hasOwnProperty.call(rawMap, tid)) return;
+      if (fallbackEvs.length > 0) out[tid] = fallbackEvs.slice();
+    });
+    return out;
+  }
+
+  function computeSystemEventsStats(sysEventsMap) {
+    const map = cloneSystemEventsMap(sysEventsMap, false);
+    let subscribed = 0;
+    let alert = 0;
+    let recovery = 0;
+    let summary = 0;
+    Object.keys(map).forEach(function (tid) {
+      const evs = map[tid];
+      if (!evs || !evs.length) return;
+      subscribed++;
+      if (evs.indexOf("alert") >= 0) alert++;
+      if (evs.indexOf("recovery") >= 0) recovery++;
+      if (evs.indexOf("summary") >= 0) summary++;
+    });
+    return { subscribed: subscribed, alert: alert, recovery: recovery, summary: summary };
+  }
+
+  function formatSystemEventsSummaryLine(sysEventsMap) {
+    const st = computeSystemEventsStats(sysEventsMap);
+    return tx("已订阅 {s} 项 · 异常告警 {a} / 恢复通知 {r} / 正常摘要 {sm}", "{s} subscribed · Alert {a} / Recovery {r} / Summary {sm}", { s: st.subscribed, a: st.alert, r: st.recovery, sm: st.summary });
+  }
+
+  function groupSystemTopics(topics) {
+    const list = Array.isArray(topics) ? topics : [];
+    const map = new Map();
+    const ordered = [];
+    list.forEach(function (topic) {
+      if (!topic || !topic.id) return;
+      const rawGroup = String(topic.group || "").trim();
+      const gid = rawGroup || "__default__";
+      const label = rawGroup || tx("通用系统通知", "General System Topics");
+      if (!map.has(gid)) {
+        const bucket = { id: gid, label: label, items: [] };
+        map.set(gid, bucket);
+        ordered.push(bucket);
+      }
+      map.get(gid).items.push(topic);
+    });
+    return ordered;
+  }
+
+  function formatDeliveryTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    const pad = function (n) { return String(n).padStart(2, "0"); };
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+
+  function resolveChannelLastDelivery(ch) {
+    const fb = ch && ch.id ? state.channelTestFeedback[ch.id] : null;
+    const srv = ch && ch.lastDelivery ? ch.lastDelivery : null;
+    if (fb && srv) {
+      const fbTs = fb.at ? Date.parse(fb.at) : NaN;
+      const srvTs = srv.at ? Date.parse(srv.at) : NaN;
+      if (Number.isFinite(srvTs) && (!Number.isFinite(fbTs) || srvTs >= fbTs)) return srv;
+      return fb;
+    }
+    return fb || srv || null;
+  }
+
+  function renderChannelDeliveryStatus(lastDel) {
+    if (!lastDel || typeof lastDel !== "object") return "";
+    const timeText = formatDeliveryTime(lastDel.at);
+    if (lastDel.ok === false) {
+      const detailText = lastDel.detail ? String(lastDel.detail) : tx("发送失败", "Delivery failed");
+      const statusText = (lastDel.statusCode !== null && lastDel.statusCode !== undefined && lastDel.statusCode !== "")
+        ? ("HTTP " + String(lastDel.statusCode))
+        : "";
+      return "<div class=\"ps-ch-delivery is-fail\" data-ps-ch-delivery=\"fail\">" +
+        "<span class=\"ps-ch-delivery-text\">❌ " + esc(tx("最近投递失败：", "Last delivery failed: ")) + esc(detailText) + "</span>" +
+        (statusText ? "<span class=\"ps-ch-delivery-meta\">(" + esc(statusText) + ")</span>" : "") +
+        (timeText ? "<span class=\"ps-ch-delivery-time\">" + esc(timeText) + "</span>" : "") +
+      "</div>";
+    }
+    if (lastDel.ok === true) {
+      return "<div class=\"ps-ch-delivery is-ok\" data-ps-ch-delivery=\"ok\">" +
+        "<span class=\"ps-ch-delivery-text\">✅ " + esc(tx("最近投递正常", "Last delivery OK")) + "</span>" +
+        (timeText ? "<span class=\"ps-ch-delivery-time\">" + esc(timeText) + "</span>" : "") +
+      "</div>";
+    }
+    return "";
+  }
+
   function formatChannelListScopeSummary(ch) {
-    const isGlobal = !ch || !Array.isArray(ch.serviceIds) || ch.serviceIds.length === 0 || ch.serviceIds.includes("*");
+    const isGlobal = isChannelServiceGlobal(ch);
+    let svcSummary = "";
     if (isGlobal) {
       const evs = normalizeChannelEvents(Array.isArray(ch && ch.events) && ch.events.length ? ch.events : ["down", "recovery"]);
       const evText = evs.map(getChannelEventLabel).join(" / ") || (getChannelEventLabel("down") + " / " + getChannelEventLabel("recovery"));
-      return tx("全局订阅 (*) · 事件：{evs}", "Global (*) · Events: {evs}", { evs: evText });
+      svcSummary = tx("全部监控项 (*) · 事件：{evs}", "All monitors (*) · Events: {evs}", { evs: evText });
+    } else {
+      const st = computeServiceEventsStats(buildServiceEventsMap(ch));
+      if (st.subscribed === 0) {
+        svcSummary = tx("0 项服务（未订阅服务卡片）", "0 services (no service cards)");
+      } else {
+        const parts = [];
+        if (st.down > 0) parts.push(getChannelEventLabel("down") + " " + st.down);
+        if (st.recovery > 0) parts.push(getChannelEventLabel("recovery") + " " + st.recovery);
+        if (st.resend > 0) parts.push(getChannelEventLabel("resend") + " " + st.resend);
+        svcSummary = tx("{s} 项监控", "{s} monitor(s)", { s: st.subscribed }) + (parts.length ? (" (" + parts.join(" · ") + ")") : "");
+      }
     }
-    const st = computeServiceEventsStats(buildServiceEventsMap(ch));
-    if (st.subscribed === 0) return tx("0 项服务（未配置触发事件）", "0 services (no events configured)");
-    const parts = [];
-    if (st.down > 0) parts.push(getChannelEventLabel("down") + " " + st.down);
-    if (st.recovery > 0) parts.push(getChannelEventLabel("recovery") + " " + st.recovery);
-    if (st.resend > 0) parts.push(getChannelEventLabel("resend") + " " + st.resend);
-    return tx("{s} 项服务", "{s} service(s)", { s: st.subscribed }) + (parts.length ? (" (" + parts.join(" · ") + ")") : "");
+    if (Array.isArray(state.systemTopics) && state.systemTopics.length > 0) {
+      let sysSummary = "";
+      if (isChannelSystemGlobal(ch)) {
+        const sysEvs = normalizeSystemEventsList(Array.isArray(ch && ch.systemGlobalEvents) && ch.systemGlobalEvents.length ? ch.systemGlobalEvents : ["alert", "recovery"]);
+        const sysEvText = sysEvs.map(getSystemEventLabel).join(" / ");
+        sysSummary = tx("全部系统通知 (*)", "All system topics (*)") + (sysEvText ? (" (" + sysEvText + ")") : "");
+      } else {
+        const sysSt = computeSystemEventsStats(buildSystemEventsMap(ch));
+        sysSummary = tx("{s} 项系统通知", "{s} system topic(s)", { s: sysSt.subscribed });
+      }
+      return svcSummary + " · " + sysSummary;
+    }
+    return svcSummary;
   }
 
   function initEditingChannelFromItem(found) {
-    const isSubAll = !Array.isArray(found.serviceIds) || found.serviceIds.length === 0 || found.serviceIds.includes("*");
+    const isSubAll = isChannelServiceGlobal(found);
     const evs = normalizeChannelEvents(Array.isArray(found.events) && found.events.length ? found.events : ["down", "recovery"]);
     const svcEvents = isSubAll ? {} : buildServiceEventsMap(found);
+    const isSysSubAll = isChannelSystemGlobal(found);
+    const sysGlobalEvs = normalizeSystemEventsList(Array.isArray(found.systemGlobalEvents) && found.systemGlobalEvents.length ? found.systemGlobalEvents : ["alert", "recovery"]);
+    const sysEvents = isSysSubAll ? {} : buildSystemEventsMap(found);
     const next = Object.assign({ isNew: false }, JSON.parse(JSON.stringify(found)));
     next.subAll = isSubAll;
     next.events = evs.length ? evs : ["down", "recovery"];
     next.serviceEvents = svcEvents;
     next.serviceIds = isSubAll ? ["*"] : Object.keys(svcEvents);
     next._savedCustomServiceEvents = cloneServiceEventsMap(svcEvents);
+    next.sysSubAll = isSysSubAll;
+    next.systemGlobalEvents = sysGlobalEvs.length ? sysGlobalEvs : ["alert", "recovery"];
+    next.systemEvents = sysEvents;
+    next.systemTopics = isSysSubAll ? ["*"] : Object.keys(sysEvents);
+    next._savedCustomSystemEvents = cloneSystemEventsMap(sysEvents, false);
     next.clearSecret = false;
     next.clearToken = false;
     next.config = Object.assign({}, found.config || {}, { url: "", signingSecret: "", botToken: "", bearerToken: "" });
@@ -806,6 +1006,27 @@
       ec.subAll = false;
       ec.serviceEvents = cloneServiceEventsMap(ec._savedCustomServiceEvents || {});
       ec.serviceIds = Object.keys(ec.serviceEvents);
+    }
+    render();
+  }
+
+  function setChannelSystemScopeMode(nextAll) {
+    if (!state.editingChannel) return;
+    syncChannelFormToState();
+    const ec = state.editingChannel;
+    if (Boolean(ec.sysSubAll) === Boolean(nextAll)) return;
+    if (nextAll) {
+      ec._savedCustomSystemEvents = cloneSystemEventsMap(ec.systemEvents, false);
+      ec.sysSubAll = true;
+      ec.systemTopics = ["*"];
+      ec.systemEvents = {};
+      if (!Array.isArray(ec.systemGlobalEvents) || ec.systemGlobalEvents.length === 0) {
+        ec.systemGlobalEvents = ["alert", "recovery"];
+      }
+    } else {
+      ec.sysSubAll = false;
+      ec.systemEvents = cloneSystemEventsMap(ec._savedCustomSystemEvents || {}, false);
+      ec.systemTopics = Object.keys(ec.systemEvents);
     }
     render();
   }
@@ -855,7 +1076,7 @@
     if (!state.editingChannel) return;
     const ec = state.editingChannel;
     // Sync event cards visual selected state & count pill
-    const evCards = document.querySelectorAll(".ps-event-card");
+    const evCards = document.querySelectorAll(".ps-event-card[data-ps-ch-event-card]");
     let evSelected = 0;
     evCards.forEach(function (card) {
       const inp = card.querySelector ? card.querySelector("input[data-ps-ch-event], input[data-ps-ch-ev]") : null;
@@ -914,12 +1135,69 @@
     });
   }
 
+  function syncChannelSystemUiInPlace() {
+    if (!state.editingChannel) return;
+    const ec = state.editingChannel;
+    const sysEvCards = document.querySelectorAll(".ps-event-card[data-ps-sys-event-card]");
+    let sysEvSelected = 0;
+    sysEvCards.forEach(function (card) {
+      const inp = card.querySelector ? card.querySelector("input[data-ps-ch-sys-global-ev]") : null;
+      const checked = Boolean(inp && inp.checked);
+      if (checked) sysEvSelected++;
+      if (card.classList) card.classList.toggle("is-selected", checked);
+    });
+    const sysEvCountEl = document.querySelector("[data-ps-sys-event-count]");
+    if (sysEvCountEl) sysEvCountEl.textContent = tx("已选 {n} / 3", "{n} / 3 selected", { n: sysEvSelected });
+
+    const sysMap = cloneSystemEventsMap(ec.systemEvents, false);
+    ec.systemEvents = sysMap;
+    if (!ec.sysSubAll) ec.systemTopics = Object.keys(sysMap);
+    const cards = document.querySelectorAll(".ps-scope-card[data-ps-sys-topic-id]");
+    const groupTotals = {};
+    const groupSelected = {};
+    cards.forEach(function (card) {
+      const tid = card.getAttribute("data-ps-sys-topic-id");
+      const evs = tid && Array.isArray(sysMap[tid]) ? sysMap[tid] : [];
+      const hasAny = evs.length > 0;
+      if (card.classList) card.classList.toggle("is-selected", hasAny);
+      const inp = card.querySelector ? card.querySelector("input[data-ps-ch-sys-topic]") : null;
+      if (inp) inp.checked = hasAny;
+      if (card.querySelectorAll) {
+        card.querySelectorAll("[data-ps-sys-ev]").forEach(function (pill) {
+          const evKey = pill.getAttribute("data-ps-sys-ev");
+          const active = evs.indexOf(evKey) >= 0;
+          if (pill.classList) pill.classList.toggle("is-active", active);
+          if (typeof pill.setAttribute === "function") pill.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+      const gid = card.getAttribute("data-ps-sys-group-id") || "";
+      if (gid) {
+        groupTotals[gid] = (groupTotals[gid] || 0) + 1;
+        if (hasAny) groupSelected[gid] = (groupSelected[gid] || 0) + 1;
+      }
+    });
+    const countPill = document.querySelector("[data-ps-sys-scope-count]");
+    if (countPill) {
+      countPill.textContent = ec.sysSubAll ? tx("全部系统通知 (*)", "All system topics (*)") : formatSystemEventsSummaryLine(sysMap);
+    }
+    const summaryBar = document.querySelector("[data-ps-sys-scope-summary]");
+    if (summaryBar && summaryBar !== countPill && !ec.sysSubAll) {
+      summaryBar.textContent = formatSystemEventsSummaryLine(sysMap);
+    }
+    document.querySelectorAll("[data-ps-sys-group-count]").forEach(function (el) {
+      const gid = el.getAttribute("data-ps-sys-group-count");
+      const sel = groupSelected[gid] || 0;
+      const tot = groupTotals[gid] || 0;
+      el.textContent = sel + " / " + tot;
+    });
+  }
+
   function applyChannelScopeSearchFilter(rawQuery) {
     state.channelScopeQuery = String(rawQuery || "");
     const q = state.channelScopeQuery.trim().toLowerCase();
     const clearBtn = document.querySelector("[data-ps-ch-scope-clear-search]");
     if (clearBtn && clearBtn.classList) clearBtn.classList.toggle("hidden", !q);
-    const groups = document.querySelectorAll(".ps-scope-group");
+    const groups = document.querySelectorAll(".ps-scope-group[data-ps-scope-group]");
     let visibleCards = 0;
     groups.forEach(function (grp) {
       const cards = grp.querySelectorAll ? grp.querySelectorAll(".ps-scope-card") : [];
@@ -1753,9 +2031,8 @@
 
     // Channels section
     const chItemsHtml = state.channels.map(function (ch) {
-      const fb = state.channelTestFeedback[ch.id];
-      const lastDel = fb || ch.lastDelivery;
-      const delHtml = lastDel ? ("<div class=\"ps-list-meta\">" + esc(tx("最近测试：", "Last test: ")) + (lastDel.ok ? esc(tx("✅ 成功", "✅ OK")) : esc(tx("❌ 失败", "❌ Failed"))) + (lastDel.statusCode ? " (HTTP " + lastDel.statusCode + ")" : "") + (lastDel.detail ? " · " + esc(lastDel.detail) : "") + "</div>") : "";
+      const lastDel = resolveChannelLastDelivery(ch);
+      const delHtml = renderChannelDeliveryStatus(lastDel);
       const maskLine = (ch.urlMasked || (ch.config && ch.config.urlMasked) || (ch.config && ch.config.chatId ? "Chat: " + ch.config.chatId : "")) || tx("已配置", "Configured");
       const secTags = (ch.hasSecret ? "<span class=\"ps-tag\">" + esc(tx("已设签名密钥", "Signed")) + "</span>" : "") + (ch.hasToken ? "<span class=\"ps-tag\">" + esc(tx("已设 Token", "Token Set")) + "</span>" : "");
       const scopeSummary = formatChannelListScopeSummary(ch);
@@ -2225,7 +2502,7 @@
       const allSvcs = (window.__portalHooks && typeof window.__portalHooks.getAllServices === "function")
         ? window.__portalHooks.getAllServices().filter(function (s) { return s && s.kind !== "bookmark"; })
         : [];
-      const subAll = ec.subAll !== undefined ? Boolean(ec.subAll) : (!Array.isArray(ec.serviceIds) || ec.serviceIds.length === 0 || ec.serviceIds.includes("*"));
+      const subAll = ec.subAll !== undefined ? Boolean(ec.subAll) : isChannelServiceGlobal(ec);
       const svcEventsMap = subAll ? {} : cloneServiceEventsMap(ec.serviceEvents || buildServiceEventsMap(ec));
       if (!subAll) {
         ec.serviceEvents = svcEventsMap;
@@ -2322,7 +2599,7 @@
       ];
       const eventCardsHtml = eventDefs.map(function (ev) {
         const checked = activeEvents.includes(ev.key);
-        return "<label class=\"ps-event-card is-" + ev.tone + (checked ? " is-selected" : "") + "\">" +
+        return "<label class=\"ps-event-card is-" + ev.tone + (checked ? " is-selected" : "") + "\" data-ps-ch-event-card=\"1\">" +
           "<input type=\"checkbox\" class=\"ps-event-checkbox\" data-ps-ch-event=\"" + ev.key + "\" data-ps-ch-ev=\"" + ev.key + "\"" + (checked ? " checked" : "") + ">" +
           "<span class=\"ps-event-card-top\">" +
             "<span class=\"ps-event-card-title-row\">" +
@@ -2366,7 +2643,7 @@
               (fields.includes("chatId") ? "<div class=\"ps-field\"><label class=\"ps-label\">Chat ID *</label><input id=\"ps-ch-chatid\" class=\"ps-input\" value=\"" + esc(cfgObj.chatId || "") + "\" placeholder=\"如 -1001234567890\"></div>" : "") +
               (fields.includes("signingSecret") ? "<div class=\"ps-field\"><label class=\"ps-label\">签名密钥 (可选)</label><input id=\"ps-ch-secret\" class=\"ps-input\" type=\"password\" autocomplete=\"new-password\" value=\"" + esc(cfgObj.signingSecret || "") + "\" placeholder=\"" + (ec.hasSecret ? "已配置（留空保留）" : "留空不启用签名") + "\"></div>" : "") +
               (fields.includes("bearerToken") ? "<div class=\"ps-field\"><label class=\"ps-label\">Bearer Token / 鉴权密钥 (可选)</label><input id=\"ps-ch-bearer\" class=\"ps-input\" type=\"password\" autocomplete=\"new-password\" value=\"" + esc(cfgObj.bearerToken || "") + "\" placeholder=\"" + (ec.hasToken ? "已配置（留空保留）" : "可选") + "\"></div>" : "") +
-              (fields.includes("keyword") ? "<div class=\"ps-field\"><label class=\"ps-label\">自定义关键词 (可选)</label><input id=\"ps-ch-keyword\" class=\"ps-input\" value=\"" + esc(cfgObj.keyword || "") + "\" placeholder=\"钉钉安全关键词\"></div>" : "") +
+              (fields.includes("keyword") ? "<div class=\"ps-field\"><label class=\"ps-label\">" + esc(tx("安全关键词", "Security Keyword")) + "</label><input id=\"ps-ch-keyword\" class=\"ps-input\" value=\"" + esc(cfgObj.keyword || "") + "\" placeholder=\"" + esc(tx("选填：若机器人开启安全关键词校验请填写", "Optional: enter if robot keyword verification is enabled")) + "\"></div>" : "") +
               (fields.includes("priority") ? "<div class=\"ps-field\"><label class=\"ps-label\">推送优先级 (1-5)</label><select id=\"ps-ch-priority\" class=\"ps-select\">" + [1, 2, 3, 4, 5].map(function (p) { return "<option value=\"" + p + "\"" + (Number(cfgObj.priority || 3) === p ? " selected" : "") + ">" + p + "</option>"; }).join("") + "</select></div>" : "") +
               (fields.includes("headers") ? "<div class=\"ps-field span-2\"><label class=\"ps-label\">自定义请求头 JSON（可选）</label><input id=\"ps-ch-headers\" class=\"ps-input\" value=\"" + esc(headersVal) + "\" placeholder=\"{&quot;X-Custom&quot;: &quot;value&quot;}\"></div>" : "") +
               (!ec.isNew && (ec.hasSecret || ec.hasToken) ? "<div class=\"ps-field span-2\"><div class=\"ps-checkbox-group\">" + (ec.hasSecret ? "<label class=\"ps-check\"><input id=\"ps-ch-clear-secret\" type=\"checkbox\"" + (ec.clearSecret ? " checked" : "") + ">清除已保存签名密钥</label>" : "") + (ec.hasToken ? "<label class=\"ps-check\"><input id=\"ps-ch-clear-token\" type=\"checkbox\"" + (ec.clearToken ? " checked" : "") + ">清除已保存 Token</label>" : "") + "</div></div>" : "") +
@@ -2403,6 +2680,119 @@
             "</div>" +
             scopeBodyHtml +
           "</section>" +
+          (function () {
+            const sysCatalog = Array.isArray(state.systemTopics) ? state.systemTopics : [];
+            if (!sysCatalog.length) return "";
+            const sysSubAll = ec.sysSubAll !== undefined ? Boolean(ec.sysSubAll) : isChannelSystemGlobal(ec);
+            const sysGlobalEvs = normalizeSystemEventsList(Array.isArray(ec.systemGlobalEvents) ? ec.systemGlobalEvents : ["alert", "recovery"]);
+            const sysEventsMap = sysSubAll ? {} : cloneSystemEventsMap(ec.systemEvents || buildSystemEventsMap(ec), false);
+            if (!sysSubAll) {
+              ec.systemEvents = sysEventsMap;
+              ec.systemTopics = Object.keys(sysEventsMap);
+            }
+            const sysSummaryText = formatSystemEventsSummaryLine(sysEventsMap);
+            const sysCountText = sysSubAll ? tx("全部系统通知 (*)", "All system topics (*)") : sysSummaryText;
+            const sysEventDefs = [
+              { key: "alert", title: getSystemEventLabel("alert"), code: "alert", desc: tx("系统任务失败、巡检异常或关键告警触发时推送", "Trigger when system jobs fail or alerts fire"), tone: "down" },
+              { key: "recovery", title: getSystemEventLabel("recovery"), code: "recovery", desc: tx("异常状态恢复正常后发送恢复确认", "Notify when a system alert recovers"), tone: "recovery" },
+              { key: "summary", title: getSystemEventLabel("summary"), code: "summary", desc: tx("巡检通过、定时汇总或正常状态摘要报告", "Periodic summaries and healthy run digests"), tone: "summary" }
+            ];
+            const sysGlobalCardsHtml = sysEventDefs.map(function (ev) {
+              const checked = sysGlobalEvs.includes(ev.key);
+              return "<label class=\"ps-event-card is-" + ev.tone + (checked ? " is-selected" : "") + "\" data-ps-sys-event-card=\"1\">" +
+                "<input type=\"checkbox\" class=\"ps-event-checkbox\" data-ps-ch-sys-global-ev=\"" + ev.key + "\"" + (checked ? " checked" : "") + ">" +
+                "<span class=\"ps-event-card-top\">" +
+                  "<span class=\"ps-event-card-title-row\">" +
+                    "<span class=\"ps-event-dot is-" + ev.tone + "\"></span>" +
+                    "<span class=\"ps-event-title\">" + esc(ev.title) + "</span>" +
+                    "<span class=\"ps-event-code\">" + esc(ev.code) + "</span>" +
+                  "</span>" +
+                  "<span class=\"ps-event-check-mark\" aria-hidden=\"true\">✓</span>" +
+                "</span>" +
+                "<span class=\"ps-event-desc\">" + esc(ev.desc) + "</span>" +
+              "</label>";
+            }).join("");
+            const sysGrouped = groupSystemTopics(sysCatalog);
+            const sysGroupsHtml = sysGrouped.map(function (grp) {
+              const grpSelected = grp.items.filter(function (topic) { return Array.isArray(sysEventsMap[topic.id]) && sysEventsMap[topic.id].length > 0; }).length;
+              const grpTotal = grp.items.length;
+              const topicCardsHtml = grp.items.map(function (topic) {
+                const topicEvs = Array.isArray(sysEventsMap[topic.id]) ? sysEventsMap[topic.id] : [];
+                const supportedEvs = normalizeSystemEventsList(Array.isArray(topic.events) ? topic.events : ["alert", "recovery"]);
+                const checked = topicEvs.length > 0;
+                const pillsHtml = supportedEvs.map(function (evKey) {
+                  const active = topicEvs.indexOf(evKey) >= 0;
+                  const tone = evKey === "alert" ? "is-down" : (evKey === "recovery" ? "is-recovery" : "is-summary");
+                  const icon = evKey === "alert" ? "🔴" : (evKey === "recovery" ? "🟢" : "📋");
+                  return "<button type=\"button\" class=\"ps-card-ev-pill " + tone + (active ? " is-active" : "") + "\" data-ps-sys-topic=\"" + esc(topic.id) + "\" data-ps-sys-ev=\"" + evKey + "\" aria-pressed=\"" + (active ? "true" : "false") + "\">" + icon + " " + esc(getSystemEventLabel(evKey)) + "</button>";
+                }).join("");
+                return "<div class=\"ps-scope-card" + (checked ? " is-selected" : "") + "\" data-ps-sys-topic-id=\"" + esc(topic.id) + "\" data-ps-sys-group-id=\"" + esc(grp.id) + "\">" +
+                  "<label class=\"ps-scope-card-head\">" +
+                    "<input type=\"checkbox\" class=\"ps-scope-checkbox\" data-ps-ch-sys-topic=\"" + esc(topic.id) + "\"" + (checked ? " checked" : "") + ">" +
+                    "<span class=\"ps-scope-card-body\">" +
+                      "<span class=\"ps-scope-card-name\" title=\"" + esc(topic.name || topic.id) + "\">" + esc(topic.name || topic.id) + "</span>" +
+                      (topic.desc ? "<span class=\"ps-sys-topic-desc\">" + esc(topic.desc) + "</span>" : "") +
+                    "</span>" +
+                  "</label>" +
+                  "<div class=\"ps-scope-card-events\" role=\"group\" aria-label=\"" + esc((topic.name || topic.id) + " 触发事件") + "\">" + pillsHtml + "</div>" +
+                "</div>";
+              }).join("");
+              return "<div class=\"ps-scope-group\" data-ps-sys-group=\"" + esc(grp.id) + "\">" +
+                "<div class=\"ps-scope-group-head\">" +
+                  "<div class=\"ps-scope-group-title-wrap\">" +
+                    "<span class=\"ps-scope-group-title\">" + esc(grp.label) + "</span>" +
+                    "<span class=\"ps-scope-group-count\" data-ps-sys-group-count=\"" + esc(grp.id) + "\">" + grpSelected + " / " + grpTotal + "</span>" +
+                  "</div>" +
+                  "<div class=\"ps-scope-group-actions\">" +
+                    "<button type=\"button\" class=\"ps-scope-group-btn\" data-ps-ch-sys-group=\"" + esc(grp.id) + "\" data-ps-ch-sys-group-mode=\"all\">" + esc(tx("本组全选", "Select Group")) + "</button>" +
+                    "<button type=\"button\" class=\"ps-scope-group-btn is-muted\" data-ps-ch-sys-group=\"" + esc(grp.id) + "\" data-ps-ch-sys-group-mode=\"clear\">" + esc(tx("清空本组", "Clear Group")) + "</button>" +
+                  "</div>" +
+                "</div>" +
+                "<div class=\"ps-scope-grid\">" + topicCardsHtml + "</div>" +
+              "</div>";
+            }).join("");
+            const sysSelectedEvCount = sysEventDefs.filter(function (ev) { return sysGlobalEvs.includes(ev.key); }).length;
+            const sysBodyHtml = sysSubAll
+              ? ("<div class=\"ps-event-grid\">" + sysGlobalCardsHtml + "</div>" +
+                 "<div class=\"ps-scope-all-banner\">" +
+                   "<span class=\"ps-scope-all-icon\">🌐</span>" +
+                   "<div class=\"ps-scope-all-text\">" +
+                     "<div class=\"ps-scope-all-title\">" + esc(tx("当前已订阅全部系统运维通知（*）", "Subscribed to all system notifications (*)")) + "</div>" +
+                     "<div class=\"ps-scope-all-desc\">" + esc(tx("上方全局事件将统一覆盖现有 {n} 项系统运维通知；如需按主题精细筛选，请切换为「按通知项精细设置」。", "Global events apply across all {n} system topics; switch to per-topic mode to customize.", { n: sysCatalog.length })) + "</div>" +
+                   "</div>" +
+                   "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-mode=\"custom\">" + esc(tx("🎯 切换为按通知项设置", "🎯 Per-Topic Settings")) + "</button>" +
+                 "</div>")
+              : ("<div class=\"ps-scope-picker\">" +
+                   "<div class=\"ps-scope-toolbar\">" +
+                     "<div class=\"ps-scope-summary-bar\" data-ps-sys-scope-summary=\"1\">" + esc(sysSummaryText) + "</div>" +
+                     "<div class=\"ps-scope-toolbar-actions\">" +
+                       "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-preset=\"alert-only\">" + esc(tx("仅选全部告警", "Alerts Only")) + "</button>" +
+                       "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-preset=\"all\">" + esc(tx("全选", "Select All")) + "</button>" +
+                       "<button type=\"button\" class=\"btn btn-sm\" data-ps-ch-sys-clear=\"1\">" + esc(tx("清空", "Clear")) + "</button>" +
+                     "</div>" +
+                   "</div>" +
+                   "<div class=\"ps-scope-groups\">" + sysGroupsHtml + "</div>" +
+                 "</div>");
+            return "<section class=\"ps-ch-section\" data-ps-sys-section=\"1\">" +
+              "<div class=\"ps-ch-section-head ps-ch-section-head--split\">" +
+                "<div class=\"ps-ch-section-title-group\">" +
+                  "<div class=\"ps-ch-section-title-row\">" +
+                    "<span class=\"ps-ch-step\">4</span>" +
+                    "<span class=\"ps-ch-section-title\">" + esc(tx("系统运维通知（非服务卡片）", "System Operations Notifications (Non-Card)")) + "</span>" +
+                    (sysSubAll ? "<span class=\"ps-ch-mini-badge\" data-ps-sys-event-count=\"1\">" + esc(tx("已选 {n} / 3", "{n} / 3 selected", { n: sysSelectedEvCount })) + "</span>" : "") +
+                    "<span class=\"ps-scope-count-pill\" data-ps-sys-scope-count=\"1\">" + esc(sysCountText) + "</span>" +
+                  "</div>" +
+                  "<div class=\"ps-ch-section-desc\">" + esc(sysSubAll ? tx("全局模式：对全部系统运维事件按所选类型推送", "Global mode: push selected event types for all system topics") : tx("按分组独立配置每项系统运维通知，每项仅展示其支持的事件类型", "Configure each system topic independently by group (only supported events shown)")) + "</div>" +
+                "</div>" +
+                "<div class=\"ps-scope-mode-switch\" role=\"group\" aria-label=\"" + esc(tx("系统运维通知订阅模式", "System Notification Mode")) + "\">" +
+                  "<input id=\"ps-ch-sys-sub-all\" class=\"ps-sr-only\" type=\"checkbox\"" + (sysSubAll ? " checked" : "") + ">" +
+                  "<button type=\"button\" class=\"ps-scope-mode-btn" + (sysSubAll ? " active" : "") + "\" data-ps-ch-sys-mode=\"all\" aria-pressed=\"" + (sysSubAll ? "true" : "false") + "\">🌐 " + esc(tx("全部系统通知 (*)", "All System Topics (*)")) + "</button>" +
+                  "<button type=\"button\" class=\"ps-scope-mode-btn" + (!sysSubAll ? " active" : "") + "\" data-ps-ch-sys-mode=\"custom\" aria-pressed=\"" + (!sysSubAll ? "true" : "false") + "\">🎯 " + esc(tx("按通知项精细设置", "Per-Topic Settings")) + "</button>" +
+                "</div>" +
+              "</div>" +
+              sysBodyHtml +
+            "</section>";
+          })() +
         "</div>";
       return wrapEditorDialog({
         isEntering: isEntering,
@@ -3456,6 +3846,44 @@
     const type = ec.isNew ? String((document.getElementById("ps-ch-type") || {}).value || ec.type || "webhook") : String(ec.type || "webhook");
     const enabled = Boolean((document.getElementById("ps-ch-enabled") || {}).checked);
     if (!name) { toast("请输入渠道名称"); return; }
+    const hasSystemTopicsCatalog = Array.isArray(state.systemTopics) && state.systemTopics.length > 0;
+    let hasSystemSub = false;
+    let sysPayloadFields = null;
+    if (hasSystemTopicsCatalog) {
+      const sysSubAllEl = document.getElementById("ps-ch-sys-sub-all");
+      const sysSubAll = sysSubAllEl ? Boolean(sysSubAllEl.checked) : Boolean(ec.sysSubAll);
+      if (sysSubAll) {
+        const sysEvs = [];
+        const seenSys = new Set();
+        document.querySelectorAll("[data-ps-ch-sys-global-ev]").forEach(function (el) {
+          const evKey = el.getAttribute("data-ps-ch-sys-global-ev");
+          if (el.checked && evKey && !seenSys.has(evKey)) {
+            seenSys.add(evKey);
+            sysEvs.push(evKey);
+          }
+        });
+        const normalizedSysGlobal = normalizeSystemEventsList(sysEvs);
+        if (normalizedSysGlobal.length === 0) {
+          toast("请至少选择一种系统通知全局事件");
+          return;
+        }
+        sysPayloadFields = {
+          systemTopics: ["*"],
+          systemGlobalEvents: normalizedSysGlobal
+        };
+        hasSystemSub = true;
+      } else {
+        const sysEvents = cloneSystemEventsMap(ec.systemEvents, false);
+        const sysTopics = Object.keys(sysEvents);
+        sysPayloadFields = {
+          systemTopics: sysTopics,
+          systemEvents: sysEvents
+        };
+        hasSystemSub = sysTopics.length > 0;
+      }
+    } else {
+      hasSystemSub = isChannelSystemGlobal(ec) || Object.keys(buildSystemEventsMap(ec)).length > 0;
+    }
     const subAllEl = document.getElementById("ps-ch-sub-all");
     const subAll = subAllEl ? Boolean(subAllEl.checked) : Boolean(ec.subAll);
     let events = [];
@@ -3463,9 +3891,9 @@
     let serviceEvents = {};
     if (subAll) {
       const seenEv = new Set();
-      document.querySelectorAll("[data-ps-ch-event]:checked, [data-ps-ch-ev]:checked").forEach(function (el) {
+      document.querySelectorAll("[data-ps-ch-event], [data-ps-ch-ev]").forEach(function (el) {
         const evKey = el.getAttribute("data-ps-ch-event") || el.getAttribute("data-ps-ch-ev");
-        if (evKey && !seenEv.has(evKey)) {
+        if (el.checked && evKey && !seenEv.has(evKey)) {
           seenEv.add(evKey);
           events.push(evKey);
         }
@@ -3480,12 +3908,14 @@
     } else {
       serviceEvents = cloneServiceEventsMap(ec.serviceEvents);
       serviceIds = Object.keys(serviceEvents);
-      if (serviceIds.length === 0) {
-        toast("请至少为一张卡片勾选一个触发事件，或切换到「全部监控项 (*)」");
+      if (serviceIds.length === 0 && !hasSystemSub) {
+        toast(hasSystemTopicsCatalog ? "请至少订阅一项监控卡片或系统运维通知" : "请至少为一张卡片勾选一个触发事件，或切换到「全部监控项 (*)」");
         return;
       }
-      events = computeUnionEvents(serviceEvents);
+      events = serviceIds.length > 0 ? computeUnionEvents(serviceEvents) : (normalizeChannelEvents(ec.events).length ? normalizeChannelEvents(ec.events) : ["down", "recovery"]);
     }
+    const typeMeta = CHANNEL_TYPE_META[type] || CHANNEL_TYPE_META.webhook;
+    const typeFields = Array.isArray(typeMeta.fields) ? typeMeta.fields : [];
     const config = {};
     const urlVal = String((document.getElementById("ps-ch-url") || {}).value || "").trim();
     const secretVal = String((document.getElementById("ps-ch-secret") || {}).value || "").trim();
@@ -3500,7 +3930,7 @@
     if (botTokenVal) config.botToken = botTokenVal;
     if (chatIdVal) config.chatId = chatIdVal;
     if (bearerVal) config.bearerToken = bearerVal;
-    if (kwVal) config.keyword = kwVal;
+    if (typeFields.includes("keyword")) config.keyword = kwVal;
     if (priEl) config.priority = Number(priEl.value) || 3;
     if (hdrRaw) {
       try {
@@ -3521,6 +3951,9 @@
       serviceEvents: serviceEvents,
       config: config
     };
+    if (sysPayloadFields) {
+      Object.assign(payload, sysPayloadFields);
+    }
     const clrSec = document.getElementById("ps-ch-clear-secret");
     const clrTok = document.getElementById("ps-ch-clear-token");
     if (clrSec && clrSec.checked) payload.clearSecret = true;
@@ -4074,6 +4507,82 @@
         applyChannelScopeSearchFilter("");
         return;
       }
+      const sysModeBtn = t.closest("[data-ps-ch-sys-mode]");
+      if (sysModeBtn && state.editingChannel) {
+        const nextAll = sysModeBtn.getAttribute("data-ps-ch-sys-mode") === "all";
+        setChannelSystemScopeMode(nextAll);
+        return;
+      }
+      const sysEvBtn = t.closest("[data-ps-sys-ev]");
+      if (sysEvBtn && state.editingChannel && !state.editingChannel.sysSubAll) {
+        const tid = sysEvBtn.getAttribute("data-ps-sys-topic");
+        const evKey = sysEvBtn.getAttribute("data-ps-sys-ev");
+        const topic = tid ? getSystemTopicById(tid) : null;
+        const allowed = topic && Array.isArray(topic.events) ? topic.events : SYSTEM_EVENT_KEYS;
+        if (tid && allowed.indexOf(evKey) >= 0) {
+          const map = cloneSystemEventsMap(state.editingChannel.systemEvents, false);
+          const cur = Array.isArray(map[tid]) ? map[tid].slice() : [];
+          const pos = cur.indexOf(evKey);
+          if (pos >= 0) cur.splice(pos, 1);
+          else cur.push(evKey);
+          const nextEvs = normalizeSystemEventsList(cur, allowed);
+          if (nextEvs.length > 0) map[tid] = nextEvs;
+          else delete map[tid];
+          state.editingChannel.systemEvents = map;
+          state.editingChannel.systemTopics = Object.keys(map);
+          syncChannelSystemUiInPlace();
+        }
+        return;
+      }
+      const sysPresetBtn = t.closest("[data-ps-ch-sys-preset]");
+      if (sysPresetBtn && state.editingChannel) {
+        const preset = sysPresetBtn.getAttribute("data-ps-ch-sys-preset") || "all";
+        const map = {};
+        (state.systemTopics || []).forEach(function (topic) {
+          if (!topic || !topic.id) return;
+          const supported = normalizeSystemEventsList(Array.isArray(topic.events) ? topic.events : ["alert", "recovery"]);
+          if (preset === "alert-only") {
+            if (supported.indexOf("alert") >= 0) map[topic.id] = ["alert"];
+          } else if (supported.length > 0) {
+            map[topic.id] = supported.slice();
+          }
+        });
+        state.editingChannel.sysSubAll = false;
+        state.editingChannel.systemEvents = map;
+        state.editingChannel.systemTopics = Object.keys(map);
+        syncChannelSystemUiInPlace();
+        return;
+      }
+      if (t.closest("[data-ps-ch-sys-clear]") && state.editingChannel) {
+        state.editingChannel.sysSubAll = false;
+        state.editingChannel.systemEvents = {};
+        state.editingChannel.systemTopics = [];
+        syncChannelSystemUiInPlace();
+        return;
+      }
+      const sysGrpBtn = t.closest("[data-ps-ch-sys-group]");
+      if (sysGrpBtn && state.editingChannel) {
+        const gid = sysGrpBtn.getAttribute("data-ps-ch-sys-group");
+        const mode = sysGrpBtn.getAttribute("data-ps-ch-sys-group-mode") || "all";
+        const grp = groupSystemTopics(state.systemTopics).find(function (g) { return g.id === gid; });
+        const map = cloneSystemEventsMap(state.editingChannel.systemEvents, false);
+        if (grp && Array.isArray(grp.items)) {
+          grp.items.forEach(function (topic) {
+            if (!topic || !topic.id) return;
+            if (mode === "clear") {
+              delete map[topic.id];
+            } else {
+              const supported = normalizeSystemEventsList(Array.isArray(topic.events) ? topic.events : ["alert", "recovery"]);
+              if (supported.length > 0) map[topic.id] = supported.slice();
+            }
+          });
+        }
+        state.editingChannel.sysSubAll = false;
+        state.editingChannel.systemEvents = map;
+        state.editingChannel.systemTopics = Object.keys(map);
+        syncChannelSystemUiInPlace();
+        return;
+      }
 
 
       // External Integrations: connectivity test & CRUD item buttons
@@ -4320,7 +4829,7 @@
       if (action === "new-channel") {
         clearAllEditors();
         state.channelScopeQuery = "";
-        state.editingChannel = { isNew: true, name: "", type: "webhook", enabled: true, events: ["down", "recovery"], subAll: true, serviceIds: ["*"], serviceEvents: {}, _savedCustomServiceEvents: {}, config: {} };
+        state.editingChannel = { isNew: true, name: "", type: "webhook", enabled: true, events: ["down", "recovery"], subAll: true, serviceIds: ["*"], serviceEvents: {}, _savedCustomServiceEvents: {}, sysSubAll: false, systemGlobalEvents: ["alert", "recovery"], systemTopics: [], systemEvents: {}, _savedCustomSystemEvents: {}, config: {} };
         render();
         return;
       }
@@ -4817,6 +5326,34 @@
         setChannelScopeMode(Boolean(t.checked));
         return;
       }
+      if (t.id === "ps-ch-sys-sub-all" && state.editingChannel) {
+        setChannelSystemScopeMode(Boolean(t.checked));
+        return;
+      }
+      if (state.editingChannel && t.hasAttribute && t.hasAttribute("data-ps-ch-sys-topic")) {
+        const tid = t.getAttribute("data-ps-ch-sys-topic");
+        if (tid) {
+          const topic = getSystemTopicById(tid);
+          const supported = normalizeSystemEventsList(topic && Array.isArray(topic.events) ? topic.events : ["alert", "recovery"]);
+          const map = cloneSystemEventsMap(state.editingChannel.systemEvents, false);
+          if (t.checked) {
+            const defaultPick = supported.filter(function (k) { return k === "alert" || k === "recovery"; });
+            const pick = defaultPick.length ? defaultPick : supported;
+            if (pick.length > 0) map[tid] = pick.slice();
+          } else {
+            delete map[tid];
+          }
+          state.editingChannel.systemEvents = map;
+          state.editingChannel.systemTopics = Object.keys(map);
+          syncChannelSystemUiInPlace();
+        }
+        return;
+      }
+      if (state.editingChannel && t.hasAttribute && t.hasAttribute("data-ps-ch-sys-global-ev")) {
+        syncChannelFormToState();
+        syncChannelSystemUiInPlace();
+        return;
+      }
       if (state.editingChannel && t.hasAttribute && t.hasAttribute("data-ps-ch-svc")) {
         const sid = t.getAttribute("data-ps-ch-svc");
         if (sid) {
@@ -4887,7 +5424,10 @@
     pc.subscribe(function (cfg, eventType, detail) {
       if (eventType === "channels" && detail && Array.isArray(detail.items)) {
         state.channels = detail.items;
-        if (state.open && state.tab === "monitor") render();
+        if (state.open && state.tab === "monitor") {
+          if (state.editingChannel) syncChannelFormToState();
+          render();
+        }
       } else if (eventType === "extensions" && state.open && state.tab === "modules") {
         render();
       } else if (eventType === "config" && state.open && !state.siteDirty) {

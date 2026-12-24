@@ -149,7 +149,8 @@ export const noChannelDetail = '尚未绑定已启用的告警通知渠道，请
 
 export async function createMonitorEngine({ core = [], catalog = loadCollabPortalCatalog, probe = probeTarget,
   extraFlags = [], defaultExtraFlags = {}, extraNotifier, codeOverrides = {},
-  notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000 } = {}) {
+  channelStore, notificationsEnabled = () => !!channelStore,
+  notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000, freshTimeoutMs = 10_000 } = {}) {
   const store = snapshotStore(dir, 'monitors.json', 30000);
   const saved = store.load();
   const items = new Map(), timers = new Map(), pending = new Map();
@@ -298,11 +299,12 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     }
     if (from !== to) emit('monitor:state', { monitorId: m.id, name: m.name, host: m.host, tier: m.tier, from, to, error: m.lastError, incident: incident || null });
   }
-  function run(m) {
+  function run(m, { maxTimeoutMs = Infinity } = {}) {
     if (pending.has(m.id)) return pending.get(m.id);
     const work = (async () => {
       let result;
-      try { result = await probe(m); }
+      const timeoutMs = Math.min(m.timeoutMs, maxTimeoutMs);
+      try { result = await probe(timeoutMs === m.timeoutMs ? m : { ...m, timeoutMs }); }
       catch { result = { ok: false, status: 0, error: '探测失败', latencyMs: 0 }; }
       if (items.get(m.id) !== m) return null; // deleted or reconfigured in flight
       const at = now(), ts = iso(at);
@@ -326,8 +328,8 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     });
     pending.set(m.id, work); return work;
   }
-  function probeAll(includeCustom = true) {
-    return Promise.all([...items.values()].filter(m => !m.paused && (includeCustom || !m.custom)).map(run));
+  function probeAll(includeCustom = true, opts) {
+    return Promise.all([...items.values()].filter(m => !m.paused && (includeCustom || !m.custom)).map(m => run(m, opts)));
   }
   function project(cached = true, elapsedMs = 0) {
     const services = {}, offlineList = [], collabOfflineList = [];
@@ -357,9 +359,21 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   }
   function live(fresh = false) {
     if (!fresh) return project();
+    if (livePending) return livePending;
     const start = now();
-    return livePending ??= sync(true).then(() => probeAll(false)).then(() => project(false, now() - start))
-      .finally(() => { livePending = null; });
+    // An existing scheduled probe owns its full deadline and heartbeat. Bound only the reader.
+    let timer, expired = false;
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => { expired = true; resolve(); }, freshTimeoutMs + 500);
+    });
+    const refresh = sync(true).then(() => {
+      if (!expired) return probeAll(false, { maxTimeoutMs: freshTimeoutMs });
+    });
+    livePending = Promise.race([refresh, deadline]).then(() => {
+      if (expired) refresh.catch(() => {});
+      return { ...project(expired, now() - start), timedOut: expired };
+    }).finally(() => { clearTimeout(timer); livePending = null; });
+    return livePending;
   }
   function list(beats = 60) {
     const rows = [...items.values()].map(m => publicMonitor(m, beats, now()));
@@ -393,8 +407,12 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     has: id => items.has(id) && !removing.has(id),
     get collabCount() { return collab.entries.length; },
     health() {
-      try { return { active, ...extraNotifier?.healthContribution?.() }; }
-      catch { return { active }; }
+      const unifiedAlertsActive = active && Boolean(channelStore) && notificationsEnabled();
+      const ids = [...items.values()].filter(m => m.tier === 'core' && !m.paused).map(m => m.id);
+      const channelOwnedServiceIds = unifiedAlertsActive ? channelStore.ownedDownServiceIds(ids) : [];
+      const health = { active, unifiedAlertsActive, channelOwnedServiceIds };
+      try { return { ...extraNotifier?.healthContribution?.(), ...health }; }
+      catch { return health; }
     },
     start() {
       if (active) return;

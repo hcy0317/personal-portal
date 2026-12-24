@@ -13,8 +13,8 @@ import path from 'node:path';
 import { loadCollabPortalCatalog } from './collab-portal.mjs';
 import { handleCardPrefsRequest } from './card-prefs.mjs';
 import { createFaviconCache } from './favicon-cache.mjs';
-import { resolvePortalRuntime, checkPortalOrigin, createAuthChecker, checkMutationCsrf } from './portal-runtime.mjs';
-import { createPortalConfigStore, handlePortalConfigRequest } from './portal-config.mjs';
+import { resolvePortalRuntime, checkPortalOrigin, createAuthChecker, checkDispatchToken, checkMutationCsrf } from './portal-runtime.mjs';
+import { createPortalConfigStore, handlePortalConfigRequest, mergeSystemTopics } from './portal-config.mjs';
 import { createChannelStore, createChannelNotifier, handlePortalChannelsRequest } from './portal-channels.mjs';
 import { handlePortalIntegrationsRequest } from './portal-integrations.mjs';
 
@@ -48,6 +48,9 @@ const MAX_JOBS = 30;
 const STARTED_AT = Date.now();
 const hub = createEventHub();
 const LIVE_PROBE_TIMEOUT_MS = 10_000;
+const requestedFreshTimeout = Number(process.env.PORTAL_FRESH_PROBE_TIMEOUT_MS);
+const freshTimeoutMs = Number.isInteger(requestedFreshTimeout) && requestedFreshTimeout >= 1000
+  ? Math.min(20000, requestedFreshTimeout) : LIVE_PROBE_TIMEOUT_MS;
 
 const REDACT_PATTERNS = [
   /tskey-[A-Za-z0-9_-]{12,}/g,
@@ -104,7 +107,8 @@ function humanProbeError(err, timeoutMs) {
 
 const STATE_DIR = paths.dataDir;
 const channelStore = createChannelStore({ runtime });
-const channelNotifier = createChannelNotifier(channelStore, { siteTitleGetter: () => config.site.title,
+const notificationsEnabled = () => config.modules.notifications;
+const channelNotifier = createChannelNotifier(channelStore, { notificationsEnabled, siteTitleGetter: () => config.site.title,
   publicOriginGetter: () => runtime.publicOrigin, fetchImpl: options.fetchImpl });
 const preCtx = { runtime, configStore, getConfig: () => config, hub, channelStore, channelNotifier,
   checkAuth, originCheck, sendJson, readJson, readBody, redact, logLine,
@@ -122,7 +126,8 @@ const catalog = opts => loadCollabPortalCatalog({ ...config.collab, ...extension
   mode: config.modules.collabSites && config.collab.enabled ? (extensions.collabOptions.mode ?? config.collab.mode) : 'disabled' });
 const telemetryOptions = () => ({ ...config.telemetry, enabled: config.modules.telemetry && config.telemetry.enabled });
 const monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
-  allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS,
+  allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS, freshTimeoutMs,
+  channelStore, notificationsEnabled,
   channelNotifier: { sendForMonitor: (...args) => config.modules.notifications ? channelNotifier.sendForMonitor(...args) :
     { ok: false, sent: false, matched: 0, results: [], detail: '通知模块未启用，请在设置中心开启通知渠道' } },
   probe: target => probeTarget(target, options.humanProbeError || humanProbeError, extensions.monitorOptions),
@@ -434,6 +439,11 @@ async function handle(req, res) {
       });
     }
 
+    // Never forward a dispatch-only identity to plugins or general portal handlers.
+    if (req.method === 'POST' && portal && sub === '/channels/dispatch' && req.url.split('?')[0] === url.pathname && checkDispatchToken(req, runtime)) {
+      return await handlePortalChannelsRequest(req, res, { runtime, sub, configStore, channelStore, channelNotifier,
+        sendJson, readJson, onChannels, dispatchAuth: true });
+    }
     const auth = checkAuth(req);
     if (!auth.ok) {
       logLine(`auth-denied path=${sub} remote=${req.socket.remoteAddress} code=403`);
@@ -455,7 +465,8 @@ async function handle(req, res) {
       if (['/config','/config/export','/config/import','/presets','/manifest.webmanifest'].includes(sub)) {
         return await handlePortalConfigRequest(req, res, deps);
       }
-      if (/^\/channels(?:\/|$)/.test(sub)) return await handlePortalChannelsRequest(req, res, deps);
+      if (/^\/channels(?:\/|$)/.test(sub)) return await handlePortalChannelsRequest(req, res, { ...deps,
+        getSystemTopics: () => mergeSystemTopics(config.systemTopics, options.systemTopics) });
       if (['/integrations/status', '/integrations/test', '/telemetry/test-host', '/docker-limits', '/backup-status'].includes(sub)) {
         return await handlePortalIntegrationsRequest(req, res, deps);
       }
@@ -595,7 +606,7 @@ async function close() {
   await Promise.allSettled(plugins.map(async plugin => plugin.close?.()));
   await Promise.all([monitors.stop(), telemetry.stop()]);
 }
-return { handle, start, close, runtime, checkAuth, configStore, monitors, telemetry, channelStore, hub, host: HOST, port: PORT };
+return { handle, start, close, runtime, checkAuth, configStore, monitors, telemetry, channelStore, channelNotifier, hub, host: HOST, port: PORT };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
