@@ -124,6 +124,17 @@ curl -fsS http://127.0.0.1:8080/api/actions/health
 
 ## 🏗️ 架构全景
 
+```mermaid
+flowchart LR
+  Browser["浏览器 / PWA 客户端<br/>(原生 ES Modules · 中英实时切换)"] <-->|HTTP + SSE 实时推送| Server["server.mjs<br/>(Node.js >= 22 · 零 npm 依赖)"]
+  Server --> Router["action-runner.mjs<br/>API 路由 · 受控运维执行 · 守卫"]
+  Server --> Monitor["monitor-engine.mjs<br/>HTTP / TCP 服务探活"]
+  Server --> Telemetry["telemetry-collector.mjs<br/>本机 / SSH 遥测采集"]
+  Server --> Notify["portal-channels.mjs<br/>9 种告警渠道 · 按卡独立订阅"]
+  Server --> Ext["portal-integrations.mjs<br/>5 项可选可插拔外部集成"]
+  Server <--> Data[("data/<br/>单目录 JSON 配置 · 凭据隔离 · 图标缓存")]
+```
+
 前后端收敛为**单端口轻量服务**，零构建产物依赖、零数据库守护进程，所有状态集中落盘在 `PORTAL_DATA_DIR`。
 
 <div align="center">
