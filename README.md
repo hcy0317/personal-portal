@@ -124,6 +124,17 @@ Personal Portal ships with a **zero-dependency runtime i18n engine** (`site/port
 
 ## 🏗️ Architecture Overview
 
+```mermaid
+flowchart LR
+  Browser["Browser / PWA Client<br/>(Native ES Modules · i18n EN/ZH)"] <-->|HTTP + SSE Live Push| Server["server.mjs<br/>(Node.js >= 22 · Zero npm deps)"]
+  Server --> Router["action-runner.mjs<br/>API · Controlled Ops · Guardrails"]
+  Server --> Monitor["monitor-engine.mjs<br/>HTTP / TCP Probing"]
+  Server --> Telemetry["telemetry-collector.mjs<br/>Local / SSH Metrics"]
+  Server --> Notify["portal-channels.mjs<br/>9 Alert Channels · Per-Card Rules"]
+  Server --> Ext["portal-integrations.mjs<br/>5 Optional Pluggable Connectors"]
+  Server <--> Data[("data/<br/>Single-JSON Config · Channels · Favicons")]
+```
+
 Frontend and backend converge into a **single-port lightweight service** with zero build artifacts and zero database daemons. All persistent state lives cleanly inside `PORTAL_DATA_DIR`.
 
 <div align="center">
