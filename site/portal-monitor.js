@@ -1278,6 +1278,7 @@
       const data = await res.json().catch(function () { return null; });
       if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) throw new Error("Invalid monitor response");
       const firstLoad = !state.loaded;
+      const hadError = Boolean(state.loadError);
       const prevCustomSig = getCustomMonitorsSignature();
       state.monitors.clear();
       for (let i = 0; i < data.items.length; i++) {
@@ -1291,7 +1292,7 @@
         window.PortalCharts.setGlobalMutedUntil(state.globalMutedUntil);
       }
       const nextCustomSig = getCustomMonitorsSignature();
-      if (firstLoad || nextCustomSig !== prevCustomSig) {
+      if (firstLoad || hadError || nextCustomSig !== prevCustomSig) {
         syncMonitorCards();
       } else {
         patchAllCards();

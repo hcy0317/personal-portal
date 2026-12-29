@@ -380,6 +380,13 @@ test('monitor failure shows retry above usable bookmarks until recovery', async 
   await page.settle();
   assert.doesNotMatch(pane.innerHTML, /retry-monitor-load/);
   assert.match(pane.innerHTML, /Saved link/);
+  w.fetch = (url, opts) => String(url).includes('/monitors?') ? Promise.reject(Error('transient')) : fetch(url, opts);
+  assert.equal(await w.PortalMonitor.load(), false);
+  assert.match(pane.innerHTML, /retry-monitor-load/);
+  w.fetch = fetch;
+  assert.equal(await page.document.getElementById('retry-monitor-load').onclick(), true);
+  await page.settle();
+  assert.doesNotMatch(pane.innerHTML, /retry-monitor-load/);
 });
 
 test('bookmark and monitor IDs cannot collide on create, config writes or dry runs', async t => {
