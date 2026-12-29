@@ -5,6 +5,7 @@ import dns from 'node:dns';
 import { randomUUID } from 'node:crypto';
 import { loadCollabPortalCatalog } from './collab-portal.mjs';
 import { runtimeDir, snapshotStore } from './system-overview.mjs';
+import { iconBackground, validLink } from './card-prefs.mjs';
 
 function fail(message, statusCode = 400) { throw Object.assign(new Error(message), { statusCode }); }
 const iso = ms => new Date(ms).toISOString();
@@ -100,24 +101,38 @@ const cardFields = [...Object.keys(text), 'type', 'group', 'tags', 'actions'];
 function safeId(id) {
   return typeof id === 'string' && /^[a-z0-9][a-z0-9._:-]{0,79}$/i.test(id) && !/^collab:/i.test(id) && id !== 'prototype' && !(id in Object.prototype);
 }
-function validLink(value) {
-  if (!/^https?:\/\//i.test(value) || /[\s\p{Cc}<>\\]/u.test(value)) return false;
-  try { const u = new URL(value); return !!u.hostname && !u.username && !u.password; } catch { return false; }
-}
 function validIcon(value) {
   return !value || /^(?:preset:)?[a-z0-9-]{1,24}$/.test(value) ||
     (/^emoji:[^<>"'`\\;\u2028\u2029]{1,16}$/u.test(value) && !!value.slice(6).trim()) ||
     (value.startsWith('url:') && validLink(value.slice(4)));
 }
 function validIconBg(value) {
-  if (typeof value !== 'string' || value.length > text.iconBg) return false;
-  if (!value || /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return true;
-  const gradient = /^linear-gradient\( *135deg *, *((?:#[a-f0-9]+|rgba?\([^()]+\))) *, *((?:#[a-f0-9]+|rgba?\([^()]+\))) *\)$/i.exec(value);
-  if (gradient) return validIconBg(gradient[1]) && validIconBg(gradient[2]);
-  const rgb = /^(rgba?)\( *(\d{1,3}) *, *(\d{1,3}) *, *(\d{1,3})(?: *, *(0?\.\d+|0|1(?:\.0+)?))? *\)$/i.exec(value);
-  return !!rgb && (rgb[1].length === 4) === !!rgb[5] && rgb.slice(2, 5).every(n => Number(n) <= 255);
+  return typeof value === 'string' && value.length <= text.iconBg && (!value || iconBackground.test(value));
 }
 function singleLine(s, n) { return typeof s === 'string' && s.length <= n && !/[<>\p{Cc}\u2028\u2029]/u.test(s); }
+
+// Historical display preferences are less restrictive than the monitor write API.
+export function legacyCardOverride(source, groups) {
+  const patch = {};
+  for (const [key, raw] of Object.entries(source ?? {})) {
+    if (key === 'hidden' && typeof raw === 'boolean') { patch.hidden = raw; continue; }
+    if (key === 'group' && groups.includes(raw)) { patch.group = raw; continue; }
+    const field = key === 'url' ? 'linkUrl' : key;
+    if (typeof raw === 'string' && ['name', 'desc', 'linkUrl', 'icon', 'iconBg'].includes(field)) {
+      let value = raw.trim();
+      if (field === 'name' || field === 'desc') {
+        value = value.replaceAll('->', '→').replace(/[<>\p{Cc}\u2028\u2029]/gu, '').trim()
+          .slice(0, text[field]).replace(/[\uD800-\uDBFF]$/, '');
+      }
+      if (value && singleLine(value, text[field]) && (field !== 'linkUrl' || validLink(value)) &&
+          (field !== 'icon' || validIcon(value)) && (field !== 'iconBg' || validIconBg(value))) {
+        patch[field] = value; continue;
+      }
+    }
+    console.warn('Ignored invalid legacy card field');
+  }
+  return patch;
+}
 function validAction(a) {
   if (!a || typeof a !== 'object' || Object.keys(a).some(k => !['id','label','confirm','params'].includes(k)) ||
       !safeId(a.id) || !singleLine(a.label, 100) || !a.label.trim() || ('confirm' in a && typeof a.confirm !== 'boolean')) return false;
@@ -181,12 +196,23 @@ function stateOf(m, now) {
 export const noChannelDetail = '尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加';
 
 export async function createMonitorEngine({ core = [], seedPacks = [], maxMonitors = 80, catalog = loadCollabPortalCatalog, probe = probeTarget,
+  registeredAction, bookmarkExists = () => false,
   extraFlags = [], defaultExtraFlags = {}, extraNotifier, codeOverrides = {},
   channelStore, notificationsEnabled = () => !!channelStore,
   notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000, freshTimeoutMs = 10_000 } = {}) {
   const store = snapshotStore(dir, 'monitors.json', 30000);
-  const saved = store.load();
+  const saved = store.load({ strict: true, initial: { items: {} } });
+  const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!record(saved) || !record(saved.items) || Object.entries(saved.items).some(([id, row]) =>
+      !record(row) || row.id !== id || ['heartbeats', 'bins'].some(k => k in row && (!Array.isArray(row[k]) || !row[k].every(record)))) ||
+      ('incidents' in saved && (!Array.isArray(saved.incidents) || !saved.incidents.every(record))) ||
+      ['appliedSeeds', 'pendingSeedCleanups'].some(k => k in saved && (!Array.isArray(saved[k]) || !saved[k].every(safeId))) ||
+      saved.pendingSeedCleanups?.some(id => !saved.appliedSeeds?.includes(id))) {
+    throw new Error('Invalid monitors.json snapshot');
+  }
   const appliedSeeds = new Set(saved.appliedSeeds || []);
+  const pendingSeedCleanups = new Set(saved.pendingSeedCleanups);
+  const dormant = new Map(Object.entries(saved.items).filter(([id]) => id.startsWith('collab:')));
   const items = new Map(), timers = new Map(), pending = new Map();
   const groups = () => typeof allowedGroups === 'function' ? allowedGroups() : allowedGroups;
   const removing = new Set(), sending = new Set();
@@ -230,12 +256,18 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
   function publicMonitor(m, beats, now) {
     const { bins, heartbeats, ...fields } = m;
     const row = { ...fields, state: stateOf(m, now), ...stats(m, now), heartbeats: beats ? heartbeats.slice(-beats) : [] };
+    if (registeredAction && row.actions) row.actions = row.actions.map(action => {
+      const spec = registeredAction(action.id);
+      return { ...action, confirm: Boolean(spec?.confirm || action.confirm),
+        registeredAction: spec ? { title: spec.title, confirm: Boolean(spec.confirm) } : null };
+    });
     return Object.assign(row, extraNotifier?.decorateMonitor?.(row));
   }
   function muteUntil() { return muted === -1 || Date.parse(muted) > now() ? muted : null; }
   function changed() {
     updatedAt = iso(now());
-    store.mark(() => ({ appliedSeeds: [...appliedSeeds], updatedAt, globalMutedUntil: muteUntil(), items: Object.fromEntries(items), incidents }));
+    store.mark(() => ({ appliedSeeds: [...appliedSeeds], pendingSeedCleanups: [...pendingSeedCleanups],
+      updatedAt, globalMutedUntil: muteUntil(), items: Object.fromEntries([...dormant, ...items]), incidents }));
   }
   function configEvent(action, monitorId) {
     changed(); emit('monitor:config', { action, monitorId, globalMutedUntil: muteUntil() });
@@ -252,7 +284,7 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
       consecutiveFailures: 0, lastCheckAt: null, lastStatus: null, lastLatencyMs: null, lastError: '', heartbeats: [], bins: [] };
     const extras = typeof defaultExtraFlags === 'function' ? defaultExtraFlags(id, tier) : defaultExtraFlags;
     for (const flag of extraFlags) defaults[flag] = extras?.[flag] ?? false;
-    const previous = items.get(id) || saved.items?.[id];
+    const previous = items.get(id) || dormant.get(id) || saved.items?.[id];
     const m = { ...defaults, ...previous, id, tier, custom, url, name, host, nextCheckAt: null };
     if (tier === 'core') m.group = input.group || 'ops';
     if (custom && !validIconBg(m.iconBg)) delete m.iconBg; // Discard unsafe pre-validation snapshots.
@@ -276,7 +308,8 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
     collab = latest;
     if (!latest.ok) return;
     const valid = new Set(latest.entries.map(c => c.id));
-    let modified = false;
+    let modified = dormant.size > 0;
+    for (const id of dormant.keys()) if (!valid.has(id)) closeOpenIncidents(id);
     for (const m of items.values()) if (m.tier === 'collab' && !valid.has(m.id)) { forget(m.id); modified = true; }
     for (const item of latest.entries) {
       const old = items.get(item.id);
@@ -284,13 +317,21 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
       const m = seed('collab', item);
       items.set(item.id, m); schedule(m, true); modified = true;
     }
-    if (modified && active) { changed(); emit('monitor:config', { action: 'sync' }); }
+    dormant.clear();
+    if (modified && forceFresh) changed();
+    if (modified && active) emit('monitor:config', { action: 'sync' });
   }
   await sync(false);
   for (const pack of seedPacks) {
-    if (appliedSeeds.has(pack.id)) continue;
+    if (appliedSeeds.has(pack.id) && !pendingSeedCleanups.has(pack.id)) continue;
     if (!safeId(pack.id)) fail('无效种子包 ID');
     const { overrides = {}, commit } = await pack.prepare?.({ dir, groups: groups() }) ?? {};
+    if (appliedSeeds.has(pack.id)) {
+      if (!commit) throw new Error('Missing pending seed cleanup');
+      await commit();
+      pendingSeedCleanups.delete(pack.id); changed(); await store.flush();
+      continue;
+    }
     for (const card of pack.items) {
       const { id } = card;
       if (!safeId(id)) fail('无效监控 ID');
@@ -309,9 +350,14 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
         if (incidents[i].monitorId === id && !incidents[i].resolvedAt) incidents.splice(i, 1);
       }
     }
-    // Persist merged values before removing their old source; retry safely after interruption.
-    if (commit) { changed(); await store.flush(); await commit(); }
-    appliedSeeds.add(pack.id); changed(); await store.flush();
+    // The migration marker and merged cards must survive even if external cleanup fails.
+    appliedSeeds.add(pack.id);
+    if (commit) pendingSeedCleanups.add(pack.id);
+    changed(); await store.flush();
+    if (commit) {
+      await commit();
+      pendingSeedCleanups.delete(pack.id); changed(); await store.flush();
+    }
   }
   // Bootstrap data must not resurrect a deleted monitor when its slug is reused.
   delete saved.items;
@@ -510,6 +556,7 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
       const slug = String(input.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
       const id = `custom:${slug || randomUUID().slice(0, 8)}`;
       if (items.has(id)) fail('监控名称已存在', 409);
+      if (bookmarkExists(id)) fail('监控 ID 已被书签使用', 409);
       const m = configure(seed('custom', { id }), { group: groups().includes('ops') ? 'ops' : groups()[0], ...input }, true, groups());
       items.set(id, m); schedule(m, true); await configEvent('create', id); return publicMonitor(m, 180, now());
     },
@@ -524,7 +571,7 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
       await configEvent('update', id); return publicMonitor(m, 180, now());
     },
     async remove(id) {
-      if (byId(id).tier === 'collab') fail('协作共享监控不可手动删除', 403);
+      if (byId(id).custom !== true) fail('仅允许删除自定义监控', 403);
       if (removing.has(id)) fail('监控正在删除', 409);
       // Block stale subscription writes while the serialized prune is in progress.
       removing.add(id);

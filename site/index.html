@@ -767,15 +767,15 @@ const CARD_PREFS_ID_RE = /^[a-zA-Z0-9._:@-]{1,80}$/;
 
 function emptyCardPrefs() { return { version: 1, updatedAt: null, order: {}, overrides: {} }; }
 
-function parseCardUrl(raw) {
+function parseCardUrl(raw, limit = 512) {
   if (typeof raw !== 'string' || /\p{Cc}/u.test(raw)) return null;
   const t = raw.trim();
-  if (!t || t.length > 512 || /\s/.test(t)) return null;
+  if (!t || t.length > limit || !/^https?:\/\//i.test(t) || /[\s<>\\]/.test(t)) return null;
   if (typeof URL === 'function') {
     try {
       const parsed = new URL(t);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-      if (!parsed.hostname) return null;
+      if (!parsed.hostname || parsed.username || parsed.password) return null;
       return {
         url: t,
         protocol: parsed.protocol,
@@ -806,7 +806,7 @@ function parseCardUrl(raw) {
 }
 
 function formatCardDisplayUrl(urlStr, fallbackHost) {
-  const parsed = parseCardUrl(urlStr);
+  const parsed = parseCardUrl(urlStr, 2048);
   if (!parsed) return fallbackHost || urlStr || '';
   const pathPart = (parsed.pathname && parsed.pathname !== '/') ? parsed.pathname.replace(/\/+$/, '') : '';
   const tail = pathPart || (parsed.search ? parsed.search : '');
@@ -818,10 +818,10 @@ const CARD_ICON_BG_CHANNEL = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|\\d{1,2})';
 const CARD_ICON_BG_RGB = CARD_ICON_BG_CHANNEL + ' *, *' + CARD_ICON_BG_CHANNEL + ' *, *' + CARD_ICON_BG_CHANNEL;
 const CARD_ICON_BG_ALPHA = '(?:0|1(?:\\.0+)?|0?\\.\\d+)';
 const CARD_ICON_BG_COLOR = '(?:#(?:[a-f\\d]{3,4}|[a-f\\d]{6}|[a-f\\d]{8})|rgb\\( *' + CARD_ICON_BG_RGB + ' *\\)|rgba\\( *' + CARD_ICON_BG_RGB + ' *, *' + CARD_ICON_BG_ALPHA + ' *\\))';
-const CARD_ICON_BG_DIR = '(?:-?\\d+(?:\\.\\d+)?deg|to +(?:(?:top|bottom)(?: +(?:left|right))?|left|right))';
+const CARD_ICON_BG_DIR = '(?:(?:(?:[12]?\\d{1,2}|3[0-5]\\d)(?:\\.\\d+)?|360(?:\\.0+)?)deg|to +(?:(?:top|bottom)(?: +(?:left|right))?|left|right))';
 const CARD_ICON_BG_STOP = CARD_ICON_BG_COLOR + '(?: +(?:100|\\d{1,2}(?:\\.\\d+)?)%)?';
 const CARD_ICON_BG_RE = new RegExp('^(?:' + CARD_ICON_BG_COLOR + '|linear-gradient\\( *(?:' + CARD_ICON_BG_DIR + ' *, *)?' + CARD_ICON_BG_STOP + '(?: *, *' + CARD_ICON_BG_STOP + ')+ *\\))$', 'i');
-const CARD_ICON_PRESET_RE = /^preset:([a-z0-9-]{1,24})$/;
+const CARD_ICON_PRESET_RE = /^(?:preset:)?([a-z0-9-]{1,24})$/;
 const CARD_ICON_EMOJI_FORBIDDEN_RE = /[<>"'`\\;\u2028\u2029]/u;
 
 function isValidCardIconBg(raw) {
@@ -837,7 +837,7 @@ function parseCardIcon(raw) {
   const t = raw.trim();
   if (!t || t.length > 512 || /\p{Cc}/u.test(t)) return null;
   const presetMatch = CARD_ICON_PRESET_RE.exec(t);
-  if (presetMatch) return { mode: 'preset', key: presetMatch[1], value: t };
+  if (presetMatch) return { mode: 'preset', key: presetMatch[1], value: 'preset:' + presetMatch[1] };
   if (t.startsWith('emoji:')) {
     const emoji = t.slice(6).trim();
     if (emoji.length > 0 && emoji.length <= 16 && !CARD_ICON_EMOJI_FORBIDDEN_RE.test(emoji)) {
@@ -972,18 +972,7 @@ function isCollabService(svc) {
 }
 
 function isValidMonitorHttpUrl(raw) {
-  if (typeof raw !== 'string' || /\p{Cc}/u.test(raw)) return false;
-  const t = raw.trim();
-  if (!t || t.length > 2048 || /\s/.test(t)) return false;
-  if (typeof URL === 'function') {
-    try {
-      const parsed = new URL(t);
-      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
-    } catch {
-      return false;
-    }
-  }
-  return /^https?:\/\/[^\s/?#]+/i.test(t);
+  return Boolean(parseCardUrl(raw, 2048));
 }
 
 function getEffectiveService(svc) {
@@ -1001,7 +990,7 @@ function getEffectiveService(svc) {
     }
     const rawSvcBg = (typeof svc.iconBg === 'string' && svc.iconBg.trim()) ? svc.iconBg.trim() : ((typeof svc.bg === 'string') ? svc.bg.trim() : '');
     const validSvcBg = (rawSvcBg && isValidCardIconBg(rawSvcBg)) ? rawSvcBg : '';
-    const displayUrl = defaultHost || formatCardDisplayUrl(defaultUrl, '');
+    const displayUrl = formatCardDisplayUrl(defaultUrl, defaultHost) || defaultHost;
     return {
       name: defaultName,
       desc: defaultDesc,
@@ -1436,6 +1425,11 @@ function renderServices() {
   const paneEl = document.getElementById('pane-services');
   if (allSvcs.length === 0) {
     if (monitorsEnabled && !monitorsLoaded) {
+      if (window.PortalMonitor?.getState?.().loadError) {
+        paneEl.innerHTML = '<div class="portal-empty-state" role="alert">' + esc(i18nTx('服务卡片加载失败', 'Unable to load service cards')) + ' <button type="button" class="btn btn-sm" id="retry-monitor-load">' + esc(i18nTx('重试', 'Retry')) + '</button></div>';
+        document.getElementById('retry-monitor-load').onclick = () => window.PortalMonitor.load();
+        return;
+      }
       paneEl.innerHTML = '<div class="portal-loading-skeleton" role="status" aria-live="polite">' +
         '<div class="skel-head">' + esc(i18nTx('正在加载服务卡片...', 'Loading service cards...')) + '</div>' +
         '<div class="skel-grid"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>' +
@@ -1556,7 +1550,7 @@ function renderConsole() {
 
   if (!useDynamic) {
     const quickHtml = '<div class="quick-strip glass"><span class="quick-label">' + esc(i18nTx('高频快捷', 'Quick Actions')) + '</span>' +
-      QUICK_ACTIONS.map(a => '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '">' + esc(a.label) + '</button>').join('') +
+      QUICK_ACTIONS.map(a => '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + esc(a.id) + '" data-confirm="' + (a.confirm ? '1' : '0') + '">' + esc(a.label) + '</button>').join('') +
       '</div>';
     const cmdHtml = '<div class="cmd-grid">' + allCmds.map((item, i) => buildCmdCardHtml(item, i)).join('') + '</div>';
     const ttyHtml = TTY_CHEATS.length > 0 ? ('<details class="tty-details"><summary><span>' + esc(i18nTx('终端交互命令备忘', 'Interactive CLI Cheatsheet')) + '</span><span class="chip">' + esc(i18nTx('展开 / 收起', 'Expand / Collapse')) + '</span></summary><div class="tty-list">' +
@@ -1850,6 +1844,7 @@ function setSheetIconMode(mode) {
   const validModes = ['auto', 'preset', 'emoji', 'url'];
   const nextMode = validModes.includes(mode) ? mode : 'auto';
   sheetIconDraft.mode = nextMode;
+  sheetIconDraft.touched = true;
   if (sheetEl && typeof sheetEl.querySelectorAll === 'function') {
     sheetEl.querySelectorAll('[data-icon-mode]').forEach(btn => {
       const active = btn.getAttribute('data-icon-mode') === nextMode;
@@ -1894,6 +1889,14 @@ function refreshSheetServiceFavicon() {
   applyFilters();
   cardPrefsToast('已重新探测网站图标');
 }
+function renderCardAction(a) {
+  const registeredAction = Object.hasOwn(a, 'registeredAction') ? a.registeredAction : COMMANDS.find(cmd => cmd.action === a.id);
+  const effectiveConfirm = Boolean(registeredAction?.confirm || a.confirm);
+  const hint = registeredAction ? (registeredAction.title || a.id) + ' · ' + (effectiveConfirm ? i18nTx('需二次确认', 'Confirmation required') : i18nTx('直接执行', 'Runs immediately')) : i18nTx('未注册操作，无法执行', 'Unknown action, unavailable');
+  const pAttr = a.params ? ' data-params-json="' + esc(JSON.stringify(a.params)) + '"' : '';
+  return '<button class="btn btn-sm' + (effectiveConfirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + esc(a.id) + '" data-confirm="' + (effectiveConfirm ? '1' : '0') + '" title="' + esc(hint) + '"' + (registeredAction ? '' : ' disabled') + pAttr + '>▶ ' + esc(a.label) + '</button>';
+}
+
 function openSheet(svcId, opts) {
   const s = findServiceByIdIncludingHidden(svcId);
   if (!s) return;
@@ -1933,10 +1936,7 @@ function openSheet(svcId, opts) {
     url: (parsedEffIcon && parsedEffIcon.mode === 'url') ? parsedEffIcon.url : '',
     bg: eff.iconBg || ''
   };
-  const actBtns = (s.actions || []).map(a => {
-    const pAttr = a.params ? ' data-params-json="' + esc(JSON.stringify(a.params)) + '"' : '';
-    return '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '"' + pAttr + '>▶ ' + esc(a.label) + '</button>';
-  }).join('');
+  const actBtns = (s.actions || []).map(renderCardAction).join('');
   const isCollab = isCollabService(s);
   const isStandardMonitor = Boolean(s.custom === true && !isCollab);
   const pmRef = (typeof window !== 'undefined' && window.PortalMonitor) ? window.PortalMonitor : null;
@@ -2039,11 +2039,11 @@ function openSheet(svcId, opts) {
         '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-group">' + esc(i18nTx('所属分组', 'Group')) + '</label><select id="sheet-edit-group" class="sheet-select">' + grpOptsHtml + '</select></div>' +
       '</div>' +
       '<div class="sheet-field-grid">' +
-        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-host">' + esc(i18nTx('主机标识', 'Host')) + '</label><input id="sheet-edit-host" class="sheet-input" type="text" maxlength="120" value="' + esc(s.host || '') + '" placeholder="app.example.com" autocomplete="off" spellcheck="false"></div>' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-host">' + esc(i18nTx('主机标识', 'Host')) + '</label><input id="sheet-edit-host" class="sheet-input" type="text" maxlength="255" value="' + esc(s.host || '') + '" placeholder="app.example.com" autocomplete="off" spellcheck="false"></div>' +
         '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-host-chip">' + esc(i18nTx('主机徽标', 'Host Badge')) + '</label><input id="sheet-edit-host-chip" class="sheet-input" type="text" maxlength="40" value="' + esc(s.hostChip || '') + '" placeholder="@node-1" autocomplete="off"></div>' +
       '</div>' +
       '<div class="sheet-field-grid">' +
-        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-auth">' + esc(i18nTx('认证徽标', 'Auth Badge')) + '</label><input id="sheet-edit-auth" class="sheet-input" type="text" maxlength="40" value="' + esc(s.auth || '') + '" placeholder="OIDC / Token" autocomplete="off"></div>' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-auth">' + esc(i18nTx('认证徽标', 'Auth Badge')) + '</label><input id="sheet-edit-auth" class="sheet-input" type="text" maxlength="48" value="' + esc(s.auth || '') + '" placeholder="OIDC / Token" autocomplete="off"></div>' +
         '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-tags">' + esc(i18nTx('标签（逗号分隔）', 'Tags (comma-separated)')) + '</label><input id="sheet-edit-tags" class="sheet-input" type="text" maxlength="400" value="' + esc(curTags) + '" placeholder="ops, web" autocomplete="off"></div>' +
       '</div>';
   } else {
@@ -2155,6 +2155,7 @@ if (sheetEl && typeof sheetEl.addEventListener === 'function') {
       if (sheetIconDraft.mode === 'auto') updateSheetIconPreview();
     } else if (target.id === 'sheet-edit-icon-emoji') {
       sheetIconDraft.emoji = String(target.value || '');
+      sheetIconDraft.touched = true;
       const c = document.getElementById('sheet-edit-icon-emoji-count');
       if (c) c.textContent = String(target.value.length) + '/16';
       syncSheetIconEmojiActive();
@@ -2162,6 +2163,7 @@ if (sheetEl && typeof sheetEl.addEventListener === 'function') {
       updateSheetIconPreview();
     } else if (target.id === 'sheet-edit-icon-url') {
       sheetIconDraft.url = String(target.value || '');
+      sheetIconDraft.touched = true;
       const c = document.getElementById('sheet-edit-icon-url-count');
       if (c) c.textContent = String(target.value.length) + '/512';
       setSheetEditError('');
@@ -2374,8 +2376,9 @@ async function saveCardOverrideFromSheet(svcId) {
     const nextName = String(rawName || '').trim();
     const nextDesc = String(rawDesc || '').trim();
     const nextLinkUrl = String(rawUrl || '').trim();
-    const nextProbeUrl = probeUrlInput ? String(probeUrlInput.value || '').trim() : String(svc.probeUrl || svc.url || '').trim();
+    let nextProbeUrl = probeUrlInput ? String(probeUrlInput.value || '').trim() : String(svc.probeUrl || svc.url || '').trim();
     const nextType = (typeInput && typeInput.value === 'tcp') ? 'tcp' : 'http';
+    if (nextType === 'tcp' && nextProbeUrl && !/^tcp:\/\//i.test(nextProbeUrl)) nextProbeUrl = 'tcp://' + nextProbeUrl;
     if (!nextName || nextName.length > 80) {
       const msg = i18nTx('卡片标题不能为空且不超过 80 字符', 'Card title is required (max 80 chars)');
       setSheetEditError(msg);
@@ -2418,8 +2421,8 @@ async function saveCardOverrideFromSheet(svcId) {
       hostChip: hostChipInput ? String(hostChipInput.value || '').trim() : (svc.hostChip || ''),
       auth: authInput ? String(authInput.value || '').trim() : (svc.auth || ''),
       tags: nextTags,
-      icon: iconCheck.icon || '',
-      iconBg: iconCheck.iconBg || ''
+      ...(sheetIconDraft.touched && { icon: iconCheck.icon || '' }),
+      ...(sheetIconDraft.bgTouched && { iconBg: sheetIconDraft.bg || '' })
     };
     sheetSaving = true;
     setSheetEditError('');
@@ -3530,6 +3533,7 @@ document.addEventListener('click', e => {
     const key = pickPresetBtn.getAttribute('data-pick-icon-preset');
     if (key && Object.prototype.hasOwnProperty.call(ICONS, key)) {
       sheetIconDraft.preset = key;
+      sheetIconDraft.touched = true;
       syncSheetIconPresetActive();
       setSheetEditError('');
       updateSheetIconPreview();
@@ -3540,6 +3544,7 @@ document.addEventListener('click', e => {
   if (pickEmojiBtn) {
     const em = pickEmojiBtn.getAttribute('data-pick-icon-emoji') || '';
     sheetIconDraft.emoji = em;
+    sheetIconDraft.touched = true;
     const emInput = document.getElementById('sheet-edit-icon-emoji');
     if (emInput) emInput.value = em;
     const emCnt = document.getElementById('sheet-edit-icon-emoji-count');
@@ -3553,6 +3558,7 @@ document.addEventListener('click', e => {
   if (pickBgBtn) {
     const bg = pickBgBtn.getAttribute('data-pick-icon-bg') || '';
     sheetIconDraft.bg = bg && isValidCardIconBg(bg) ? bg.trim() : '';
+    sheetIconDraft.bgTouched = true;
     syncSheetIconBgActive();
     setSheetEditError('');
     updateSheetIconPreview();

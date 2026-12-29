@@ -38,11 +38,13 @@ function applyOrder(target, order, groups) {
   }
 }
 
+export function validLink(value) {
+  if (!/^https?:\/\//i.test(value) || /[\s\p{Cc}<>\\]/u.test(value)) return false;
+  try { const u = new URL(value); return !!u.hostname && !u.username && !u.password; } catch { return false; }
+}
+
 function checkUrl(text) {
-  check(text.length <= 512 && !/[\p{Cc}\s]/u.test(text));
-  let parsed;
-  try { parsed = new URL(text); } catch { throw new InvalidPrefs(); }
-  check((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname);
+  check(text.length <= 512 && validLink(text));
 }
 
 function checkIcon(text) {
@@ -62,7 +64,7 @@ const channel = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|\d{1,2})`;
 const rgb = String.raw`${channel} *, *${channel} *, *${channel}`;
 const alpha = String.raw`(?:0|1(?:\.0+)?|0?\.\d+)`;
 const color = String.raw`(?:#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})|rgb\( *${rgb} *\)|rgba\( *${rgb} *, *${alpha} *\))`;
-const direction = String.raw`(?:-?\d+(?:\.\d+)?deg|to +(?:(?:top|bottom)(?: +(?:left|right))?|left|right))`;
+const direction = String.raw`(?:(?:(?:[12]?\d{1,2}|3[0-5]\d)(?:\.\d+)?|360(?:\.0+)?)deg|to +(?:(?:top|bottom)(?: +(?:left|right))?|left|right))`;
 const stop = String.raw`${color}(?: +(?:100|\d{1,2}(?:\.\d+)?)%)?`;
 export const iconBackground = new RegExp(String.raw`^(?:${color}|linear-gradient\( *(?:${direction} *, *)?${stop}(?: *, *${stop})+ *\))$`, 'i');
 
@@ -114,7 +116,11 @@ export async function readPrefs(file, groups = DEFAULT_GROUPS) {
     )));
     // Ignore removed groups only on disk; API writes still validate every key.
     fields(data.order);
-    for (const key of Object.keys(data.order)) if (!groups.includes(key)) delete data.order[key];
+    for (const key of Object.keys(data.order)) if (!groups.includes(key) || !Array.isArray(data.order[key])) delete data.order[key];
+    for (const card of Object.values(data.overrides ?? {})) {
+      if (card?.url && !validLink(card.url)) delete card.url;
+      if (typeof card?.icon === 'string' && card.icon.startsWith('url:') && !validLink(card.icon.slice(4))) delete card.icon;
+    }
     return { ...replacePrefs(data, groups), updatedAt };
   } catch (err) {
     if (err.code === 'ENOENT' || err instanceof InvalidPrefs) return emptyPrefs();

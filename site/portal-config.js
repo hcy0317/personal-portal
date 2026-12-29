@@ -1032,7 +1032,16 @@
       });
     }
 
-    // 2. Bookmarks (never probed)
+    // 2. Monitors precede bookmarks, as in the settings reorder controls.
+    if ((isModuleEnabled("liveProbes") || isModuleEnabled("customMonitors")) && Array.isArray(customMonitors)) {
+      customMonitors.forEach(function (cm) {
+        if (!cm || !cm.id || seen.has(cm.id)) return;
+        seen.add(cm.id);
+        out.push(cm);
+      });
+    }
+
+    // 3. Bookmarks (never probed)
     const fallbackGroups = getDefaultGroups();
     const defaultGroupId = (state.config.groups && state.config.groups[0] && state.config.groups[0].id) || (fallbackGroups[0] && fallbackGroups[0].id) || "services";
     if (Array.isArray(cardsCfg.bookmarks)) {
@@ -1061,15 +1070,6 @@
           tags: Array.isArray(bm.tags) ? bm.tags : [],
           openInNewTab: bm.openInNewTab !== false
         });
-      });
-    }
-
-    // 3. Custom monitors
-    if (isModuleEnabled("customMonitors") && Array.isArray(customMonitors)) {
-      customMonitors.forEach(function (cm) {
-        if (!cm || !cm.id || seen.has(cm.id)) return;
-        seen.add(cm.id);
-        out.push(cm);
       });
     }
 

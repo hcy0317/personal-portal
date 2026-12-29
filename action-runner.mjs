@@ -22,7 +22,9 @@ export async function createPortalApp(options = {}) {
 const runtime = options.runtime || resolvePortalRuntime(options);
 const { paths, capabilities } = runtime;
 const { plugins = [] } = options;
-const configStore = createPortalConfigStore({ ...options.configStoreOptions, runtime });
+let monitors;
+const configStore = createPortalConfigStore({ ...options.configStoreOptions, runtime,
+  monitorExists: id => monitors?.has(id) });
 let config = configStore.get();
 const checkAuth = createAuthChecker(runtime);
 const originCheck = req => checkPortalOrigin(req, runtime);
@@ -127,7 +129,10 @@ const liveTargets = [...new Map(targets.map(item => [item.id, item])).values()];
 const catalog = opts => loadCollabPortalCatalog({ ...config.collab, ...extensions.collabOptions, ...opts,
   mode: config.modules.collabSites && config.collab.enabled ? (extensions.collabOptions.mode ?? config.collab.mode) : 'disabled' });
 const telemetryOptions = () => ({ ...config.telemetry, enabled: config.modules.telemetry && config.telemetry.enabled });
-const monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
+monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
+  bookmarkExists: configStore.bookmarkExists,
+  registeredAction: id => id.startsWith('custom:') ? config.opsConsole.customCommands.find(cmd => cmd.id === id)
+    : Object.hasOwn(actions, id) ? actions[id] : null,
   allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS, freshTimeoutMs,
   channelStore, notificationsEnabled,
   channelNotifier: { sendForMonitor: (...args) => config.modules.notifications ? channelNotifier.sendForMonitor(...args) :

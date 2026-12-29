@@ -38,10 +38,16 @@ export function snapshotStore(dir, filename, debounceMs) {
     return pending;
   }
   return {
-    load() {
-      if (!file) return {};
-      try { return JSON.parse(readFileSync(file, 'utf8')) ?? {}; }
-      catch (err) { if (err.code !== 'ENOENT') console.warn(`Cannot load ${filename}`); return {}; }
+    load({ strict = false, initial = {} } = {}) {
+      if (!file) return initial;
+      try {
+        const value = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+        return strict ? value : value ?? initial;
+      } catch (err) {
+        if (err.code === 'ENOENT') return initial;
+        if (strict) throw err;
+        console.warn(`Cannot load ${filename}`); return {};
+      }
     },
     mark(snapshot) {
       if (!file) return;

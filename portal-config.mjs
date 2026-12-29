@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
-import { iconBackground, persist, readPrefs, replacePrefs, update } from './card-prefs.mjs';
+import { iconBackground, validLink, persist, readPrefs, replacePrefs, update } from './card-prefs.mjs';
 import { isValidProfile, registerRuntimeProfile, resolvePortalRuntime, checkMutationCsrf } from './portal-runtime.mjs';
 import { supportedTypes, sanitizeChannels, normalizeSystemTopics } from './portal-channels.mjs';
 import { target } from './monitor-engine.mjs';
@@ -333,25 +333,37 @@ function combine(a, b) {
   return [...new Map([...a, ...b].map(x => [x.id, x])).values()];
 }
 export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file = runtime.paths.configFile, profile = runtime.profile,
-  extraPresets = [], reservedCategoryIds = [] } = {}) {
+  extraPresets = [], reservedCategoryIds = [], monitorExists = () => false } = {}) {
   const ctx = { runtime, reservedCategoryIds };
   const validate = input => validatePortalConfig(input, ctx);
   const presets = () => new Map([...PRESETS, ...extraPresets].map(p => [p.id, p]));
   let config, persisted = false, writes = Promise.resolve();
   try {
     const saved = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    for (const card of Object.values(saved?.cards?.builtinOverrides ?? {})) {
+      if (!object(card)) continue;
+      if ('linkUrl' in card) { card.url = card.linkUrl; delete card.linkUrl; }
+      if ('url' in card && !validLink(card.url)) { delete card.url; console.warn('Ignored invalid legacy card URL'); }
+      if (typeof card.icon === 'string' && card.icon.startsWith('url:') && !validLink(card.icon.slice(4))) delete card.icon;
+      if (card.iconBg && !iconBackground.test(card.iconBg)) { delete card.iconBg; console.warn('Ignored invalid legacy background'); }
+    }
     config = validate(migrateLocale(saved)); persisted = true;
   } catch (err) { if (!['ENOENT', 'EPERM', 'EACCES'].includes(err.code)) throw err; config = createDefaultConfig(profile, ctx); }
   const get = () => structuredClone(config);
+  let pendingBookmarks;
   function commit(change) {
     const result = writes.then(async () => {
       const next = validate(change(get()));
       next.updatedAt = new Date().toISOString();
-      await persist(file, next); config = next; persisted = true; return get();
+      check(!next.cards.bookmarks.some(b => monitorExists(b.id)), '书签 ID 已被监控使用', 409);
+      pendingBookmarks = next.cards.bookmarks;
+      try { await persist(file, next); config = next; persisted = true; return get(); }
+      finally { pendingBookmarks = undefined; }
     });
     writes = result.catch(() => {}); return result;
   }
   return { get, validate, isPersisted: () => persisted, getGroupIds: () => config.groups.map(g => g.id),
+    bookmarkExists: id => (pendingBookmarks ?? config.cards.bookmarks).some(b => b.id === id),
     replace: full => commit(() => full),
     patch: partial => commit(old => {
       check(object(partial)); safe(partial);
@@ -453,6 +465,8 @@ async function importBundle(body, { configStore, channelStore, monitors, runtime
     rows = mode === 'merge' ? combine(monitors.exportCustom(), customMonitors) : customMonitors;
     await monitors.importCustom(rows, groups, true);
   }
+  const monitorIds = new Set((rows ?? monitors.exportCustom()).map(m => m.id));
+  check(!config.cards.bookmarks.some(b => monitorIds.has(b.id) || (monitors.has(b.id) && !monitors.get(b.id).custom)), '书签 ID 已被监控使用', 409);
   if (channels != null) plan = channelStore.prepareImport(channels, mode);
   config.notifications.channels = channelStore.summary(plan?.items);
   configStore.validate(config);

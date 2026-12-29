@@ -89,7 +89,7 @@
   }
 
   const state = {
-    loaded: false,
+    loaded: false, loadError: false,
     monitors: new Map(), // id -> monitor object
     incidentsByMonitor: new Map(), // id -> incidents[]
     globalMutedUntil: null,
@@ -172,8 +172,8 @@
 
   async function mutateMonitor(id, method, patch) {
     const res = await fetch("/api/actions/monitors/" + encodeURIComponent(id), {
-      method, headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
-      body: JSON.stringify(patch)
+      method, headers: { "X-Portal-Action": "1", ...(patch !== undefined && { "Content-Type": "application/json" }) },
+      ...(patch !== undefined && { body: JSON.stringify(patch) })
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.ok || (method === "PATCH" && !data.monitor)) throw new Error(data?.error || ("HTTP " + res.status));
@@ -1276,7 +1276,7 @@
     try {
       const res = await fetch("/api/actions/monitors?beats=60&t=" + Date.now(), { cache: "no-store" });
       const data = await res.json().catch(function () { return null; });
-      if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) return false;
+      if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) throw new Error("Invalid monitor response");
       const firstLoad = !state.loaded;
       const prevCustomSig = getCustomMonitorsSignature();
       state.monitors.clear();
@@ -1286,6 +1286,7 @@
       state.globalMutedUntil = data.globalMutedUntil !== undefined ? data.globalMutedUntil : null;
       state.summary = data.summary || null;
       state.loaded = true;
+      state.loadError = false;
       if (window.PortalCharts && typeof window.PortalCharts.setGlobalMutedUntil === "function") {
         window.PortalCharts.setGlobalMutedUntil(state.globalMutedUntil);
       }
@@ -1304,6 +1305,8 @@
       loadChannels();
       return true;
     } catch (_) {
+      state.loadError = true;
+      syncMonitorCards();
       return false;
     }
   }
@@ -1772,7 +1775,7 @@
     setGlobalMutedUntil: function (val) { state.globalMutedUntil = val; },
     getState: function () {
       return {
-        loaded: state.loaded, items: Array.from(state.monitors.values()),
+        loaded: state.loaded, loadError: state.loadError, items: Array.from(state.monitors.values()),
         count: state.monitors.size,
         customCount: getCustomServices().length,
         globalMutedUntil: state.globalMutedUntil,

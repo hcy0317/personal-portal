@@ -407,6 +407,7 @@
   function parseMonitorIconMode(icon) {
     const s = String(icon || "").trim();
     if (s.startsWith("preset:")) return { mode: "preset", val: s.slice(7) || "globe" };
+    if (/^[a-z0-9-]{1,24}$/.test(s)) return { mode: "preset", val: s };
     if (s.startsWith("emoji:")) return { mode: "emoji", val: s.slice(6) };
     if (s.startsWith("url:")) return { mode: "url", val: s.slice(4) };
     if (s && !/^[a-z0-9_-]+$/i.test(s)) return { mode: "emoji", val: s };
@@ -2473,9 +2474,9 @@
           "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-url\">" + esc(tx("后台探活地址 (url) *", "Probe URL (url) *")) + "</label><input id=\"ps-mon-url\" class=\"ps-input\" maxlength=\"2048\" value=\"" + esc(m.url || "") + "\" placeholder=\"https://... or host:port\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-type\">" + esc(tx("探测协议", "Probe Type")) + "</label><select id=\"ps-mon-type\" class=\"ps-select\"><option value=\"http\"" + (m.type !== "tcp" ? " selected" : "") + ">HTTP / HTTPS</option><option value=\"tcp\"" + (m.type === "tcp" ? " selected" : "") + ">TCP</option></select></div>" +
           "<div class=\"ps-field span-2\"><label class=\"ps-label\" for=\"ps-mon-desc\">" + esc(tx("卡片描述", "Description")) + "</label><input id=\"ps-mon-desc\" class=\"ps-input\" maxlength=\"256\" value=\"" + esc(m.desc || "") + "\" placeholder=\"" + esc(tx("一句话说明用途", "Short description")) + "\"></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-host\">" + esc(tx("主机标识 (host)", "Host")) + "</label><input id=\"ps-mon-host\" class=\"ps-input\" maxlength=\"120\" value=\"" + esc(m.host || "") + "\" placeholder=\"app.example.com\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-host\">" + esc(tx("主机标识 (host)", "Host")) + "</label><input id=\"ps-mon-host\" class=\"ps-input\" maxlength=\"255\" value=\"" + esc(m.host || "") + "\" placeholder=\"app.example.com\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-host-chip\">" + esc(tx("主机徽标 (hostChip)", "Host Badge")) + "</label><input id=\"ps-mon-host-chip\" class=\"ps-input\" maxlength=\"40\" value=\"" + esc(m.hostChip || "") + "\" placeholder=\"@node-1\"></div>" +
-          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-auth\">" + esc(tx("认证徽标 (auth)", "Auth Badge")) + "</label><input id=\"ps-mon-auth\" class=\"ps-input\" maxlength=\"40\" value=\"" + esc(m.auth || "") + "\" placeholder=\"OIDC / Token\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-auth\">" + esc(tx("认证徽标 (auth)", "Auth Badge")) + "</label><input id=\"ps-mon-auth\" class=\"ps-input\" maxlength=\"48\" value=\"" + esc(m.auth || "") + "\" placeholder=\"OIDC / Token\"></div>" +
           "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-tags\">" + esc(tx("标签（逗号分隔）", "Tags (comma-separated)")) + "</label><input id=\"ps-mon-tags\" class=\"ps-input\" maxlength=\"400\" value=\"" + esc((m.tags || []).join(", ")) + "\" placeholder=\"ops, web\"></div>" +
           "<div class=\"ps-field span-2\">" +
             "<div class=\"ps-label\">" + esc(tx("图标模式", "Icon Mode")) + "</div>" +
@@ -4153,8 +4154,9 @@
     const name = String((document.getElementById("ps-mon-name") || {}).value || "").trim();
     const group = String((document.getElementById("ps-mon-group") || {}).value || "services").trim();
     const linkUrl = String((document.getElementById("ps-mon-link-url") || {}).value || "").trim();
-    const url = String((document.getElementById("ps-mon-url") || {}).value || "").trim();
+    let url = String((document.getElementById("ps-mon-url") || {}).value || "").trim();
     const type = ((document.getElementById("ps-mon-type") || {}).value === "tcp") ? "tcp" : "http";
+    if (type === "tcp" && url && !/^tcp:\/\//i.test(url)) url = "tcp://" + url;
     const desc = String((document.getElementById("ps-mon-desc") || {}).value || "").trim();
     const host = String((document.getElementById("ps-mon-host") || {}).value || "").trim();
     const hostChip = String((document.getElementById("ps-mon-host-chip") || {}).value || "").trim();
@@ -4184,8 +4186,8 @@
       hostChip: hostChip,
       auth: auth,
       tags: tags,
-      icon: icon,
-      iconBg: mode === "url" ? "" : String(state.editingMonitor.iconBg || "")
+      ...(state.editingMonitor._iconTouched && { icon }),
+      ...(state.editingMonitor._bgTouched && { iconBg: String(state.editingMonitor.iconBg || "") })
     };
     state.busy = true;
     render();
@@ -4731,6 +4733,7 @@
       const monBg = t.closest("[data-ps-mon-bg]");
       if (monBg && state.editingMonitor) {
         state.editingMonitor.iconBg = monBg.getAttribute("data-ps-mon-bg") || "";
+        state.editingMonitor._bgTouched = true;
         render();
         return;
       }

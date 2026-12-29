@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { createMonitorEngine } from '../monitor-engine.mjs';
 import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { portal } from './support/fixture.mjs';
+import { portal, tempDir } from './support/fixture.mjs';
+import { browserVm } from './support/browser-vm.mjs';
 
 const configPath = '/api/portal/config';
 const channelPath = '/api/portal/channels';
@@ -307,4 +308,97 @@ test('monitor deletion prunes every order and display override while group edits
   const { prefs } = await app.json(prefsPath);
   assert.deepEqual(prefs.order, { services: ['example'], homelab: ['other'] });
   assert.deepEqual(prefs.overrides, {});
+});
+
+test('snapshot BOM is harmless and invalid or unreadable snapshots never start migration', async t => {
+  const dir = await tempDir(t), file = join(dir, 'monitors.json');
+  let calls = 0;
+  const open = () => createMonitorEngine({ dir, catalog: async () => ({ ok: true, entries: [] }),
+    seedPacks: [{ id: 'once', items: [], prepare() { calls++; } }] });
+  const original = '\uFEFF' + JSON.stringify({ items: {}, appliedSeeds: ['once'] });
+  await writeFile(file, original); await (await open()).stop();
+  assert.equal(await readFile(file, 'utf8'), original);
+  for (const data of ['{', 'null', '[]', '{}', '{"items":[]}', '{"items":{"x":null}}', '{"items":{},"appliedSeeds":1}']) {
+    await writeFile(file, data); await assert.rejects(open());
+    assert.equal(await readFile(file, 'utf8'), data);
+  }
+  await rm(file); await mkdir(file); await assert.rejects(open());
+  assert.equal(calls, 0);
+});
+
+test('offline shared catalog keeps sleeping cards without probing or exposing them', async t => {
+  const dir = await tempDir(t), file = join(dir, 'monitors.json');
+  const entry = { id: 'collab:demo', name: 'Demo', url: 'https://example.test/', egress: 'gateway' };
+  const row = { ...entry, tier: 'collab', hidden: true, paused: true, intervalSec: 45,
+    heartbeats: [{ ts: new Date().toISOString(), ok: true, latencyMs: 5 }], bins: [{ ts: Date.now(), total: 1, up: 1 }] };
+  await writeFile(file, JSON.stringify({ items: { [entry.id]: row, 'collab:old': { ...row, id: 'collab:old' } } }));
+  const engine = await createMonitorEngine({ dir, catalog: async () => ({ ok: false, entries: [] }) });
+  assert.deepEqual(engine.list().items, []); await engine.mute(30);
+  const read = async () => JSON.parse(await readFile(file, 'utf8')).items;
+  assert.deepEqual((await read())[entry.id], row);
+  await engine.setCollabLoader(async () => ({ ok: true, entries: [entry] }));
+  await engine.stop(); const saved = await read();
+  assert.deepEqual(Object.keys(saved), [entry.id]);
+  for (const key of ['hidden', 'paused', 'intervalSec', 'heartbeats', 'bins']) assert.deepEqual(saved[entry.id][key], row[key]);
+});
+
+test('bookmark and monitor IDs cannot collide on create, config writes or dry runs', async t => {
+  const app = await portal(t);
+  const bookmark = { id: 'custom:demo', group: 'services', name: 'Demo', url: 'https://example.test/' };
+  const patch = (bookmarks, status = 200) => app.json(configPath, { method: 'PATCH', body: { cards: { bookmarks } }, status });
+  const create = status => app.json(monitorPath, { method: 'POST', body: { name: 'Demo', url: bookmark.url }, status });
+  await patch([bookmark]); await create(409); await patch([]); await create(201); await patch([bookmark], 409);
+  const { bundle } = await app.json(`${configPath}/export`); bundle.config.cards.bookmarks.push(bookmark);
+  await app.json(`${configPath}/import`, { method: 'POST', body: { bundle, dryRun: true }, status: 409 });
+  await app.json(prefsPath, { method: 'POST', body: { patchOverride: { id: 'demo', url: 'https://user@example.test/' } }, status: 400 });
+});
+
+test('monitor UI retries load, honors registry confirmation, displays links and keeps standard cards visible', async t => {
+  const app = await portal(t, { actions: { maintain: { title: 'Maintain', confirm: true } } });
+  const { monitor } = await app.json(monitorPath, { method: 'POST', status: 201, body: {
+    name: 'Demo', url: 'https://example.test/health', linkUrl: 'https://example.test/app/', host: 'node', icon: 'clock', iconBg: '#abcd',
+    actions: [{ id: 'maintain', label: 'Run', confirm: false }, { id: 'missing', label: 'Unknown' }] } });
+  assert.equal(monitor.actions[0].confirm, true);
+  await app.json(configPath, { method: 'PATCH', body: { modules: { liveProbes: true, customMonitors: false }, cards: { bookmarks: [] } } });
+  const page = browserVm(app.origin, await (await app.get('/')).text()); t.after(() => page.close());
+  const w = page.globals, fetch = w.fetch;
+  w.fetch = (url, opts) => String(url).includes('/monitors?') ? Promise.reject(Error('offline')) : fetch(url, opts);
+  await page.boot(); await page.settle();
+  const pm = w.PortalMonitor; assert.equal(pm.getState().loadError, true);
+  assert.match(page.document.getElementById('pane-services').innerHTML, /retry-monitor-load/);
+  w.fetch = fetch; assert.equal(await pm.load(), true); assert.equal(pm.getState().loadError, false);
+  const svc = w.getAllServices().find(s => s.id === monitor.id); assert.ok(svc);
+  assert.equal(w.getEffectiveService(svc).displayUrl, 'example.test/app');
+  assert.equal(w.getEffectiveService(svc).icon, 'preset:clock');
+  assert.equal(w.parseCardUrl('https://user@example.test/'), null);
+  assert.match(w.renderCardAction(svc.actions[0]), /data-confirm="1"/);
+  assert.match(w.renderCardAction(svc.actions[1]), / disabled/);
+  assert.match(w.renderCardAction({ id: 'x"y', label: 'Test' }), /data-run="x&quot;y"/);
+  await pm.updateMonitorCard(svc.id, { linkUrl: 'https://changed.test/new/' });
+  assert.equal(w.getEffectiveService(pm.getCustomServices()[0]).displayUrl, 'changed.test/new');
+  w.openSheet(svc.id, { edit: true });
+  const input = id => page.document.getElementById('sheet-edit-' + id);
+  assert.equal(input('host').getAttribute('maxlength'), '255');
+  assert.equal(input('auth').getAttribute('maxlength'), '48');
+  input('type').value = 'tcp'; input('probe-url').value = 'example.test:1234'; input('url').value = '';
+  await w.saveCardOverrideFromSheet(svc.id);
+  assert.equal(pm.getMonitor(svc.id).url, 'tcp://example.test:1234');
+  assert.equal(pm.getMonitor(svc.id).icon, 'clock'); assert.equal(pm.getMonitor(svc.id).iconBg, '#abcd');
+  assert.equal(w.getEffectiveService(pm.getCustomServices()[0]).displayUrl, 'node');
+  let request; w.fetch = (url, opts) => { if (opts?.method === 'DELETE') request = opts; return fetch(url, opts); };
+  await pm.deleteMonitor(svc.id); assert.equal('body' in request, false); assert.equal('Content-Type' in request.headers, false);
+});
+
+test('legacy credential links are discarded without losing sibling display fields', async t => {
+  const fresh = await portal(t); const { config } = await fresh.json(configPath); await fresh.close();
+  const url = 'https://user@example.test/';
+  config.cards.builtinOverrides.demo = { linkUrl: url, name: 'Legacy', iconBg: '#abcd' };
+  await writeFile(join(fresh.dataDir, 'portal-config.json'), JSON.stringify(config));
+  await writeFile(join(fresh.dataDir, 'card-prefs.json'), JSON.stringify({ version: 1, updatedAt: null,
+    overrides: { demo: { url, name: 'Display' } }, order: { services: 'invalid' } }));
+  const app = await portal(t, { dataDir: fresh.dataDir });
+  try {
+    assert.deepEqual((await app.json(configPath)).config.cards.builtinOverrides.demo, { name: 'Legacy', iconBg: '#abcd' });
+    assert.deepEqual((await app.json(prefsPath)).prefs.overrides.demo, { name: 'Display' });
+  } finally { await app.close(); }
 });
