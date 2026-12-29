@@ -174,6 +174,23 @@ function applyChanges(prefs, body, groups) {
 
 // Serialize the entire read-modify-rename cycle, not just the final write.
 let writes = Promise.resolve();
+export function pruneCardId(file, id) {
+  const result = writes.then(async () => {
+    let prefs;
+    try { prefs = parseJson(await readFile(file)); }
+    catch (err) { if (err.code === 'ENOENT') return; throw err; }
+    let dirty = Object.hasOwn(prefs.overrides ?? {}, id);
+    if (dirty) delete prefs.overrides[id];
+    for (const [group, ids] of Object.entries(prefs.order ?? {})) {
+      if (!Array.isArray(ids) || !ids.includes(id)) continue;
+      prefs.order[group] = ids.filter(key => key !== id); dirty = true;
+    }
+    if (dirty) await persist(file, { ...prefs, updatedAt: new Date().toISOString() });
+  });
+  writes = result.catch(() => {});
+  return result;
+}
+
 export function update(file, body, groups = DEFAULT_GROUPS) {
   const result = writes.then(async () => {
     const prefs = applyChanges(await readPrefs(file, groups), body, groups);

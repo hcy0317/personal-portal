@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { loadCollabPortalCatalog } from './collab-portal.mjs';
-import { handleCardPrefsRequest } from './card-prefs.mjs';
+import { handleCardPrefsRequest, pruneCardId } from './card-prefs.mjs';
 import { createFaviconCache } from './favicon-cache.mjs';
 import { resolvePortalRuntime, checkPortalOrigin, createAuthChecker, checkDispatchToken, checkMutationCsrf } from './portal-runtime.mjs';
 import { createPortalConfigStore, handlePortalConfigRequest, mergeSystemTopics } from './portal-config.mjs';
@@ -113,11 +113,13 @@ const channelNotifier = createChannelNotifier(channelStore, { notificationsEnabl
 const preCtx = { runtime, configStore, getConfig: () => config, hub, channelStore, channelNotifier,
   checkAuth, originCheck, sendJson, readJson, readBody, redact, logLine,
   enableBgDaemons: ENABLE_BG_DAEMONS, liveProbeTimeoutMs: LIVE_PROBE_TIMEOUT_MS };
+const seedPacks = [...(options.seedPacks ?? [])];
 const actions = { ...options.actions }, targets = [...(options.liveTargets ?? [])];
 const optionKeys = ['monitorOptions', 'telemetryOptions', 'overviewOptions', 'collabOptions'];
 const extensions = Object.fromEntries(optionKeys.map(key => [key, { ...options[key] }]));
 for (const plugin of plugins) {
   Object.assign(actions, await plugin.actions?.(preCtx));
+  seedPacks.push(...(await plugin.seedPacks?.(preCtx) ?? []));
   targets.push(...(await plugin.liveTargets?.(preCtx) ?? []));
   for (const key of optionKeys) Object.assign(extensions[key], await plugin[key]?.(preCtx));
 }
@@ -131,12 +133,14 @@ const monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
   channelNotifier: { sendForMonitor: (...args) => config.modules.notifications ? channelNotifier.sendForMonitor(...args) :
     { ok: false, sent: false, matched: 0, results: [], detail: '通知模块未启用，请在设置中心开启通知渠道' } },
   probe: target => probeTarget(target, options.humanProbeError || humanProbeError, extensions.monitorOptions),
-  extraNotifier: options.extraNotifier, ...extensions.monitorOptions, core: liveTargets,
+  extraNotifier: options.extraNotifier, ...extensions.monitorOptions, core: liveTargets, seedPacks,
   onRemove: async id => {
+    await pruneCardId(paths.cardPrefsFile, id);
     if (await channelStore.removeServiceId(id)) onChannels();
     await extensions.monitorOptions.onRemove?.(id);
     for (const plugin of plugins) await plugin.onMonitorRemove?.(id);
   } });
+config = configStore.get();
 const telemetry = createTelemetryCollector({ dir: STATE_DIR, emit: hub.emit,
   ...extensions.telemetryOptions, telemetryConfig: telemetryOptions() });
 let lastRequestAt = 0;
@@ -159,6 +163,7 @@ async function onConfig(next) {
   if (JSON.stringify(old.telemetry) !== JSON.stringify(next.telemetry) || old.modules.telemetry !== next.modules.telemetry) {
     telemetry.reload(telemetryOptions());
   }
+  await monitors.reassignRemovedGroups(next.groups.map(g => g.id));
   await monitors.setCollabLoader(catalog);
   if (started && ENABLE_BG_DAEMONS) {
     if (config.modules.liveProbes || config.modules.customMonitors) monitors.start(); else await monitors.stop();
@@ -429,7 +434,7 @@ async function handle(req, res) {
         ok: true,
         profile: config.profile, portalConfigVersion: config.version,
         actions: Object.keys(actions).length,
-        liveTargets: liveTargets.length,
+        liveTargets: monitors.list(0).items.filter(m => m.tier !== 'collab' && !m.hidden).length,
         collabTargets: monitors.collabCount,
         startedAt: new Date(STARTED_AT).toISOString(), pid: process.pid,
         monitorEngine: monitors.health(), telemetry: telemetry.health(),

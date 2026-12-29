@@ -92,25 +92,58 @@ export async function probeTarget(m, describe = err => err.code || err.message,
 }
 
 const ranges = { intervalSec: [3,86400], retryIntervalSec: [1,3600], maxRetries: [0,20], timeoutMs: [100,60000], resendIntervalMin: [0,10080] };
-const flags = ['paused','followRedirects','notifyRecovery'];
-const text = { name: 80, host: 255, url: 2048, desc: 256, icon: 64, iconBg: 80 };
+const flags = ['paused','hidden','followRedirects','notifyRecovery'];
+const text = { name: 80, host: 255, url: 2048, desc: 256, icon: 512, iconBg: 160, linkUrl: 2048,
+  hostChip: 40, auth: 48, detail: 1000, tip: 600, cli: 512 };
 const settings = [...Object.keys(ranges), ...flags, 'maintenanceUntil', 'acceptedStatusCodes'];
-const hexColor = /#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})/.source;
-const iconColors = new RegExp(`^(?:${hexColor}|linear-gradient\\( *135deg *, *${hexColor} *, *${hexColor} *\\))$`, 'i');
+const cardFields = [...Object.keys(text), 'type', 'group', 'tags', 'actions'];
+function safeId(id) {
+  return typeof id === 'string' && /^[a-z0-9][a-z0-9._:-]{0,79}$/i.test(id) && !/^collab:/i.test(id) && id !== 'prototype' && !(id in Object.prototype);
+}
+function validLink(value) {
+  if (!/^https?:\/\//i.test(value) || /[\s\p{Cc}<>\\]/u.test(value)) return false;
+  try { const u = new URL(value); return !!u.hostname && !u.username && !u.password; } catch { return false; }
+}
+function validIcon(value) {
+  return !value || /^(?:preset:)?[a-z0-9-]{1,24}$/.test(value) ||
+    (/^emoji:[^<>"'`\\;\u2028\u2029]{1,16}$/u.test(value) && !!value.slice(6).trim()) ||
+    (value.startsWith('url:') && validLink(value.slice(4)));
+}
 function validIconBg(value) {
   if (typeof value !== 'string' || value.length > text.iconBg) return false;
-  if (iconColors.test(value)) return true;
+  if (!value || /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return true;
+  const gradient = /^linear-gradient\( *135deg *, *((?:#[a-f0-9]+|rgba?\([^()]+\))) *, *((?:#[a-f0-9]+|rgba?\([^()]+\))) *\)$/i.exec(value);
+  if (gradient) return validIconBg(gradient[1]) && validIconBg(gradient[2]);
   const rgb = /^(rgba?)\( *(\d{1,3}) *, *(\d{1,3}) *, *(\d{1,3})(?: *, *(0?\.\d+|0|1(?:\.0+)?))? *\)$/i.exec(value);
   return !!rgb && (rgb[1].length === 4) === !!rgb[5] && rgb.slice(2, 5).every(n => Number(n) <= 255);
 }
+function singleLine(s, n) { return typeof s === 'string' && s.length <= n && !/[<>\p{Cc}\u2028\u2029]/u.test(s); }
+function validAction(a) {
+  if (!a || typeof a !== 'object' || Object.keys(a).some(k => !['id','label','confirm','params'].includes(k)) ||
+      !safeId(a.id) || !singleLine(a.label, 100) || !a.label.trim() || ('confirm' in a && typeof a.confirm !== 'boolean')) return false;
+  if (!('params' in a)) return true;
+  return a.params && typeof a.params === 'object' && !Array.isArray(a.params) && Object.entries(a.params).every(([k,v]) =>
+    safeId(k) && (singleLine(v, 512) || Number.isFinite(v) || typeof v === 'boolean'));
+}
 function configureMonitor(base, patch, custom, groups, extraFlags) {
-  const allowed = custom ? [...settings, ...Object.keys(text), 'type','group'] : settings;
+  const allowed = custom ? [...settings, ...cardFields] : settings;
   const next = { ...base };
   for (const [k, value] of Object.entries(patch)) {
     if (!allowed.includes(k) && !extraFlags.includes(k)) fail(`不支持修改字段 ${k}`);
     if (ranges[k] && (!Number.isInteger(value) || value < ranges[k][0] || value > ranges[k][1])) fail(`无效参数 ${k}`);
     if ((flags.includes(k) || extraFlags.includes(k)) && typeof value !== 'boolean') fail(`无效开关 ${k}`);
-    if (text[k] && (typeof value !== 'string' || value.length > text[k] || /[<>\x00-\x1f]/.test(value))) fail(`无效文本 ${k}`);
+    if (text[k]) {
+      const multiline = k === 'detail' || k === 'tip';
+      if (typeof value !== 'string' || value.length > text[k] ||
+          (multiline ? /[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(value) : !singleLine(value, text[k]))) fail(`无效文本 ${k}`);
+    }
+    if (k === 'linkUrl' && value && !validLink(value)) fail('无效链接 linkUrl');
+    if (k === 'icon' && !validIcon(value)) fail('无效图标 icon');
+    if (k === 'tags') {
+      if (!Array.isArray(value) || value.length > 20 || value.some(t => !singleLine(t, 40))) fail('无效标签 tags');
+      next.tags = [...new Set(value.map(t => t.trim()).filter(Boolean))]; continue;
+    }
+    if (k === 'actions' && (!Array.isArray(value) || value.length > 12 || !value.every(validAction))) fail('无效操作 actions');
     if (k === 'iconBg' && !validIconBg(value)) fail('无效背景色 iconBg');
     if (k === 'acceptedStatusCodes' && (!Array.isArray(value) || !value.length || value.length > 32 || value.some(s => {
       if (typeof s !== 'string' || !/^[1-5]\d\d(?:-[1-5]\d\d)?$/.test(s)) return true;
@@ -139,7 +172,7 @@ function stats(m, now) {
     p95LatencyMs: times[Math.ceil(times.length * .95) - 1] ?? null };
 }
 function stateOf(m, now) {
-  if (m.paused) return 'paused';
+  if (m.paused || m.hidden) return 'paused';
   if (Date.parse(m.maintenanceUntil) > now) return 'maintenance';
   if (!m.lastCheckAt) return 'unknown';
   return !m.consecutiveFailures ? 'up' : m.consecutiveFailures > m.maxRetries ? 'down' : 'pending';
@@ -147,12 +180,13 @@ function stateOf(m, now) {
 
 export const noChannelDetail = '尚未绑定已启用的告警通知渠道，请在「告警通知渠道」中勾选或前往设置中心添加';
 
-export async function createMonitorEngine({ core = [], catalog = loadCollabPortalCatalog, probe = probeTarget,
+export async function createMonitorEngine({ core = [], seedPacks = [], maxMonitors = 80, catalog = loadCollabPortalCatalog, probe = probeTarget,
   extraFlags = [], defaultExtraFlags = {}, extraNotifier, codeOverrides = {},
   channelStore, notificationsEnabled = () => !!channelStore,
   notifier, onRemove, channelNotifier, allowedGroups = ['services', 'homelab', 'bookmarks'], dir = runtimeDir, now = Date.now, emit = () => {}, timeoutMs = 10000, freshTimeoutMs = 10_000 } = {}) {
   const store = snapshotStore(dir, 'monitors.json', 30000);
   const saved = store.load();
+  const appliedSeeds = new Set(saved.appliedSeeds || []);
   const items = new Map(), timers = new Map(), pending = new Map();
   const groups = () => typeof allowedGroups === 'function' ? allowedGroups() : allowedGroups;
   const removing = new Set(), sending = new Set();
@@ -201,7 +235,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   function muteUntil() { return muted === -1 || Date.parse(muted) > now() ? muted : null; }
   function changed() {
     updatedAt = iso(now());
-    store.mark(() => ({ updatedAt, globalMutedUntil: muteUntil(), items: Object.fromEntries(items), incidents }));
+    store.mark(() => ({ appliedSeeds: [...appliedSeeds], updatedAt, globalMutedUntil: muteUntil(), items: Object.fromEntries(items), incidents }));
   }
   function configEvent(action, monitorId) {
     changed(); emit('monitor:config', { action, monitorId, globalMutedUntil: muteUntil() });
@@ -214,7 +248,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     const defaults = { id, tier, custom, url, name, host, type: 'http', intervalSec: 300,
       maxRetries: tier === 'collab' ? 0 : 2, retryIntervalSec: 10,
       timeoutMs, followRedirects: false, acceptedStatusCodes: defaultCodes(id, tier, codeOverrides),
-      notifyRecovery: true, resendIntervalMin: 360, paused: false, maintenanceUntil: null, state: 'unknown',
+      notifyRecovery: true, resendIntervalMin: 360, paused: false, hidden: false, maintenanceUntil: null, state: 'unknown',
       consecutiveFailures: 0, lastCheckAt: null, lastStatus: null, lastLatencyMs: null, lastError: '', heartbeats: [], bins: [] };
     const extras = typeof defaultExtraFlags === 'function' ? defaultExtraFlags(id, tier) : defaultExtraFlags;
     for (const flag of extraFlags) defaults[flag] = extras?.[flag] ?? false;
@@ -228,12 +262,14 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   }
   for (const item of core) items.set(item.id, seed('core', item));
   for (const item of Object.values(saved.items || {})) {
-    if (item.custom && item.id.startsWith('custom:')) items.set(item.id, seed('custom', item));
+    if (item.custom === true && safeId(item.id)) items.set(item.id, seed('custom', item));
   }
   function forget(id) {
     clearTimeout(timers.get(id)); timers.delete(id); items.delete(id);
-    const open = incidents.find(i => !i.resolvedAt && i.monitorId === id);
-    if (open) resolveIncident(open, now());
+    closeOpenIncidents(id);
+  }
+  function closeOpenIncidents(id) {
+    for (const i of incidents) if (!i.resolvedAt && i.monitorId === id) resolveIncident(i, now());
   }
   async function sync(forceFresh) {
     const latest = await catalog({ forceFresh });
@@ -251,12 +287,38 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     if (modified && active) { changed(); emit('monitor:config', { action: 'sync' }); }
   }
   await sync(false);
+  for (const pack of seedPacks) {
+    if (appliedSeeds.has(pack.id)) continue;
+    if (!safeId(pack.id)) fail('无效种子包 ID');
+    const { overrides = {}, commit } = await pack.prepare?.({ dir, groups: groups() }) ?? {};
+    for (const card of pack.items) {
+      const { id } = card;
+      if (!safeId(id)) fail('无效监控 ID');
+      const merged = { ...card, ...saved.items?.[id], ...overrides[id], id };
+      if (!groups().includes(merged.group)) merged.group = groups()[0];
+      const patch = Object.fromEntries([...cardFields, ...settings, ...extraFlags]
+        .filter(k => Object.hasOwn(merged, k)).map(k => [k, merged[k]]));
+      const m = configure(seed('custom', merged), patch, true, groups());
+      if (m.hidden) closeOpenIncidents(id);
+      m.state = stateOf(m, now()); items.set(id, m);
+    }
+    for (const id of pack.dropIds ?? []) {
+      if (!safeId(id)) fail('无效监控 ID');
+      await onRemove?.(id); items.delete(id);
+      for (let i = incidents.length - 1; i >= 0; i--) {
+        if (incidents[i].monitorId === id && !incidents[i].resolvedAt) incidents.splice(i, 1);
+      }
+    }
+    // Persist merged values before removing their old source; retry safely after interruption.
+    if (commit) { changed(); await store.flush(); await commit(); }
+    appliedSeeds.add(pack.id); changed(); await store.flush();
+  }
   // Bootstrap data must not resurrect a deleted monitor when its slug is reused.
   delete saved.items;
   function byId(id) { return items.get(id) || fail('监控不存在', 404); }
   function schedule(m, startup = false) {
     clearTimeout(timers.get(m.id)); timers.delete(m.id); m.nextCheckAt = null;
-    if (!active || m.paused) return;
+    if (!active || m.paused || m.hidden) return;
     const retry = m.consecutiveFailures > 0 && m.consecutiveFailures <= m.maxRetries;
     const seconds = retry ? m.retryIntervalSec : m.intervalSec;
     const delay = startup ? Math.random() * 3000 : seconds * 1000 * (.95 + Math.random() * .1);
@@ -328,23 +390,23 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     });
     pending.set(m.id, work); return work;
   }
-  function probeAll(includeCustom = true, opts) {
-    return Promise.all([...items.values()].filter(m => !m.paused && (includeCustom || !m.custom)).map(m => run(m, opts)));
+  function probeAll(_includeCustom = true, opts) {
+    return Promise.all([...items.values()].filter(m => !m.paused && !m.hidden).map(m => run(m, opts)));
   }
   function project(cached = true, elapsedMs = 0) {
     const services = {}, offlineList = [], collabOfflineList = [];
     const at = now();
     let total = 0, online = 0, collabTotal = 0, collabOnline = 0;
     for (const m of items.values()) {
-      if (m.custom || (m.tier === 'collab' && !collab.ok)) continue;
+      if (m.hidden || (m.tier === 'collab' && !collab.ok)) continue;
       const { id, name, host, tier, egress } = m;
       const status = m.lastStatus ?? 0, error = m.lastError;
       const state = stateOf(m, at);
       // Fresh core checks expose a failed attempt to health-check. The collab
       // watcher requires boolean ok to agree with its confirmed outage list.
-      const ok = state !== 'down' && !(!cached && tier === 'core' && state === 'pending');
+      const ok = state !== 'down' && !(!cached && tier !== 'collab' && state === 'pending');
       services[id] = { name, host, tier, egress, state, ok, status, latencyMs: m.lastLatencyMs, error };
-      if (tier === 'core') {
+      if (tier !== 'collab') {
         total++; if (state === 'up') online++;
         if (state === 'down') offlineList.push({ id, name, host, status, error });
       } else {
@@ -354,7 +416,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     }
     return { ok: true, checkedAt: updatedAt, elapsedMs, total, online, offline: offlineList.length, offlineList,
       collabTotal, collabOnline, collabOffline: collabOfflineList.length, collabOfflineList,
-      collabSource: collab.source, collabRev: collab.rev, collabItems: collab.entries, services, cached,
+      collabSource: collab.source, collabRev: collab.rev, collabItems: (collab.entries ?? []).filter(c => !items.get(c.id)?.hidden), services, cached,
       globalMutedUntil: muteUntil(), monitorEngineActive: true };
   }
   function live(fresh = false) {
@@ -367,7 +429,7 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
       timer = setTimeout(() => { expired = true; resolve(); }, freshTimeoutMs + 500);
     });
     const refresh = sync(true).then(() => {
-      if (!expired) return probeAll(false, { maxTimeoutMs: freshTimeoutMs });
+      if (!expired) return probeAll(true, { maxTimeoutMs: freshTimeoutMs });
     });
     livePending = Promise.race([refresh, deadline]).then(() => {
       if (expired) refresh.catch(() => {});
@@ -383,32 +445,45 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
   }
   function history(id, limit = 50) { return incidents.filter(i => !id || i.monitorId === id).slice(0, limit); }
   function exportCustom() {
-    const keys = ['id', ...settings, ...extraFlags, ...Object.keys(text), 'type', 'group'];
+    const keys = ['id', ...settings, ...extraFlags, ...cardFields];
     return [...items.values()].filter(m => m.custom).map(m => Object.fromEntries(keys.filter(k => m[k] !== undefined).map(k => [k, m[k]])));
   }
   return { live, list, history, probeAll, exportCustom,
+    async reassignRemovedGroups(validGroupIds) {
+      if (!validGroupIds.length) return;
+      let moved = false;
+      for (const m of items.values()) {
+        if (m.tier === 'collab' || validGroupIds.includes(m.group)) continue;
+        m.group = validGroupIds[0]; moved = true;
+      }
+      if (moved) await configEvent('regroup');
+    },
     setCollabLoader(loader) { catalog = loader; return sync(true); },
     async importCustom(rows, validGroups, dryRun) {
-      if (!Array.isArray(rows) || rows.length > 40) fail('无效监控列表');
+      if (!Array.isArray(rows) || rows.length > maxMonitors) fail('无效监控列表');
       const next = new Map();
       for (const { id, ...input } of rows) {
-        if (!/^custom:[a-z0-9_-]{1,80}$/i.test(id) || next.has(id)) fail('无效监控 ID');
+        if (!safeId(id) || (items.has(id) && !items.get(id).custom) || next.has(id)) fail('无效监控 ID');
         const base = seed('custom', { id });
         // An imported row replaces its settings, including absent optional fields.
         // Keep probe history from seed, not values introduced by a failed import.
-        for (const key of ['desc', 'icon', 'iconBg']) delete base[key];
+        for (const key of cardFields) delete base[key];
+        base.type = 'http'; base.hidden = false;
         next.set(id, configure(base, input, true, validGroups));
       }
       if (dryRun) return;
       for (const old of exportCustom()) if (!next.has(old.id)) await this.remove(old.id);
-      for (const [id, m] of next) { items.set(id, m); schedule(m, true); }
+      for (const [id, m] of next) {
+        if (m.hidden) closeOpenIncidents(id);
+        m.state = stateOf(m, now()); items.set(id, m); schedule(m, true);
+      }
       await configEvent('import');
     },
     has: id => items.has(id) && !removing.has(id),
-    get collabCount() { return collab.entries.length; },
+    get collabCount() { return collab.entries?.length ?? 0; },
     health() {
       const unifiedAlertsActive = active && Boolean(channelStore) && notificationsEnabled();
-      const ids = [...items.values()].filter(m => m.tier === 'core' && !m.paused).map(m => m.id);
+      const ids = [...items.values()].filter(m => m.tier !== 'collab' && !m.paused && !m.hidden).map(m => m.id);
       const channelOwnedServiceIds = unifiedAlertsActive ? channelStore.ownedDownServiceIds(ids) : [];
       const health = { active, unifiedAlertsActive, channelOwnedServiceIds };
       try { return { ...extraNotifier?.healthContribution?.(), ...health }; }
@@ -426,12 +501,12 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
     },
     get(id) { return publicMonitor(byId(id), 180, now()); },
     async probe(id) {
-      const m = byId(id); if (m.paused) fail('监控已暂停', 409);
+      const m = byId(id); if (m.paused || m.hidden) fail('监控已暂停', 409);
       return await run(m) || fail('监控配置已更改', 409);
     },
     test: testNotify, testNotify,
     async create(input) {
-      if ([...items.values()].filter(m => m.custom).length >= 40) fail('自定义监控上限为 40', 409);
+      if ([...items.values()].filter(m => m.custom).length >= maxMonitors) fail(`自定义监控上限为 ${maxMonitors}`, 409);
       const slug = String(input.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
       const id = `custom:${slug || randomUUID().slice(0, 8)}`;
       if (items.has(id)) fail('监控名称已存在', 409);
@@ -439,16 +514,17 @@ export async function createMonitorEngine({ core = [], catalog = loadCollabPorta
       items.set(id, m); schedule(m, true); await configEvent('create', id); return publicMonitor(m, 180, now());
     },
     async update(id, patch) {
-      const old = byId(id), m = configure(old, patch, old.custom, groups());
+      const old = byId(id), m = configure(old, patch, old.custom === true && old.tier !== 'collab', groups());
+      if (!old.hidden && m.hidden) closeOpenIncidents(id);
       if (old.url !== m.url || old.type !== m.type) {
         forget(id); Object.assign(m, { bins: [], heartbeats: [], lastCheckAt: null, lastLatencyMs: null, lastStatus: null, lastError: '', consecutiveFailures: 0 });
       }
       items.set(id, m); m.state = stateOf(m, now()); schedule(m, true);
-      if (m.state !== old.state) emit('monitor:state', { monitorId: id, name: m.name, host: m.host, tier: m.tier, from: old.state, to: m.state, error: m.lastError, incident: null });
+      if (!m.hidden && m.state !== old.state) emit('monitor:state', { monitorId: id, name: m.name, host: m.host, tier: m.tier, from: old.state, to: m.state, error: m.lastError, incident: null });
       await configEvent('update', id); return publicMonitor(m, 180, now());
     },
     async remove(id) {
-      if (!byId(id).custom) fail('内置监控不可删除', 403);
+      if (byId(id).tier === 'collab') fail('协作共享监控不可手动删除', 403);
       if (removing.has(id)) fail('监控正在删除', 409);
       // Block stale subscription writes while the serialized prune is in progress.
       removing.add(id);

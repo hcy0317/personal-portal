@@ -133,58 +133,59 @@
     return state.monitors.get(id) || null;
   }
 
-  function getCustomServices() {
+  function getCustomServices(opts = {}) {
     const out = [];
-    if (window.PortalConfig && typeof window.PortalConfig.isModuleEnabled === "function" && !window.PortalConfig.isModuleEnabled("customMonitors")) {
-      return out;
-    }
     state.monitors.forEach(function (m) {
-      if (!m || (!m.custom && m.tier !== "custom")) return;
+      if (!m || m.tier === "collab" || (m.hidden === true && !opts.includeHidden)) return;
       let host = m.host || "";
       if (!host && m.url) {
         try { host = new URL(m.url).host; } catch (_) { host = m.url; }
       }
       out.push({
-        id: m.id,
-        group: (typeof m.group === "string" && m.group.trim()) ? m.group.trim() : "ops",
-        name: m.name || m.id,
-        hostChip: m.type === "tcp" ? "TCP" : "自定义",
-        auth: "自定义监控",
-        probe: m.id,
-        url: m.url || "#",
-        host: host,
-        icon: m.icon || "globe",
-        bg: sanitizeCssBg(m.iconBg, DEFAULT_CUSTOM_BG),
-        desc: m.desc || ("自定义 " + String(m.type || "http").toUpperCase() + " 监控目标"),
-        detail: "用户自定义监控项（类型：" + String(m.type || "http").toUpperCase() + "，目标：" + (m.url || "") + "）。",
-        tip: "可在「监控与策略」标签页调整探测间隔、重试次数与飞书通知策略，或在「编辑卡片」中删除。",
-        actions: [],
-        cli: m.url ? ("curl -I " + m.url) : "",
-        custom: true,
-        tier: "custom"
+        id: m.id, group: m.group || "ops", name: m.name || m.id, probe: m.id,
+        url: m.linkUrl || m.url, probeUrl: m.url, linkUrl: m.linkUrl || "", type: m.type || "http",
+        host, hostChip: m.hostChip || "", auth: m.auth || "", tags: m.tags || [],
+        icon: m.icon || "globe", iconBg: m.iconBg || "", bg: sanitizeCssBg(m.iconBg, DEFAULT_CUSTOM_BG),
+        desc: m.desc || "", detail: m.detail || "", tip: m.tip || "", cli: m.cli || "",
+        actions: m.actions || [], hidden: m.hidden === true, custom: m.custom !== false, tier: m.tier || "custom"
       });
     });
     return out;
   }
 
-  function getCustomMonitorsSignature() {
-    const parts = [];
-    state.monitors.forEach(function (m) {
-      if (!m || (!m.custom && m.tier !== "custom")) return;
-      parts.push([
-        m.id || "",
-        m.name || "",
-        m.url || "",
-        m.host || "",
-        m.group || "",
-        m.desc || "",
-        m.icon || "",
-        m.iconBg || ""
-      ].join("|"));
-    });
-    parts.sort();
-    return parts.join("\n");
+  function getAllUserMonitors(opts = {}) {
+    return getCustomServices({ includeHidden: true, ...opts });
   }
+
+  function getCollabMonitors(opts = {}) {
+    return Array.from(state.monitors.values()).filter(m => m.tier === "collab" && (opts.includeHidden !== false || !m.hidden));
+  }
+
+  function getCustomMonitorsSignature() {
+    return JSON.stringify([getAllUserMonitors(), getCollabMonitors().map(m => [m.id, m.name, m.url, m.hidden])]);
+  }
+
+  function syncMonitorCards() {
+    window.__portalSyncServices?.();
+    window.PortalSettings?.onMonitorsChanged?.();
+  }
+
+  async function mutateMonitor(id, method, patch) {
+    const res = await fetch("/api/actions/monitors/" + encodeURIComponent(id), {
+      method, headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+      body: JSON.stringify(patch)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok || (method === "PATCH" && !data.monitor)) throw new Error(data?.error || ("HTTP " + res.status));
+    if (method === "DELETE") state.monitors.delete(id);
+    else state.monitors.set(id, data.monitor);
+    syncMonitorCards();
+    return data.monitor;
+  }
+
+  function updateMonitorCard(id, patch) { return mutateMonitor(id, "PATCH", patch); }
+  function setMonitorHidden(id, hidden) { return updateMonitorCard(id, { hidden: Boolean(hidden) }); }
+  function deleteMonitor(id) { return mutateMonitor(id, "DELETE"); }
 
   function notifyLiveStatusChange(mon) {
     if (!mon || !mon.id) return;
@@ -1067,16 +1068,9 @@
 
   async function deleteCustomMonitor(svcId) {
     try {
-      const res = await fetch("/api/actions/monitors/" + encodeURIComponent(svcId), {
-        method: "DELETE",
-        headers: { "X-Portal-Action": "1" }
-      });
-      const data = await res.json().catch(function () { return null; });
-      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
-      state.monitors.delete(svcId);
-      if (typeof window.__portalCloseSheet === "function") window.__portalCloseSheet();
-      if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
-      toast(tx("已删除自定义监控", "Custom monitor deleted"));
+      await deleteMonitor(svcId);
+      window.__portalCloseSheet?.();
+      toast(tx("已删除监控卡片", "Monitor card deleted"));
     } catch (e) {
       toast(tx("删除失败：", "Delete failed: ") + (e.message || t("common.networkError", null, "网络异常")));
     }
@@ -1176,6 +1170,8 @@
           "<div class=\"mon-form-grid\">" +
             "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-name\">" + esc(tx("服务名称 *", "Service Name *")) + "</label><input id=\"add-mon-name\" class=\"sheet-input\" type=\"text\" maxlength=\"60\" placeholder=\"" + esc(tx("例如：内网 API 网关", "e.g. Internal API Gateway")) + "\"></div>" +
             "<div class=\"sheet-field full\"><label class=\"sheet-label\" for=\"add-mon-url\">" + esc(tx("探测目标 URL / host:port *", "Target URL / host:port *")) + "</label><input id=\"add-mon-url\" class=\"sheet-input\" type=\"text\" placeholder=\"" + esc(tx("https://status.example.com/health 或 100.64.0.1:5432（TCP 自动补全 tcp://）", "https://status.example.com/health or 100.64.0.1:5432 (auto tcp://)")) + "\"></div>" +
+            '<div class="sheet-field full"><label class="sheet-label" for="add-mon-link">' + esc(tx("打开链接（可选）", "Open URL (optional)")) + '</label><input id="add-mon-link" class="sheet-input" type="url"></div>' +
+            '<div class="sheet-field full"><label class="sheet-label" for="add-mon-tags">' + esc(tx("标签（逗号分隔）", "Tags (comma-separated)")) + '</label><input id="add-mon-tags" class="sheet-input" type="text"></div>' +
             "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-type\">" + esc(tx("协议类型", "Protocol")) + "</label><select id=\"add-mon-type\" class=\"param-select\"><option value=\"http\" selected>HTTP / HTTPS</option><option value=\"tcp\">" + esc(tx("TCP 端口", "TCP Port")) + "</option></select></div>" +
             "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-group\">" + esc(tx("所属分组", "Group")) + "</label><select id=\"add-mon-group\" class=\"param-select\">" + groupOptsHtml + "</select></div>" +
             "<div class=\"sheet-field\"><label class=\"sheet-label\" for=\"add-mon-host\">" + esc(tx("主机标识（可选）", "Host Label (optional)")) + "</label><input id=\"add-mon-host\" class=\"sheet-input\" type=\"text\" placeholder=\"" + esc(tx("自动提取或自定义", "Auto-detected or custom")) + "\"></div>" +
@@ -1225,6 +1221,8 @@
     try {
       const payload = {
         name: name, url: url, type: type, group: group, intervalSec: intervalSec,
+        linkUrl: document.getElementById("add-mon-link")?.value.trim() || "",
+        tags: (document.getElementById("add-mon-tags")?.value || "").split(/[,，]/).map(s => s.trim()).filter(Boolean),
         acceptedStatusCodes: codesRaw.split(/[,\s]+/).map(function (s) { return s.trim(); }).filter(Boolean)
       };
       if (host) payload.host = host;
@@ -1258,7 +1256,7 @@
         }
       }
       closeAddMonitorModal();
-      if (typeof window.__portalSyncServices === "function") window.__portalSyncServices();
+      syncMonitorCards();
       if (bindError) {
         toast(tx("已新增监控：{name}，但通知渠道订阅更新失败：{err}", "Monitor added: {name}, but channel subscription failed: {err}", { name: data.monitor.name, err: bindError.message || t("common.networkError", null, "网络异常") }));
       } else {
@@ -1279,6 +1277,7 @@
       const res = await fetch("/api/actions/monitors?beats=60&t=" + Date.now(), { cache: "no-store" });
       const data = await res.json().catch(function () { return null; });
       if (!res.ok || !data || !data.ok || !Array.isArray(data.items)) return false;
+      const firstLoad = !state.loaded;
       const prevCustomSig = getCustomMonitorsSignature();
       state.monitors.clear();
       for (let i = 0; i < data.items.length; i++) {
@@ -1291,8 +1290,8 @@
         window.PortalCharts.setGlobalMutedUntil(state.globalMutedUntil);
       }
       const nextCustomSig = getCustomMonitorsSignature();
-      if (nextCustomSig !== prevCustomSig && typeof window.__portalSyncServices === "function") {
-        window.__portalSyncServices();
+      if (firstLoad || nextCustomSig !== prevCustomSig) {
+        syncMonitorCards();
       } else {
         patchAllCards();
       }
@@ -1751,7 +1750,8 @@
     init: init,
     load: load,
     getMonitor: getMonitor,
-    getCustomServices: getCustomServices,
+    getCustomServices, getAllUserMonitors, getCollabMonitors,
+    updateMonitorCard, setMonitorHidden, deleteMonitor,
     sanitizeCssBg: sanitizeCssBg,
     fmtDuration: fmtDuration,
     buildCardHeartbeatRowHtml: buildCardHeartbeatRowHtml,
@@ -1772,7 +1772,7 @@
     setGlobalMutedUntil: function (val) { state.globalMutedUntil = val; },
     getState: function () {
       return {
-        loaded: state.loaded,
+        loaded: state.loaded, items: Array.from(state.monitors.values()),
         count: state.monitors.size,
         customCount: getCustomServices().length,
         globalMutedUntil: state.globalMutedUntil,

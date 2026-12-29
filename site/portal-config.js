@@ -512,6 +512,7 @@
               iconBg: typeof b.iconBg === "string" ? b.iconBg : "",
               badge: typeof b.badge === "string" ? b.badge : "",
               tags: Array.isArray(b.tags) ? b.tags.map(String).filter(Boolean) : [],
+              hidden: b.hidden === true,
               openInNewTab: b.openInNewTab !== false
             };
           })
@@ -1036,7 +1037,7 @@
     const defaultGroupId = (state.config.groups && state.config.groups[0] && state.config.groups[0].id) || (fallbackGroups[0] && fallbackGroups[0].id) || "services";
     if (Array.isArray(cardsCfg.bookmarks)) {
       cardsCfg.bookmarks.forEach(function (bm) {
-        if (!bm || !bm.id || !bm.url || seen.has(bm.id)) return;
+        if (!bm || bm.hidden === true || !bm.id || !bm.url || seen.has(bm.id)) return;
         seen.add(bm.id);
         const sbg = sanitizeBg(bm.iconBg) || "linear-gradient(135deg,#0ea5e9,#6366f1)";
         out.push({

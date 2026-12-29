@@ -40,8 +40,8 @@ export function createDefaultConfig(profile = 'starter', ctx = {}) {
     modules: flags(basic), systemTopics: [],
     groups: groups.map(([id, label, icon, subtitle = ''], order) => ({ id, label, icon, subtitle, order, builtin: false, hidden: false })),
     cards: { hideAllBuiltins: true, hiddenBuiltins: [], builtinOverrides: {}, bookmarks: [
-      { id: 'example', group: 'services', name: 'Example', desc: '示例站点', url: 'https://example.com/', icon: 'emoji:🌐', iconBg: '#2563eb' },
-      { id: 'docs', group: 'bookmarks', name: 'MDN', desc: 'Web 文档', url: 'https://developer.mozilla.org/', icon: 'emoji:📚', iconBg: '#0f766e' }
+      { id: 'example', hidden: false, group: 'services', name: 'Example', desc: '示例站点', url: 'https://example.com/', icon: 'emoji:🌐', iconBg: '#2563eb' },
+      { id: 'docs', hidden: false, group: 'bookmarks', name: 'MDN', desc: 'Web 文档', url: 'https://developer.mozilla.org/', icon: 'emoji:📚', iconBg: '#0f766e' }
     ] },
     opsConsole: { hideAllBuiltins: true, pinnedIds: [], hiddenBuiltinIds: [], builtinOverrides: {}, customCommands: [],
       categories: [['system','系统维护','⚙️'],['containers','容器与服务','📦'],['shortcuts','常用脚本','⚡']]
@@ -284,7 +284,8 @@ export function validatePortalConfig(input, ctx = {}) {
     id(key); fields(card, [...common,'hidden']); if ('hidden' in card) bool(card.hidden);
   }
   for (const b of cards.bookmarks) {
-    fields(b, [...common,'id','tags','badge','openInNewTab']);
+    fields(b, [...common,'id','tags','badge','openInNewTab','hidden']);
+    if ('hidden' in b) bool(b.hidden); else b.hidden = false;
     text(b.name, 100, true); group(b.group); url(b.url);
     if ('badge' in b) text(b.badge, 50);
     if ('tags' in b) { list(b.tags, 30); b.tags.forEach(t => text(t, 60)); }
@@ -418,7 +419,7 @@ export function createPortalConfigStore({ runtime = resolvePortalRuntime(), file
       safe(payload); check(object(payload)); const bundle = payload.bundle ?? payload;
       check(bundle.bundleVersion === 1 && object(bundle.config));
       if (bundle.channels != null) list(bundle.channels, 30, true);
-      if (bundle.customMonitors != null) list(bundle.customMonitors, 40, true);
+      if (bundle.customMonitors != null) list(bundle.customMonitors, 80, true);
       let next = migrateLocale(bundle.config);
       if (payload.mode === 'merge') {
         next = mergeConfig(config, next);
@@ -462,17 +463,16 @@ async function importBundle(body, { configStore, channelStore, monitors, runtime
   // atomic rename, so it is always the final commit and needs no compensating write.
   const previous = { config: configStore.get(), channels: (plan || rows) && channelStore.list(),
     monitors: rows && monitors.exportCustom(), prefs: null };
-  if (prefs) {
+  if (prefs || rows) {
     try { previous.prefs = await readFile(file); }
     catch (err) { if (err.code !== 'ENOENT') throw err; }
   }
   const undo = [];
   let saved;
   try {
-    if (prefs) {
-      await update(file, { order: prefs.order, overrides: prefs.overrides }, groups);
-      undo.push(() => previous.prefs ? persist(file, previous.prefs) : rm(file, { force: true }));
-    }
+    if (prefs) await update(file, { order: prefs.order, overrides: prefs.overrides }, groups);
+    // Removing imported monitors also prunes preferences, even for monitor-only bundles.
+    if (prefs || rows) undo.push(() => previous.prefs ? persist(file, previous.prefs) : rm(file, { force: true }));
     // Monitor removals prune subscriptions, including during rollback. Restore channels last.
     if (plan) await channelStore.replace(plan.items);
     if (previous.channels) undo.push(async () => {

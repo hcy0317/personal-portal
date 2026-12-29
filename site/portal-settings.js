@@ -58,6 +58,17 @@
     { bg: "linear-gradient(135deg,#334155,#0f172a)", label: "Slate" }
   ];
 
+  const MONITOR_ICON_PRESETS = [
+    ["globe", "网页 / Globe"], ["server", "服务器 / Server"], ["database", "数据库 / Database"],
+    ["box", "容器 / Container"], ["cloud", "云服务 / Cloud"], ["cpu", "算力 / CPU"],
+    ["bot", "AI 助手 / Bot"], ["git", "代码仓 / Git"], ["shield", "安全 / Shield"],
+    ["key", "密钥 / Key"], ["pulse", "监控 / Monitor"], ["chart", "图表 / Chart"],
+    ["logs", "日志 / Logs"], ["term", "终端 / Terminal"], ["sliders", "控制台 / Console"],
+    ["book", "知识库 / Docs"], ["photo", "相册 / Media"], ["play", "影音 / Play"],
+    ["rocket", "应用 / Rocket"], ["wrench", "工具 / Tools"], ["screen", "大屏 / Screen"],
+    ["clock", "定时 / Clock"], ["pen", "笔记 / Notes"]
+  ];
+
   function localizePreset(p) {
     if (!p || !p.id) return p;
     const id = p.id;
@@ -228,6 +239,7 @@
     cmdSearch: "",
     editingGroup: null,
     editingBookmark: null,
+    editingMonitor: null,
     editingBuiltinId: null,
     editingCommand: null,
     editingCommandError: "",
@@ -392,6 +404,15 @@
     return { mode: "auto", val: "" };
   }
 
+  function parseMonitorIconMode(icon) {
+    const s = String(icon || "").trim();
+    if (s.startsWith("preset:")) return { mode: "preset", val: s.slice(7) || "globe" };
+    if (s.startsWith("emoji:")) return { mode: "emoji", val: s.slice(6) };
+    if (s.startsWith("url:")) return { mode: "url", val: s.slice(4) };
+    if (s && !/^[a-z0-9_-]+$/i.test(s)) return { mode: "emoji", val: s };
+    return { mode: "auto", val: "" };
+  }
+
   function normalizeHostGpu(val) {
     if (val === true || val === "true" || val === "nvidia") return true;
     if (val === "auto") return "auto";
@@ -425,6 +446,7 @@
   function clearAllEditors() {
     state.editingGroup = null;
     state.editingBookmark = null;
+    state.editingMonitor = null;
     state.editingBuiltinId = null;
     state.editingLimitIdx = null;
     state.editingBackupTargetIdx = null;
@@ -444,6 +466,7 @@
   function getActiveEditorKey() {
     if (state.editingGroup) return "group:" + (state.editingGroup.isNew ? "new" : String(state.editingGroup.id || ""));
     if (state.editingBookmark) return "bookmark:" + (state.editingBookmark.isNew ? "new" : String(state.editingBookmark.id || ""));
+    if (state.editingMonitor) return "monitor:" + String(state.editingMonitor.id || "");
     if (state.editingBuiltinId) return "builtin:" + String(state.editingBuiltinId);
     if (state.editingLimitIdx !== null) return "limit:" + String(state.editingLimitIdx);
     if (state.editingBackupTargetIdx !== null) return "backupTarget:" + String(state.editingBackupTargetIdx);
@@ -1230,6 +1253,14 @@
     return "";
   }
 
+  function buildMonitorIconValue(mode, val) {
+    const v = String(val || "").trim();
+    if (mode === "preset") return "preset:" + (v || "globe");
+    if (mode === "emoji" && v) return "emoji:" + v;
+    if (mode === "url" && v) return "url:" + v;
+    return "";
+  }
+
   // ==========================================================================
   // Tab 1: Site & Appearance
   // ==========================================================================
@@ -1439,19 +1470,77 @@
       );
     }).join("");
 
-    // Gather cards across categories
+    // Gather cards across categories (flattened user catalog: monitors + bookmarks, including hidden)
     const showBuiltins = !cardsCfg.hideAllBuiltins;
     const builtins = (showBuiltins && window.__portalHooks && typeof window.__portalHooks.getBuiltinServices === "function") ? window.__portalHooks.getBuiltinServices() : [];
-    const customMons = (window.PortalMonitor && typeof window.PortalMonitor.getCustomServices === "function") ? window.PortalMonitor.getCustomServices() : [];
+    const pm = window.PortalMonitor || null;
+    const userMons = (pm && typeof pm.getAllUserMonitors === "function")
+      ? pm.getAllUserMonitors({ includeHidden: true })
+      : ((pm && typeof pm.getCustomServices === "function") ? pm.getCustomServices({ includeHidden: true }) : []);
+    const collabMons = (pm && typeof pm.getCollabMonitors === "function")
+      ? pm.getCollabMonitors({ includeHidden: true })
+      : [];
     const bookmarks = Array.isArray(cardsCfg.bookmarks) ? cardsCfg.bookmarks : [];
 
-    const userRows = [];
+    const groupOrderIdx = {};
+    const groupMap = {};
+    groups.forEach(function (g, i) { groupMap[g.id] = g.label; groupOrderIdx[g.id] = i; });
+    const cardPrefs = (window.__portalHooks && typeof window.__portalHooks.getCardPrefs === "function") ? window.__portalHooks.getCardPrefs() : null;
+    const orderMap = (cardPrefs && cardPrefs.order && typeof cardPrefs.order === "object") ? cardPrefs.order : {};
+
+    const rawUserRows = [];
+    userMons.forEach(function (m) {
+      rawUserRows.push({ kind: "monitor", id: m.id, name: m.name || m.id, desc: m.desc || "", url: m.url || m.probeUrl || "", group: m.group || "services", hidden: Boolean(m.hidden), raw: m });
+    });
     bookmarks.forEach(function (b) {
-      userRows.push({ kind: "bookmark", id: b.id, name: b.name, desc: b.desc, url: b.url, group: b.group, hidden: false, raw: b });
+      rawUserRows.push({ kind: "bookmark", id: b.id, name: b.name || b.id, desc: b.desc || "", url: b.url || "", group: b.group || "bookmarks", hidden: Boolean(b.hidden), raw: b });
     });
-    customMons.forEach(function (m) {
-      userRows.push({ kind: "monitor", id: m.id, name: m.name, desc: m.desc, url: m.url, group: m.group, hidden: false, raw: m });
+
+    // Build deterministic per-group order aligned with cardPrefs.order[groupId]
+    const groupBuckets = {};
+    rawUserRows.forEach(function (r) {
+      const gid = r.group || "services";
+      if (!groupBuckets[gid]) groupBuckets[gid] = [];
+      groupBuckets[gid].push(r);
     });
+    const orderedIdsByGroup = {};
+    const userRows = [];
+    const orderedGroupIds = Object.keys(groupBuckets).sort(function (a, b) {
+      const ia = Object.prototype.hasOwnProperty.call(groupOrderIdx, a) ? groupOrderIdx[a] : 9999;
+      const ib = Object.prototype.hasOwnProperty.call(groupOrderIdx, b) ? groupOrderIdx[b] : 9999;
+      return ia !== ib ? (ia - ib) : a.localeCompare(b);
+    });
+    orderedGroupIds.forEach(function (gid) {
+      const list = groupBuckets[gid];
+      const prefOrder = Array.isArray(orderMap[gid]) ? orderMap[gid] : [];
+      const byId = {};
+      list.forEach(function (item) { byId[item.id] = item; });
+      const sorted = [];
+      const seen = {};
+      prefOrder.forEach(function (id) {
+        if (byId[id] && !seen[id]) { seen[id] = true; sorted.push(byId[id]); }
+      });
+      list.forEach(function (item) {
+        if (!seen[item.id]) { seen[item.id] = true; sorted.push(item); }
+      });
+      orderedIdsByGroup[gid] = sorted.map(function (item) { return item.id; });
+      sorted.forEach(function (item) { userRows.push(item); });
+    });
+
+    const collabRows = collabMons.map(function (c) {
+      return {
+        kind: "collab",
+        id: c.id,
+        name: c.name || c.id,
+        desc: c.desc || "",
+        url: c.url || c.probeUrl || "",
+        group: "collab",
+        hostChip: c.hostChip || "",
+        hidden: Boolean(c.hidden),
+        raw: c
+      };
+    });
+
     const builtinRows = [];
     builtins.forEach(function (b) {
       const ov = overrides[b.id] || {};
@@ -1467,28 +1556,53 @@
       });
     });
 
-    const effectiveFilter = (state.cardFilter === "bookmark" || state.cardFilter === "monitor") ? state.cardFilter : "all";
-    const filteredUserRows = userRows.filter(function (r) {
-      if (effectiveFilter === "all") return true;
-      return r.kind === effectiveFilter;
-    });
-
-    const groupMap = {};
-    groups.forEach(function (g) { groupMap[g.id] = g.label; });
+    const hiddenRows = userRows.filter(function (r) { return r.hidden; }).concat(collabRows.filter(function (c) { return c.hidden; }));
+    const effectiveFilter = (state.cardFilter === "monitor" || state.cardFilter === "bookmark" || state.cardFilter === "hidden") ? state.cardFilter : "all";
+    const filteredRows = effectiveFilter === "hidden"
+      ? hiddenRows
+      : userRows.filter(function (r) {
+          if (effectiveFilter === "all") return true;
+          return r.kind === effectiveFilter;
+        });
 
     function renderCardRow(r) {
-      const kindTag = r.kind === "bookmark" ? "<span class=\"ps-tag ok\">" + esc(tx("书签", "Bookmark")) + "</span>" : (r.kind === "monitor" ? "<span class=\"ps-tag\">" + esc(tx("监控", "Monitor")) + "</span>" : "<span class=\"ps-tag\">" + esc(tx("预置", "Built-in")) + "</span>");
-      const grpTag = "<span class=\"ps-tag\">" + esc(localizeDef(groupMap[r.group] || r.group)) + "</span>";
+      const kindTag = r.kind === "bookmark"
+        ? "<span class=\"ps-tag ok\">" + esc(tx("书签", "Bookmark")) + "</span>"
+        : (r.kind === "monitor"
+          ? "<span class=\"ps-tag\">" + esc(tx("监控", "Monitor")) + "</span>"
+          : (r.kind === "collab"
+            ? "<span class=\"ps-tag\">" + esc(tx("协作", "Collab")) + "</span>"
+            : "<span class=\"ps-tag\">" + esc(tx("预置", "Built-in")) + "</span>"));
+      const grpTag = r.kind === "collab"
+        ? (r.hostChip ? "<span class=\"ps-tag\">" + esc(r.hostChip) + "</span>" : "")
+        : "<span class=\"ps-tag\">" + esc(localizeDef(groupMap[r.group] || r.group)) + "</span>";
       const hideTag = r.hidden ? "<span class=\"ps-tag warn\">" + esc(tx("已隐藏", "Hidden")) + "</span>" : "";
       let btns = "";
-      if (r.kind === "bookmark") {
-        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bm-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-bm-del=\"" + esc(r.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>";
-      } else if (r.kind === "monitor") {
-        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-open=\"" + esc(r.id) + "\">" + esc(tx("策略/详情", "Policy / Details")) + "</button>";
+      if (r.kind === "bookmark" || r.kind === "monitor") {
+        const siblings = orderedIdsByGroup[r.group] || [];
+        const sibIdx = siblings.indexOf(r.id);
+        const moveBtns = effectiveFilter !== "hidden" ? (
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-card-move=\"" + esc(r.group) + ":" + esc(r.id) + ":-1\"" + (sibIdx <= 0 ? " disabled" : "") + " title=\"" + esc(tx("同分组内上移", "Move up in group")) + "\" aria-label=\"" + esc(tx("上移", "Move up")) + "\">↑</button>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-card-move=\"" + esc(r.group) + ":" + esc(r.id) + ":1\"" + (sibIdx < 0 || sibIdx >= siblings.length - 1 ? " disabled" : "") + " title=\"" + esc(tx("同分组内下移", "Move down in group")) + "\" aria-label=\"" + esc(tx("下移", "Move down")) + "\">↓</button>"
+        ) : "";
+        if (r.kind === "bookmark") {
+          btns = moveBtns +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-bm-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-bm-toggle=\"" + esc(r.id) + "\">" + esc(r.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-bm-del=\"" + esc(r.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>";
+        } else {
+          btns = moveBtns +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-open=\"" + esc(r.id) + "\">" + esc(tx("策略", "Policy")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-toggle=\"" + esc(r.id) + "\" data-ps-mon-hidden=\"" + (r.hidden ? "1" : "0") + "\">" + esc(r.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+            "<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ps-mon-del=\"" + esc(r.id) + "\">" + esc(i18nT("common.delete", null, "删除")) + "</button>";
+        }
+      } else if (r.kind === "collab") {
+        btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-mon-toggle=\"" + esc(r.id) + "\" data-ps-mon-hidden=\"" + (r.hidden ? "1" : "0") + "\">" + esc(r.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-collab-open=\"" + esc(r.id) + "\">" + esc(tx("查看详情", "Details")) + "</button>";
       } else {
         btns = "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-edit=\"" + esc(r.id) + "\">" + esc(i18nT("common.edit", null, "编辑")) + "</button>" +
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-toggle=\"" + esc(r.id) + "\"" + (cardsCfg.hideAllBuiltins ? " disabled" : "") + ">" + esc(hiddenSet.has(r.id) ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>";
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-bi-toggle=\"" + esc(r.id) + "\"" + (cardsCfg.hideAllBuiltins ? " disabled" : "") + ">" + esc(r.hidden ? tx("显示", "Show") : tx("隐藏", "Hide")) + "</button>";
       }
       return (
         "<div class=\"ps-list-item\">" +
@@ -1501,9 +1615,21 @@
       );
     }
 
-    const cardListHtml = filteredUserRows.length
-      ? filteredUserRows.map(renderCardRow).join("")
-      : "<div class=\"ps-hint\">" + esc(tx("当前暂无自定义卡片，点击上方「+ 新增书签卡片」即可开始打造你的专属门户。", "No custom cards yet. Click + Add Bookmark above to build your dashboard.")) + "</div>";
+    const emptyCatalogHint = effectiveFilter === "hidden"
+      ? tx("当前没有已隐藏的卡片。", "No hidden cards.")
+      : tx("当前暂无卡片，点击上方「+ 新增书签卡片」或「+ 新增监控卡片」即可开始打造你的专属门户。", "No cards yet. Click + Add Bookmark or + Add Monitor above to build your dashboard.");
+    const cardListHtml = filteredRows.length
+      ? filteredRows.map(renderCardRow).join("")
+      : "<div class=\"ps-hint\">" + esc(emptyCatalogHint) + "</div>";
+
+    const collabSectionHtml = collabRows.length > 0 ? (
+      "<div class=\"ps-section\" style=\"margin-top:12px\">" +
+        "<div class=\"ps-section-head\">" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("协作共享卡片（自动发现 · {n} 项）", "Collaborative Shared Cards (Auto-discovered · {n})", { n: collabRows.length })) + "</div><div class=\"ps-section-desc\">" + esc(tx("由协作清单自动同步发现，不支持删除；可按需隐藏或查看详情", "Auto-synced from collaborative sites list. Cannot be deleted; hide or view details.")) + "</div></div>" +
+        "</div>" +
+        "<div class=\"ps-list\">" + collabRows.map(renderCardRow).join("") + "</div>" +
+      "</div>"
+    ) : "";
 
     const legacySectionHtml = (showBuiltins && builtinRows.length > 0) ? (
       "<details class=\"ps-collapsible\">" +
@@ -1513,7 +1639,7 @@
     ) : "";
 
     const cleanCatalogBanner = ("<div class=\"ps-callout ps-callout-clean\">" +
-      "<div><div class=\"ps-callout-title\">" + esc(tx("✨ 自由定制你的导航目录", "✨ Customize Your Dashboard Catalog")) + "</div><div class=\"ps-callout-sub\">" + esc(tx("所有分组、书签与自定义监控均可自由增删改排，修改实时通过 SSE 同步到全部标签页。", "Add, edit, or reorder groups, bookmarks, and monitors. Changes sync across tabs in real time via SSE.")) + "</div></div>" +
+      "<div><div class=\"ps-callout-title\">" + esc(tx("✨ 自由定制你的导航目录", "✨ Customize Your Dashboard Catalog")) + "</div><div class=\"ps-callout-sub\">" + esc(tx("所有分组、监控卡片与书签均可自由增删改排及显隐管理，修改实时通过 SSE 同步到全部标签页。", "Add, edit, hide, or reorder groups, monitors, and bookmarks. Changes sync across tabs in real time via SSE.")) + "</div></div>" +
       "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"clean-catalog\">" + esc(tx("🧹 重置默认分组", "🧹 Reset Default Groups")) + "</button>" +
     "</div>");
 
@@ -1530,20 +1656,26 @@
 
       "<div class=\"ps-section\">" +
         "<div class=\"ps-section-head\">" +
-          "<div><div class=\"ps-section-title\">" + esc(tx("我的卡片目录", "My Cards")) + "</div><div class=\"ps-section-desc\">" + esc(tx("自由管理你的自定义书签与自定义探活监控卡片", "Manage your custom bookmarks and HTTP/TCP monitor cards.")) + "</div></div>" +
+          "<div><div class=\"ps-section-title\">" + esc(tx("我的卡片目录", "My Cards")) + "</div><div class=\"ps-section-desc\">" + esc(tx("平铺管理全部监控卡片与书签卡片，支持编辑、显隐、同分组排序与删除", "Manage all monitor cards and bookmarks: edit, show/hide, reorder within group, or delete.")) + "</div></div>" +
           "<div class=\"ps-row\">" +
             "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"new-bookmark\">" + esc(tx("+ 新增书签卡片", "+ Add Bookmark")) + "</button>" +
             (pc.isModuleEnabled("customMonitors") ? "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"open-add-monitor\">" + esc(tx("+ 新增监控卡片", "+ Add Monitor")) + "</button>" : "") +
           "</div>" +
         "</div>" +
-        "<div class=\"ps-seg\">" +
-          [["all", tx("全部", "All") + " (" + userRows.length + ")"], ["bookmark", tx("自定义书签", "Bookmarks") + " (" + bookmarks.length + ")"], ["monitor", tx("自定义监控", "Monitors") + " (" + customMons.length + ")"]].map(function (it) {
-            return "<button type=\"button\" class=\"ps-seg-btn" + (effectiveFilter === it[0] ? " active" : "") + "\" data-ps-card-filter=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
+        "<div class=\"ps-seg\" role=\"tablist\" aria-label=\"" + esc(tx("卡片筛选", "Card filter")) + "\">" +
+          [
+            ["all", tx("全部", "All") + " (" + userRows.length + ")"],
+            ["monitor", tx("监控卡片", "Monitor Cards") + " (" + userMons.length + ")"],
+            ["bookmark", tx("书签卡片", "Bookmarks") + " (" + bookmarks.length + ")"],
+            ["hidden", tx("已隐藏", "Hidden") + " (" + hiddenRows.length + ")"]
+          ].map(function (it) {
+            return "<button type=\"button\" class=\"ps-seg-btn" + (effectiveFilter === it[0] ? " active" : "") + "\" data-ps-card-filter=\"" + it[0] + "\" role=\"tab\" aria-selected=\"" + (effectiveFilter === it[0] ? "true" : "false") + "\">" + esc(it[1]) + "</button>";
           }).join("") +
         "</div>" +
         "<div class=\"ps-list\">" + cardListHtml + "</div>" +
         legacySectionHtml +
-      "</div>"
+      "</div>" +
+      collabSectionHtml
     );
   }
 
@@ -2305,8 +2437,70 @@
         subtitleHtml: "自定义快捷导航卡片的名称、网址、分组与图标风格",
         bodyHtml: bodyHtml,
         footerRightHtml:
-          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"cancel-bookmark\">取消</button>" +
-          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-bookmark\">保存书签</button>"
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"cancel-bookmark\">" + esc(i18nT("common.cancel", null, "取消")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-bookmark\">" + esc(tx("保存书签", "Save Bookmark")) + "</button>"
+      });
+    }
+
+    // 2b. Monitor card editor
+    if (state.editingMonitor) {
+      const m = state.editingMonitor;
+      const parsedIcon = parseMonitorIconMode(m.icon);
+      const iconMode = m._iconMode || parsedIcon.mode;
+      const iconVal = m._iconVal !== undefined ? m._iconVal : parsedIcon.val;
+      const monGroups = groups.filter(function (g) { return g.id !== "collab"; }).slice();
+      if (m.group && !monGroups.some(function (g) { return g.id === m.group; })) {
+        monGroups.push({ id: m.group, label: m.group });
+      }
+      const grpOpts = monGroups.map(function (g) {
+        return "<option value=\"" + esc(g.id) + "\"" + (m.group === g.id ? " selected" : "") + ">" + esc(localizeDef(g.label || g.id)) + "</option>";
+      }).join("");
+      const presetOpts = MONITOR_ICON_PRESETS.map(function (it) {
+        const curPreset = (iconMode === "preset" && iconVal) ? iconVal : "globe";
+        return "<option value=\"" + esc(it[0]) + "\"" + (curPreset === it[0] ? " selected" : "") + ">" + esc(it[1]) + "</option>";
+      }).join("");
+      const bgSwatches =
+        "<button type=\"button\" class=\"btn btn-sm" + (!m.iconBg ? " btn-primary" : "") + "\" data-ps-mon-bg=\"\">" + esc(tx("默认", "Default")) + "</button>" +
+        ICON_BG_PRESETS.map(function (sw) {
+          const active = m.iconBg === sw.bg ? " active" : "";
+          return "<button type=\"button\" class=\"ps-swatch" + active + "\" data-ps-mon-bg=\"" + esc(sw.bg) + "\" style=\"background:" + esc(sw.bg) + "\" title=\"" + esc(sw.label) + "\" aria-label=\"" + esc(sw.label) + "\"></button>";
+        }).join("");
+      const bodyHtml =
+        "<div class=\"ps-form-grid\">" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-name\">" + esc(tx("卡片标题 *", "Card Title *")) + "</label><input id=\"ps-mon-name\" class=\"ps-input\" maxlength=\"80\" value=\"" + esc(m.name || "") + "\" placeholder=\"" + esc(tx("例如：我的服务", "e.g. My Service")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-group\">" + esc(tx("所属分组", "Group")) + "</label><select id=\"ps-mon-group\" class=\"ps-select\">" + grpOpts + "</select></div>" +
+          "<div class=\"ps-field span-2\"><label class=\"ps-label\" for=\"ps-mon-link-url\">" + esc(tx("点击访问网址 (linkUrl)", "Click-through URL (linkUrl)")) + "</label><input id=\"ps-mon-link-url\" class=\"ps-input\" maxlength=\"2048\" value=\"" + esc(m.linkUrl || "") + "\" placeholder=\"" + esc(tx("留空则复用后台探活地址", "Leave empty to use probe URL")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-url\">" + esc(tx("后台探活地址 (url) *", "Probe URL (url) *")) + "</label><input id=\"ps-mon-url\" class=\"ps-input\" maxlength=\"2048\" value=\"" + esc(m.url || "") + "\" placeholder=\"https://... or host:port\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-type\">" + esc(tx("探测协议", "Probe Type")) + "</label><select id=\"ps-mon-type\" class=\"ps-select\"><option value=\"http\"" + (m.type !== "tcp" ? " selected" : "") + ">HTTP / HTTPS</option><option value=\"tcp\"" + (m.type === "tcp" ? " selected" : "") + ">TCP</option></select></div>" +
+          "<div class=\"ps-field span-2\"><label class=\"ps-label\" for=\"ps-mon-desc\">" + esc(tx("卡片描述", "Description")) + "</label><input id=\"ps-mon-desc\" class=\"ps-input\" maxlength=\"256\" value=\"" + esc(m.desc || "") + "\" placeholder=\"" + esc(tx("一句话说明用途", "Short description")) + "\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-host\">" + esc(tx("主机标识 (host)", "Host")) + "</label><input id=\"ps-mon-host\" class=\"ps-input\" maxlength=\"120\" value=\"" + esc(m.host || "") + "\" placeholder=\"app.example.com\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-host-chip\">" + esc(tx("主机徽标 (hostChip)", "Host Badge")) + "</label><input id=\"ps-mon-host-chip\" class=\"ps-input\" maxlength=\"40\" value=\"" + esc(m.hostChip || "") + "\" placeholder=\"@node-1\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-auth\">" + esc(tx("认证徽标 (auth)", "Auth Badge")) + "</label><input id=\"ps-mon-auth\" class=\"ps-input\" maxlength=\"40\" value=\"" + esc(m.auth || "") + "\" placeholder=\"OIDC / Token\"></div>" +
+          "<div class=\"ps-field\"><label class=\"ps-label\" for=\"ps-mon-tags\">" + esc(tx("标签（逗号分隔）", "Tags (comma-separated)")) + "</label><input id=\"ps-mon-tags\" class=\"ps-input\" maxlength=\"400\" value=\"" + esc((m.tags || []).join(", ")) + "\" placeholder=\"ops, web\"></div>" +
+          "<div class=\"ps-field span-2\">" +
+            "<div class=\"ps-label\">" + esc(tx("图标模式", "Icon Mode")) + "</div>" +
+            "<div class=\"ps-row\">" +
+              "<div class=\"ps-seg\">" +
+                [["auto", tx("自动 Favicon", "Auto Favicon")], ["preset", tx("内置图标", "Preset")], ["emoji", "Emoji"], ["url", tx("图片 URL", "Image URL")]].map(function (it) {
+                  return "<button type=\"button\" class=\"ps-seg-btn" + (iconMode === it[0] ? " active" : "") + "\" data-ps-mon-imode=\"" + it[0] + "\">" + esc(it[1]) + "</button>";
+                }).join("") +
+              "</div>" +
+              (iconMode === "preset" ? "<select id=\"ps-mon-ival\" class=\"ps-select\" style=\"max-width:200px\">" + presetOpts + "</select>" : "") +
+              (iconMode === "emoji" ? "<input id=\"ps-mon-ival\" class=\"ps-input\" style=\"max-width:140px\" value=\"" + esc(iconVal) + "\" placeholder=\"🚀 / ⚡\" maxlength=\"16\">" : "") +
+              (iconMode === "url" ? "<input id=\"ps-mon-ival\" class=\"ps-input\" style=\"flex:1;min-width:180px\" value=\"" + esc(iconVal) + "\" placeholder=\"https://.../icon.png\">" : "") +
+            "</div>" +
+          "</div>" +
+          "<div class=\"ps-field span-2\"><div class=\"ps-label\">" + esc(tx("图标底色", "Icon Background")) + "</div><div class=\"ps-swatch-grid\">" + bgSwatches + "</div></div>" +
+        "</div>";
+      return wrapEditorDialog({
+        isEntering: isEntering,
+        wide: true,
+        titleHtml: esc(tx("编辑监控卡片：", "Edit Monitor Card: ")) + esc(m.name || m.id),
+        subtitleHtml: esc(tx("修改监控卡片的基础信息、探活地址、徽标标签与图标样式", "Edit monitor card metadata, probe URL, badges, tags, and icon style.")),
+        bodyHtml: bodyHtml,
+        footerRightHtml:
+          "<button type=\"button\" class=\"btn btn-sm\" data-ps-action=\"cancel-monitor\">" + esc(i18nT("common.cancel", null, "取消")) + "</button>" +
+          "<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ps-action=\"save-monitor\"" + (state.busy ? " disabled" : "") + ">" + esc(state.busy ? i18nT("common.saving", null, "保存中...") : tx("保存修改", "Save Changes")) + "</button>"
       });
     }
 
@@ -3281,6 +3475,46 @@
     }
   }
 
+  function openMonitorEditor(monitorId) {
+    const pc = getPC();
+    const pm = window.PortalMonitor || null;
+    if (!pc || !pm || !monitorId) return;
+    const allUser = typeof pm.getAllUserMonitors === "function"
+      ? pm.getAllUserMonitors({ includeHidden: true })
+      : (typeof pm.getCustomServices === "function" ? pm.getCustomServices({ includeHidden: true }) : []);
+    const m = (Array.isArray(allUser) ? allUser : []).find(function (x) { return x && x.id === monitorId; });
+    if (!m) { toast(tx("未找到对应的监控卡片", "Monitor card not found")); return; }
+    const rawMon = typeof pm.getMonitor === "function" ? pm.getMonitor(monitorId) : null;
+    const cfg = pc.get();
+    const defGrp = (cfg.groups && cfg.groups[0] && cfg.groups[0].id) || "services";
+    const parsed = parseMonitorIconMode(m.icon);
+    clearAllEditors();
+    state.editingMonitor = {
+      id: m.id,
+      name: m.name || "",
+      desc: m.desc || "",
+      linkUrl: (typeof m.linkUrl === "string" && m.linkUrl.trim()) ? m.linkUrl.trim() : ((m.url && m.probeUrl && m.url !== m.probeUrl) ? m.url : ""),
+      url: (typeof m.probeUrl === "string" && m.probeUrl.trim()) ? m.probeUrl.trim() : ((rawMon && rawMon.url) || m.url || ""),
+      type: (m.type === "tcp" || (rawMon && rawMon.type === "tcp")) ? "tcp" : "http",
+      group: m.group || defGrp,
+      host: m.host || "",
+      hostChip: m.hostChip || "",
+      auth: m.auth || "",
+      tags: Array.isArray(m.tags) ? m.tags.slice() : [],
+      icon: m.icon || "",
+      iconBg: (typeof m.iconBg === "string" ? m.iconBg : (m.bg || "")),
+      _iconMode: parsed.mode,
+      _iconVal: parsed.val,
+      _iconTouched: false
+    };
+    if (!state.open) {
+      open("cards");
+    } else {
+      state.tab = "cards";
+      render();
+    }
+  }
+
   function openChannelEditor(channelId) {
     const pc = getPC();
     if (!pc) return;
@@ -3823,7 +4057,8 @@
       iconBg: state.editingBookmark.iconBg || ICON_BG_PRESETS[0].bg,
       badge: badge,
       tags: tags,
-      openInNewTab: openInNewTab
+      openInNewTab: openInNewTab,
+      hidden: Boolean(state.editingBookmark.hidden)
     };
     if (state.editingBookmark.isNew) {
       bookmarks.push(item);
@@ -3834,10 +4069,135 @@
     try {
       await pc.patch({ cards: Object.assign({}, cfg.cards, { bookmarks: bookmarks }) });
       state.editingBookmark = null;
-      toast("书签卡片已保存");
+      toast(tx("书签卡片已保存", "Bookmark saved"));
       render();
     } catch (e) {
-      toast("保存书签失败：" + ((e && e.message) || "未知错误"));
+      toast(tx("保存书签失败：", "Failed to save bookmark: ") + ((e && e.message) || tx("未知错误", "Unknown error")));
+    }
+  }
+
+  async function toggleBookmarkHidden(bookmarkId) {
+    const pc = getPC();
+    if (!pc || !bookmarkId) return;
+    const cfg = pc.get();
+    const bookmarks = (cfg.cards && Array.isArray(cfg.cards.bookmarks) ? cfg.cards.bookmarks.slice() : []);
+    let nextHidden = false;
+    let found = false;
+    const updated = bookmarks.map(function (b) {
+      if (b && b.id === bookmarkId) {
+        found = true;
+        nextHidden = !Boolean(b.hidden);
+        return Object.assign({}, b, { hidden: nextHidden });
+      }
+      return b;
+    });
+    if (!found) return;
+    try {
+      await pc.patch({ cards: Object.assign({}, cfg.cards, { bookmarks: updated }) });
+      toast(nextHidden ? tx("已隐藏书签卡片", "Bookmark hidden") : tx("已显示书签卡片", "Bookmark shown"));
+      render();
+    } catch (e) {
+      toast(tx("切换书签显隐失败：", "Failed to toggle bookmark visibility: ") + ((e && e.message) || tx("未知错误", "Unknown error")));
+    }
+  }
+
+  async function moveCardInGroup(groupId, cardId, delta) {
+    const pc = getPC();
+    if (!pc || !groupId || !cardId || !delta) return;
+    const cfg = pc.get();
+    const pm = window.PortalMonitor || null;
+    const userMons = (pm && typeof pm.getAllUserMonitors === "function")
+      ? pm.getAllUserMonitors({ includeHidden: true })
+      : ((pm && typeof pm.getCustomServices === "function") ? pm.getCustomServices({ includeHidden: true }) : []);
+    const bookmarks = (cfg.cards && Array.isArray(cfg.cards.bookmarks)) ? cfg.cards.bookmarks : [];
+    const rawIds = [];
+    userMons.forEach(function (m) { if (m && (m.group || "services") === groupId) rawIds.push(m.id); });
+    bookmarks.forEach(function (b) { if (b && (b.group || "bookmarks") === groupId) rawIds.push(b.id); });
+    const cardPrefs = (window.__portalHooks && typeof window.__portalHooks.getCardPrefs === "function") ? window.__portalHooks.getCardPrefs() : null;
+    const prefOrder = (cardPrefs && cardPrefs.order && Array.isArray(cardPrefs.order[groupId])) ? cardPrefs.order[groupId] : [];
+    const idSet = new Set(rawIds);
+    const ordered = [];
+    const seen = new Set();
+    prefOrder.forEach(function (id) { if (idSet.has(id) && !seen.has(id)) { seen.add(id); ordered.push(id); } });
+    rawIds.forEach(function (id) { if (!seen.has(id)) { seen.add(id); ordered.push(id); } });
+    const idx = ordered.indexOf(cardId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ordered.length) return;
+    const tmp = ordered[idx];
+    ordered[idx] = ordered[targetIdx];
+    ordered[targetIdx] = tmp;
+    try {
+      if (window.__portalHooks && typeof window.__portalHooks.persistGroupOrder === "function") {
+        await window.__portalHooks.persistGroupOrder(groupId, ordered);
+      } else {
+        const res = await fetch("/api/actions/card-prefs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+          body: JSON.stringify({ order: (function () { const o = {}; o[groupId] = ordered; return o; })() })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        if (window.__portalHooks && typeof window.__portalHooks.reloadCardPrefs === "function") {
+          await window.__portalHooks.reloadCardPrefs();
+        }
+        toast(tx("已保存卡片顺序", "Card order saved"));
+      }
+      render();
+    } catch (e) {
+      toast(tx("调整排序失败：", "Failed to reorder card: ") + ((e && e.message) || tx("未知错误", "Unknown error")));
+    }
+  }
+
+  async function handleSaveMonitor() {
+    const pm = window.PortalMonitor || null;
+    if (!pm || typeof pm.updateMonitorCard !== "function" || !state.editingMonitor) return;
+    const name = String((document.getElementById("ps-mon-name") || {}).value || "").trim();
+    const group = String((document.getElementById("ps-mon-group") || {}).value || "services").trim();
+    const linkUrl = String((document.getElementById("ps-mon-link-url") || {}).value || "").trim();
+    const url = String((document.getElementById("ps-mon-url") || {}).value || "").trim();
+    const type = ((document.getElementById("ps-mon-type") || {}).value === "tcp") ? "tcp" : "http";
+    const desc = String((document.getElementById("ps-mon-desc") || {}).value || "").trim();
+    const host = String((document.getElementById("ps-mon-host") || {}).value || "").trim();
+    const hostChip = String((document.getElementById("ps-mon-host-chip") || {}).value || "").trim();
+    const auth = String((document.getElementById("ps-mon-auth") || {}).value || "").trim();
+    const tagsRaw = String((document.getElementById("ps-mon-tags") || {}).value || "");
+    const tags = tagsRaw.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 20);
+    const ivalEl = document.getElementById("ps-mon-ival");
+    const mode = state.editingMonitor._iconMode || "auto";
+    const icon = (!state.editingMonitor._iconTouched)
+      ? String(state.editingMonitor.icon || "")
+      : buildMonitorIconValue(mode, ivalEl ? ivalEl.value : state.editingMonitor._iconVal);
+    if (!name || name.length > 80) { toast(tx("卡片标题不能为空且不超过 80 字符", "Card title is required (max 80 chars)")); return; }
+    if (desc.length > 256) { toast(tx("卡片描述不能超过 256 字符", "Description must be <= 256 chars")); return; }
+    if (!url || url.length > 2048) { toast(tx("后台探活地址不能为空且不超过 2048 字符", "Probe URL is required (max 2048 chars)")); return; }
+    if (type === "http" && !/^https?:\/\//i.test(url)) { toast(tx("HTTP 探活地址必须以 http:// 或 https:// 开头", "HTTP probe URL must start with http:// or https://")); return; }
+    if (linkUrl && (linkUrl.length > 2048 || !/^https?:\/\//i.test(linkUrl))) { toast(tx("点击访问网址必须以 http:// 或 https:// 开头（≤2048 字符）", "Click-through URL must start with http:// or https:// (max 2048 chars)")); return; }
+    if (mode === "emoji" && state.editingMonitor._iconTouched && !(ivalEl && String(ivalEl.value || "").trim())) { toast(tx("请输入 Emoji 图标", "Please enter an emoji icon")); return; }
+    if (mode === "url" && state.editingMonitor._iconTouched && !/^https?:\/\//i.test(String((ivalEl && ivalEl.value) || "").trim())) { toast(tx("图标图片网址必须以 http:// 或 https:// 开头", "Icon image URL must start with http:// or https://")); return; }
+    const patch = {
+      name: name,
+      desc: desc,
+      linkUrl: linkUrl,
+      url: url,
+      type: type,
+      group: group,
+      host: host,
+      hostChip: hostChip,
+      auth: auth,
+      tags: tags,
+      icon: icon,
+      iconBg: mode === "url" ? "" : String(state.editingMonitor.iconBg || "")
+    };
+    state.busy = true;
+    render();
+    try {
+      await pm.updateMonitorCard(state.editingMonitor.id, patch);
+      state.editingMonitor = null;
+      toast(tx("监控卡片已保存", "Monitor card saved"));
+    } catch (e) {
+      toast(tx("保存监控卡片失败：", "Failed to save monitor card: ") + ((e && e.message) || tx("未知错误", "Unknown error")));
+    } finally {
+      state.busy = false;
+      render();
     }
   }
 
@@ -4342,15 +4702,99 @@
         render();
         return;
       }
+      const cardMove = t.closest("[data-ps-card-move]");
+      if (cardMove) {
+        const raw = String(cardMove.getAttribute("data-ps-card-move") || "");
+        const lastSep = raw.lastIndexOf(":");
+        const firstSep = raw.indexOf(":");
+        if (firstSep > 0 && lastSep > firstSep) {
+          const gid = raw.slice(0, firstSep);
+          const cid = raw.slice(firstSep + 1, lastSep);
+          const delta = Number(raw.slice(lastSep + 1));
+          await moveCardInGroup(gid, cid, delta);
+        }
+        return;
+      }
+      const monImode = t.closest("[data-ps-mon-imode]");
+      if (monImode && state.editingMonitor) {
+        const nextMode = monImode.getAttribute("data-ps-mon-imode");
+        state.editingMonitor._iconMode = nextMode;
+        if (nextMode === "preset" && (!state.editingMonitor._iconVal || !MONITOR_ICON_PRESETS.some(function (it) { return it[0] === state.editingMonitor._iconVal; }))) {
+          state.editingMonitor._iconVal = "globe";
+        } else if (nextMode === "auto") {
+          state.editingMonitor._iconVal = "";
+        }
+        state.editingMonitor._iconTouched = true;
+        render();
+        return;
+      }
+      const monBg = t.closest("[data-ps-mon-bg]");
+      if (monBg && state.editingMonitor) {
+        state.editingMonitor.iconBg = monBg.getAttribute("data-ps-mon-bg") || "";
+        render();
+        return;
+      }
       const bmEdit = t.closest("[data-ps-bm-edit]");
       if (bmEdit) { openBookmarkEditor(bmEdit.getAttribute("data-ps-bm-edit")); return; }
+      const bmToggle = t.closest("[data-ps-bm-toggle]");
+      if (bmToggle) { await toggleBookmarkHidden(bmToggle.getAttribute("data-ps-bm-toggle")); return; }
       const bmDel = t.closest("[data-ps-bm-del]");
       if (bmDel) { await deleteBookmarkById(bmDel.getAttribute("data-ps-bm-del")); return; }
+      const monEdit = t.closest("[data-ps-mon-edit]");
+      if (monEdit) { openMonitorEditor(monEdit.getAttribute("data-ps-mon-edit")); return; }
       const monOpen = t.closest("[data-ps-mon-open]");
       if (monOpen) {
         const id = monOpen.getAttribute("data-ps-mon-open");
         close();
         if (typeof window.__portalOpenSheet === "function") window.__portalOpenSheet(id, { tab: "monitor" });
+        return;
+      }
+      const collabOpen = t.closest("[data-ps-collab-open]");
+      if (collabOpen) {
+        const id = collabOpen.getAttribute("data-ps-collab-open");
+        close();
+        if (typeof window.__portalOpenSheet === "function") window.__portalOpenSheet(id, { tab: "overview" });
+        return;
+      }
+      const monToggle = t.closest("[data-ps-mon-toggle]");
+      if (monToggle && window.PortalMonitor && typeof window.PortalMonitor.setMonitorHidden === "function") {
+        const id = monToggle.getAttribute("data-ps-mon-toggle");
+        const curHidden = monToggle.getAttribute("data-ps-mon-hidden") === "1";
+        const nextHidden = !curHidden;
+        try {
+          await window.PortalMonitor.setMonitorHidden(id, nextHidden);
+          toast(nextHidden ? tx("已隐藏卡片", "Card hidden") : tx("已显示卡片", "Card shown"));
+        } catch (err) {
+          toast(tx("切换卡片显隐失败：", "Failed to toggle visibility: ") + ((err && err.message) || tx("未知错误", "Unknown error")));
+        }
+        render();
+        return;
+      }
+      const monDel = t.closest("[data-ps-mon-del]");
+      if (monDel && window.PortalMonitor && typeof window.PortalMonitor.deleteMonitor === "function") {
+        const id = monDel.getAttribute("data-ps-mon-del");
+        if (!monDel.classList.contains("btn-confirming")) {
+          if (monDel._confirmTimer) { clearTimeout(monDel._confirmTimer); monDel._confirmTimer = null; }
+          monDel.classList.add("btn-confirming");
+          monDel.textContent = tx("确认删除？", "Confirm?");
+          monDel._confirmTimer = setTimeout(function () {
+            monDel._confirmTimer = null;
+            if (monDel.classList.contains("btn-confirming")) {
+              monDel.classList.remove("btn-confirming");
+              monDel.textContent = i18nT("common.delete", null, "删除");
+            }
+          }, 3500);
+          return;
+        }
+        if (monDel._confirmTimer) { clearTimeout(monDel._confirmTimer); monDel._confirmTimer = null; }
+        monDel.classList.remove("btn-confirming");
+        try {
+          await window.PortalMonitor.deleteMonitor(id);
+          toast(tx("已删除卡片", "Card deleted"));
+        } catch (err) {
+          toast(tx("删除卡片失败：", "Failed to delete card: ") + ((err && err.message) || tx("未知错误", "Unknown error")));
+        }
+        render();
         return;
       }
       const biEdit = t.closest("[data-ps-bi-edit]");
@@ -4360,11 +4804,26 @@
         const bid = biToggle.getAttribute("data-ps-bi-toggle");
         const cfg = getPC().get();
         const set = new Set((cfg.cards && cfg.cards.hiddenBuiltins) || []);
-        if (set.has(bid)) set.delete(bid); else set.add(bid);
+        const ovs = Object.assign({}, (cfg.cards && cfg.cards.builtinOverrides) || {});
+        const curOv = (ovs[bid] && typeof ovs[bid] === "object") ? Object.assign({}, ovs[bid]) : null;
+        const wasHidden = set.has(bid) || Boolean(curOv && curOv.hidden);
+        if (wasHidden) {
+          set.delete(bid);
+        } else {
+          set.add(bid);
+        }
+        if (curOv && Object.prototype.hasOwnProperty.call(curOv, "hidden")) {
+          delete curOv.hidden;
+          if (Object.keys(curOv).length === 0) {
+            ovs[bid] = null;
+          } else {
+            ovs[bid] = curOv;
+          }
+        }
         try {
-          await getPC().patch({ cards: Object.assign({}, cfg.cards, { hiddenBuiltins: Array.from(set) }) });
+          await getPC().patch({ cards: Object.assign({}, cfg.cards, { hiddenBuiltins: Array.from(set), builtinOverrides: ovs }) });
         } catch (err) {
-          toast("切换内置卡片状态失败：" + ((err && err.message) || "未知错误"));
+          toast(tx("切换预置卡片状态失败：", "Failed to toggle built-in card: ") + ((err && err.message) || tx("未知错误", "Unknown error")));
           render();
           return;
         }
@@ -4764,6 +5223,8 @@
       }
       if (action === "cancel-bookmark") { state.editingBookmark = null; render(); return; }
       if (action === "save-bookmark") { await handleSaveBookmark(); return; }
+      if (action === "cancel-monitor") { state.editingMonitor = null; render(); return; }
+      if (action === "save-monitor") { await handleSaveMonitor(); return; }
       if (action === "open-add-monitor") {
         close();
         if (window.PortalMonitor && typeof window.PortalMonitor.openAddMonitorModal === "function") {
@@ -5162,6 +5623,17 @@
         else if (t.id === "ps-bm-tags") state.editingBookmark.tags = t.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
         else if (t.id === "ps-bm-ival") { state.editingBookmark._iconVal = t.value; state.editingBookmark._iconTouched = true; }
       }
+      if (state.editingMonitor) {
+        if (t.id === "ps-mon-name") state.editingMonitor.name = t.value;
+        else if (t.id === "ps-mon-link-url") state.editingMonitor.linkUrl = t.value;
+        else if (t.id === "ps-mon-url") state.editingMonitor.url = t.value;
+        else if (t.id === "ps-mon-desc") state.editingMonitor.desc = t.value;
+        else if (t.id === "ps-mon-host") state.editingMonitor.host = t.value;
+        else if (t.id === "ps-mon-host-chip") state.editingMonitor.hostChip = t.value;
+        else if (t.id === "ps-mon-auth") state.editingMonitor.auth = t.value;
+        else if (t.id === "ps-mon-tags") state.editingMonitor.tags = t.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 20);
+        else if (t.id === "ps-mon-ival") { state.editingMonitor._iconVal = t.value; state.editingMonitor._iconTouched = true; }
+      }
       if (state.editingHostIdx !== null && t.id && t.id.startsWith("ps-host-")) {
         syncHostFormToState();
         return;
@@ -5308,6 +5780,11 @@
       if (t.id === "ps-bm-newtab" && state.editingBookmark) {
         state.editingBookmark.openInNewTab = Boolean(t.checked);
         return;
+      }
+      if (state.editingMonitor) {
+        if (t.id === "ps-mon-group") { state.editingMonitor.group = t.value; return; }
+        if (t.id === "ps-mon-type") { state.editingMonitor.type = t.value === "tcp" ? "tcp" : "http"; return; }
+        if (t.id === "ps-mon-ival") { state.editingMonitor._iconVal = t.value; state.editingMonitor._iconTouched = true; return; }
       }
       if (t.id === "ps-host-type" && state.editingHostIdx !== null) {
         syncHostFormToState();
@@ -5456,13 +5933,26 @@
     });
   }
 
+  function onMonitorsChanged() {
+    if (!state.open) return;
+    if (state.editingMonitor && window.PortalMonitor && typeof window.PortalMonitor.getAllUserMonitors === "function") {
+      const exists = window.PortalMonitor.getAllUserMonitors({ includeHidden: true }).some(function (m) { return m && m.id === state.editingMonitor.id; });
+      if (!exists) state.editingMonitor = null;
+    }
+    if (state.tab === "cards" && !hasActiveEditor()) {
+      render();
+    }
+  }
+
   window.PortalSettings = {
     init: init,
     open: open,
     close: close,
     isOpen: function () { return state.open; },
     openBookmarkEditor: openBookmarkEditor,
+    openMonitorEditor: openMonitorEditor,
     deleteBookmark: deleteBookmarkById,
+    onMonitorsChanged: onMonitorsChanged,
     openCommandEditor: openCommandEditor,
     openConsoleCategoriesEditor: openConsoleCategoriesEditor,
     openChannelEditor: openChannelEditor,

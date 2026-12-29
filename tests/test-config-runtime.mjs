@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, rename, rmdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { createMonitorEngine } from '../monitor-engine.mjs';
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { portal } from './support/fixture.mjs';
 
@@ -214,6 +216,7 @@ test('a disk failure at the final config commit rolls back channels, monitors an
   await app.json(channelPath, { method: 'POST', status: 201,
     body: { id: 'original', type: 'webhook', name: 'Original', url: 'https://example.test/hooks/original',
       serviceEvents: { [monitor.id]: ['recovery'] } } });
+  await app.json(prefsPath, { method: 'POST', body: { order: { services: ['example', monitor.id] } } });
   const exportPath = `${configPath}/export?includeSecrets=1`;
   const snapshot = async app => {
     const { bundle } = await app.json(exportPath, { csrf: true });
@@ -236,6 +239,9 @@ test('a disk failure at the final config commit rolls back channels, monitors an
     const result = await app.json(`${configPath}/import`, { method: 'POST', body: { bundle: next }, status: 500 });
     assert.match(result.error, /已回滚/);
     assert.deepEqual(await snapshot(app), before);
+    delete next.cardPrefs;
+    await app.json(`${configPath}/import`, { method: 'POST', body: { bundle: next }, status: 500 });
+    assert.deepEqual(await snapshot(app), before);
   } finally {
     await rmdir(destination);
     await rename(saved, destination);
@@ -244,4 +250,61 @@ test('a disk failure at the final config commit rolls back channels, monitors an
   const reopened = await portal(t, { dataDir: app.dataDir });
   try { assert.deepEqual(await snapshot(reopened), before); }
   finally { await reopened.close(); }
+});
+
+test('standard cards migrate once, retain policy and stay removed across restarts', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'portal-cards-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'monitors.json');
+  const item = { id: 'status', name: 'Status', url: 'https://example.test/health', group: 'services' };
+  await writeFile(file, JSON.stringify({ items: { status: { ...item, intervalSec: 42 } },
+    incidents: [{ monitorId: 'obsolete', resolvedAt: null }] }));
+  const removed = []; let prepared = 0, probes = 0;
+  const load = () => createMonitorEngine({ dir, catalog: async () => ({ ok: true, entries: [] }),
+    probe: async () => { probes++; return { ok: false, status: 503, latencyMs: 1 }; },
+    onRemove: id => removed.push(id), seedPacks: [{ id: 'initial', items: [item], dropIds: ['obsolete'],
+      prepare() { prepared++; return { overrides: { status: { name: 'Mine' } } }; } }] });
+  const engine = await load();
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).appliedSeeds, ['initial']);
+  assert.equal(engine.get('status').intervalSec, 42); assert.equal(engine.get('status').name, 'Mine');
+  assert.deepEqual(engine.history(), []);
+  const card = await engine.update('status', { linkUrl: 'https://example.test/', maxRetries: 0, tags: [' a ', 'a'],
+    detail: 'one\ntwo', icon: 'emoji:📌', actions: [{ id: 'inspect', label: 'Inspect', params: { lines: 10 } }] });
+  assert.deepEqual(card.tags, ['a']);
+  for (const patch of [{ linkUrl: 'https://user@example.test/' }, { icon: 'url:data:x' }, { tags: ['<b>'] },
+    { actions: [{ id: 'inspect', label: 'Inspect', params: { nested: {} } }] }, { hidden: 1 }]) {
+    await assert.rejects(engine.update('status', patch), { statusCode: 400 });
+  }
+  assert.equal((await engine.live(true)).total, 1); assert.equal(engine.history()[0].resolvedAt, null);
+  await engine.update('status', { hidden: true });
+  assert.equal(engine.get('status').state, 'paused'); assert.ok(engine.history()[0].resolvedAt);
+  assert.equal((await engine.live(true)).total, 0); assert.equal(probes, 1);
+  await engine.reassignRemovedGroups(['homelab']); await engine.stop();
+  const restored = await load();
+  assert.equal(restored.get('status').group, 'homelab'); assert.equal(restored.get('status').hidden, true);
+  await restored.update('status', { hidden: false }); assert.equal(restored.live().total, 1);
+  for (const id of ['collab:one', '__proto__', 'prototype', 'constructor']) {
+    await assert.rejects(restored.importCustom([{ ...item, id }], ['services'], true), { statusCode: 400 });
+  }
+  await restored.remove('status'); await restored.stop();
+  const final = await load(); assert.equal(final.has('status'), false); await final.stop();
+  assert.equal(prepared, 1); assert.deepEqual(removed, ['obsolete', 'status']);
+});
+
+test('monitor deletion prunes every order and display override while group edits rehome cards', async t => {
+  const app = await portal(t);
+  const { monitor } = await app.json(monitorPath, { method: 'POST', status: 201,
+    body: { name: 'Status', group: 'bookmarks', url: 'https://example.test/health' } });
+  const path = `${monitorPath}/${encodeURIComponent(monitor.id)}`;
+  const { config } = await app.json(configPath);
+  const groups = config.groups.filter(g => g.id !== 'bookmarks');
+  await app.json(configPath, { method: 'PATCH', body: { groups } });
+  assert.equal((await app.json(path)).monitor.group, groups[0].id);
+  const order = { services: [monitor.id, 'example'], homelab: ['other', monitor.id] };
+  await app.json(prefsPath, { method: 'POST', body: { order } });
+  await app.json(prefsPath, { method: 'POST', body: { patchOverride: { id: monitor.id, name: 'Old' } } });
+  await app.json(path, { method: 'DELETE' });
+  const { prefs } = await app.json(prefsPath);
+  assert.deepEqual(prefs.order, { services: ['example'], homelab: ['other'] });
+  assert.deepEqual(prefs.overrides, {});
 });

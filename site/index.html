@@ -429,10 +429,20 @@
       font-size: 11.8px; color: var(--err); background: var(--err-bg); border: 1px solid rgba(251,113,133,0.34);
       border-radius: 9px; padding: 7px 10px; line-height: 1.4;
     }
+    .sheet-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sheet-select { width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); outline: none; }
+    .sheet-select:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-bg); }
+    html[data-theme="dark"] .sheet-select option { background: #0f172a; color: #f1f5ff; }
+    .sheet-note-box { font-size: 11.8px; color: var(--text-soft); background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 10px; padding: 8px 10px; line-height: 1.48; }
     .sheet-edit-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
     .sheet-label { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
     .sheet-text { font-size: 12.6px; color: var(--text-soft); line-height: 1.55; }
     .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+    .portal-loading-skeleton { padding: 14px 4px; display: flex; flex-direction: column; gap: 12px; }
+    .skel-head { font-size: 12.5px; color: var(--text-soft); font-weight: 600; }
+    .skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .skel-card { height: 92px; border-radius: 16px; background: linear-gradient(90deg, var(--surface) 25%, var(--surface-sub) 50%, var(--surface) 75%); background-size: 200% 100%; border: 1px solid var(--border); animation: portalSkelPulse 1.4s ease-in-out infinite; }
+    @keyframes portalSkelPulse { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
     .toast {
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(16px);
@@ -957,12 +967,61 @@ function getCardOverride(svcId) {
   return Object.prototype.hasOwnProperty.call(cardPrefs.overrides, svcId) ? cardPrefs.overrides[svcId] : null;
 }
 
+function isCollabService(svc) {
+  return Boolean(svc && (svc.tier === 'collab' || (svc.group === 'collab' && svc.custom !== true && svc.kind !== 'bookmark')));
+}
+
+function isValidMonitorHttpUrl(raw) {
+  if (typeof raw !== 'string' || /\p{Cc}/u.test(raw)) return false;
+  const t = raw.trim();
+  if (!t || t.length > 2048 || /\s/.test(t)) return false;
+  if (typeof URL === 'function') {
+    try {
+      const parsed = new URL(t);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+  return /^https?:\/\/[^\s/?#]+/i.test(t);
+}
+
 function getEffectiveService(svc) {
-  const ov = svc ? getCardOverride(svc.id) : null;
+  const isCollab = isCollabService(svc);
+  const isDirectSource = Boolean(svc && !isCollab && (svc.custom === true || svc.kind === 'bookmark'));
   const defaultName = svc ? (svc.name || '') : '';
   const defaultDesc = svc ? (svc.desc || '') : '';
   const defaultUrl = svc ? (svc.url || '') : '';
   const defaultHost = svc ? (svc.host || '') : '';
+  if (isDirectSource) {
+    const rawSvcIcon = (typeof svc.icon === 'string') ? svc.icon.trim() : '';
+    let parsedSvcIcon = rawSvcIcon ? parseCardIcon(rawSvcIcon) : null;
+    if (!parsedSvcIcon && rawSvcIcon && !Object.prototype.hasOwnProperty.call(ICONS, rawSvcIcon) && !/^[a-z0-9_-]+$/i.test(rawSvcIcon)) {
+      parsedSvcIcon = parseCardIcon('emoji:' + rawSvcIcon);
+    }
+    const rawSvcBg = (typeof svc.iconBg === 'string' && svc.iconBg.trim()) ? svc.iconBg.trim() : ((typeof svc.bg === 'string') ? svc.bg.trim() : '');
+    const validSvcBg = (rawSvcBg && isValidCardIconBg(rawSvcBg)) ? rawSvcBg : '';
+    const displayUrl = defaultHost || formatCardDisplayUrl(defaultUrl, '');
+    return {
+      name: defaultName,
+      desc: defaultDesc,
+      url: defaultUrl,
+      icon: parsedSvcIcon ? parsedSvcIcon.value : '',
+      iconMode: parsedSvcIcon ? parsedSvcIcon.mode : 'auto',
+      iconBg: validSvcBg,
+      displayUrl,
+      defaultName,
+      defaultDesc,
+      defaultUrl,
+      isCustomName: false,
+      isCustomDesc: false,
+      hasUrlOverride: false,
+      hasIconOverride: false,
+      hasOverride: false,
+      isCustomized: false
+    };
+  }
+  const ov = svc ? getCardOverride(svc.id) : null;
   const parsedOvUrl = (ov && typeof ov.url === 'string') ? parseCardUrl(ov.url) : null;
   const validOvUrl = parsedOvUrl ? parsedOvUrl.url : '';
   const parsedOvIcon = (ov && typeof ov.icon === 'string') ? parseCardIcon(ov.icon) : null;
@@ -1096,14 +1155,48 @@ function validateCardOverride(rawName, rawDesc, rawUrl, rawIcon, rawIconBg) {
 }
 
 function getAllServices() {
-  const custom = (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.getCustomServices === 'function')
-    ? window.PortalMonitor.getCustomServices()
+  const pm = (typeof window !== 'undefined' && window.PortalMonitor) ? window.PortalMonitor : null;
+  const custom = (pm && typeof pm.getCustomServices === 'function')
+    ? pm.getCustomServices()
     : [];
+  const visibleCollab = (pm && typeof pm.getMonitor === 'function')
+    ? collabServices.filter(c => { const m = pm.getMonitor(c.id); return !(m && m.hidden === true); })
+    : collabServices;
   const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
   if (pc && typeof pc.mergeServices === 'function') {
-    return pc.mergeServices(SERVICES, custom, collabServices);
+    return pc.mergeServices(SERVICES, custom, visibleCollab);
   }
-  return SERVICES.concat(custom, collabServices);
+  return SERVICES.concat(custom, visibleCollab);
+}
+
+function findServiceByIdIncludingHidden(svcId) {
+  if (!svcId) return null;
+  const liveMatch = getAllServices().find(x => x.id === svcId);
+  if (liveMatch) return liveMatch;
+  const pm = (typeof window !== 'undefined' && window.PortalMonitor) ? window.PortalMonitor : null;
+  if (pm) {
+    const allUser = typeof pm.getAllUserMonitors === 'function'
+      ? pm.getAllUserMonitors({ includeHidden: true })
+      : (typeof pm.getCustomServices === 'function' ? pm.getCustomServices({ includeHidden: true }) : []);
+    const monMatch = (Array.isArray(allUser) ? allUser : []).find(x => x && x.id === svcId);
+    if (monMatch) return monMatch;
+    const allCollab = typeof pm.getCollabMonitors === 'function' ? pm.getCollabMonitors({ includeHidden: true }) : [];
+    const collabMonMatch = (Array.isArray(allCollab) ? allCollab : []).find(x => x && x.id === svcId);
+    if (collabMonMatch) {
+      const fromLive = collabServices.find(x => x && x.id === svcId);
+      return fromLive ? Object.assign({}, fromLive, { hidden: Boolean(collabMonMatch.hidden), tier: 'collab' }) : Object.assign({ group: 'collab', tier: 'collab' }, collabMonMatch);
+    }
+  }
+  const collabMatch = collabServices.find(x => x && x.id === svcId);
+  if (collabMatch) {
+    const rawM = (pm && typeof pm.getMonitor === 'function') ? pm.getMonitor(svcId) : null;
+    return Object.assign({}, collabMatch, { hidden: Boolean(rawM && rawM.hidden), tier: 'collab' });
+  }
+  const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+  const bms = (pc && typeof pc.get === 'function' && pc.get() && pc.get().cards && Array.isArray(pc.get().cards.bookmarks)) ? pc.get().cards.bookmarks : [];
+  const bm = bms.find(x => x && x.id === svcId);
+  if (bm) return Object.assign({}, bm, { kind: 'bookmark', bg: bm.iconBg || bm.bg || '' });
+  return null;
 }
 
 function mapCollabItemToService(item) {
@@ -1338,8 +1431,17 @@ function renderServices() {
     }
   }
   const showLiveProbes = !pc || pc.isModuleEnabled('liveProbes');
+  const monitorsEnabled = !pc || (typeof pc.isModuleEnabled === 'function' && (pc.isModuleEnabled('liveProbes') || pc.isModuleEnabled('customMonitors')));
+  const monitorsLoaded = Boolean(typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.getState === 'function' && window.PortalMonitor.getState().loaded);
   const paneEl = document.getElementById('pane-services');
   if (allSvcs.length === 0) {
+    if (monitorsEnabled && !monitorsLoaded) {
+      paneEl.innerHTML = '<div class="portal-loading-skeleton" role="status" aria-live="polite">' +
+        '<div class="skel-head">' + esc(i18nTx('正在加载服务卡片...', 'Loading service cards...')) + '</div>' +
+        '<div class="skel-grid"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>' +
+      '</div>';
+      return;
+    }
     paneEl.innerHTML = '<div class="portal-empty-state"><h3>' + esc(i18nT('empty.welcomeTitle', null, '欢迎使用 Personal Portal')) + '</h3><p>' + esc(i18nT('empty.welcomeDesc', null, '还没有配置任何服务卡片或书签。点击下方快捷入口，几秒即可添加服务卡片、自定义探活监控、主机遥测或运维指令。')) + '</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm btn-primary" type="button" data-open-portal-settings="cards">' + esc(i18nT('empty.addCards', null, '+ 添加服务与书签')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="monitor">' + esc(i18nT('empty.telemetryNotif', null, '🔔 主机遥测与通知')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="modules">' + esc(i18nT('empty.choosePreset', null, '🧩 选择场景预设')) + '</button></div></div>';
     return;
   }
@@ -1348,9 +1450,14 @@ function renderServices() {
     const cards = groupSvcs.map(s => {
       const eff = getEffectiveService(s);
       const isBookmark = s.kind === 'bookmark';
+      const isCollab = isCollabService(s);
       const authChip = isBookmark
         ? ((s.badge ? '<span class="chip bookmark-badge">' + esc(s.badge) + '</span>' : '') + (Array.isArray(s.tags) ? s.tags.slice(0, 2).map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('') : ''))
-        : (s.auth === 'OIDC' ? '<span class="chip oidc">OIDC</span>' : (s.group === 'collab' ? '<span class="chip collab">' + esc(i18nT('card.directBadge', null, '直连')) + '</span>' : (s.custom ? '<span class="chip custom">' + esc(i18nT('card.customBadge', null, '自定义')) + '</span>' : '')));
+        : (
+            (isCollab ? '<span class="chip collab">' + esc(i18nT('card.directBadge', null, '直连')) + '</span>' : '') +
+            (s.auth && !(isCollab && s.auth === '节点共享直连') ? '<span class="chip' + (/oidc/i.test(s.auth) ? ' oidc' : '') + '">' + esc(s.auth) + '</span>' : '') +
+            (Array.isArray(s.tags) ? s.tags.slice(0, 2).map(tg => '<span class="chip">' + esc(tg) + '</span>').join('') : '')
+          );
       const hay = [eff.name, eff.desc, eff.url, s.name || '', s.desc || '', s.url || '', s.host || '', s.hostChip || '', s.badge || '', Array.isArray(s.tags) ? s.tags.join(' ') : '', s.detail || '', s.tip || '', s.cli || ''].join(' ').toLowerCase();
       const hbHtml = (!isBookmark && showLiveProbes && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.buildCardHeartbeatRowHtml === 'function')
         ? window.PortalMonitor.buildCardHeartbeatRowHtml(s.id)
@@ -1666,12 +1773,16 @@ function updateSheetSavingUi() {
   const saveBtn = document.getElementById('btn-sheet-save-card');
   const resetBtn = document.getElementById('btn-sheet-reset-card');
   const cancelBtn = document.getElementById('btn-sheet-cancel-edit');
+  const hideBtn = document.getElementById('btn-sheet-hide-card');
+  const deleteBtn = document.getElementById('btn-sheet-delete-card');
   if (saveBtn) {
     saveBtn.disabled = sheetSaving;
-    saveBtn.textContent = sheetSaving ? '保存中...' : '保存修改';
+    saveBtn.textContent = sheetSaving ? i18nT('common.saving', null, '保存中...') : i18nTx('保存修改', 'Save Changes');
   }
   if (resetBtn) resetBtn.disabled = sheetSaving;
   if (cancelBtn) cancelBtn.disabled = sheetSaving;
+  if (hideBtn) hideBtn.disabled = sheetSaving;
+  if (deleteBtn) deleteBtn.disabled = sheetSaving;
 }
 function getIconModeLabel(mode) {
   if (mode === 'preset') return i18nTx('内置矢量图标', 'Built-in Vector Icon');
@@ -1695,7 +1806,10 @@ function buildSheetIconPreviewHtml(svc, eff, draft, opts) {
   const d = draft || sheetIconDraft;
   const o = opts || {};
   const urlInput = document.getElementById('sheet-edit-url');
-  const liveUrlRaw = (urlInput && typeof urlInput.value === 'string' && urlInput.value.trim()) ? urlInput.value.trim() : '';
+  const probeInput = document.getElementById('sheet-edit-probe-url');
+  const liveUrlRaw = (urlInput && typeof urlInput.value === 'string' && urlInput.value.trim())
+    ? urlInput.value.trim()
+    : ((probeInput && typeof probeInput.value === 'string' && probeInput.value.trim()) ? probeInput.value.trim() : '');
   const liveParsedUrl = liveUrlRaw ? parseCardUrl(liveUrlRaw) : null;
   const overrideUrl = liveParsedUrl ? liveParsedUrl.url : (eff ? eff.url : (svc ? svc.url : ''));
   if (d.mode === 'preset') {
@@ -1721,7 +1835,7 @@ function buildSheetIconPreviewHtml(svc, eff, draft, opts) {
 }
 function updateSheetIconPreview(opts) {
   if (!currentSheetSvcId) return;
-  const s = getAllServices().find(x => x.id === currentSheetSvcId);
+  const s = findServiceByIdIncludingHidden(currentSheetSvcId);
   if (!s) return;
   const eff = getEffectiveService(s);
   const previewEl = document.getElementById('sheet-icon-preview');
@@ -1781,7 +1895,7 @@ function refreshSheetServiceFavicon() {
   cardPrefsToast('已重新探测网站图标');
 }
 function openSheet(svcId, opts) {
-  const s = getAllServices().find(x => x.id === svcId);
+  const s = findServiceByIdIncludingHidden(svcId);
   if (!s) return;
   const eff = getEffectiveService(s);
   currentSheetSessionId = ++sheetSessionSeq;
@@ -1789,11 +1903,12 @@ function openSheet(svcId, opts) {
   sheetEditMode = Boolean(opts && opts.edit);
   sheetSaving = false;
   if (s.kind === 'bookmark') {
+    const bmHidden = Boolean(s.hidden);
     const tagsHtml = Array.isArray(s.tags) && s.tags.length
       ? s.tags.map(tg => '<span class="chip bookmark-tag">' + esc(tg) + '</span>').join('')
       : '';
     sheetEl.innerHTML = '<div class="sheet-head">' +
-      '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc || i18nTx('自定义快捷书签', 'Custom shortcut bookmark')) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip bookmark-badge">' + esc(i18nT('card.bookmarkBadge', null, '书签')) + '</span>' + (s.badge ? '<span class="chip">' + esc(s.badge) + '</span>' : '') + tagsHtml + '</div></div>' +
+      '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc || i18nTx('自定义快捷书签', 'Custom shortcut bookmark')) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="chip bookmark-badge">' + esc(i18nT('card.bookmarkBadge', null, '书签')) + '</span>' + (s.badge ? '<span class="chip">' + esc(s.badge) + '</span>' : '') + (bmHidden ? '<span class="chip warn">' + esc(i18nTx('已隐藏', 'Hidden')) + '</span>' : '') + tagsHtml + '</div></div>' +
       '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-close">' + esc(i18nT('common.close', null, '关闭')) + '</button></div>' +
       '</div>' +
       '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('访问地址', 'URL')) + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code></div>' +
@@ -1801,6 +1916,7 @@ function openSheet(svcId, opts) {
       '<div class="sheet-actions">' +
         '<a class="btn btn-primary" href="' + esc(eff.url) + '" target="' + (s.openInNewTab === false ? '_self' : '_blank') + '" rel="noopener">' + esc(i18nTx('打开链接 ↗', 'Open Link ↗')) + '</a>' +
         '<button class="btn btn-sm" type="button" data-sheet-bm-edit="' + esc(s.id) + '">' + esc(i18nTx('✏ 编辑书签', '✏ Edit Bookmark')) + '</button>' +
+        '<button class="btn btn-sm" type="button" data-sheet-bm-hide="' + esc(s.id) + '" data-sheet-bm-target-hidden="' + (bmHidden ? '0' : '1') + '">' + esc(bmHidden ? i18nTx('👁 显示书签', '👁 Show Bookmark') : i18nTx('🙈 隐藏书签', '🙈 Hide Bookmark')) + '</button>' +
         '<button class="btn btn-sm btn-danger" type="button" data-sheet-bm-delete="' + esc(s.id) + '">' + esc(i18nTx('🗑 删除书签', '🗑 Delete Bookmark')) + '</button>' +
       '</div>';
     sheetEl.classList.add('open');
@@ -1821,14 +1937,24 @@ function openSheet(svcId, opts) {
     const pAttr = a.params ? ' data-params-json="' + esc(JSON.stringify(a.params)) + '"' : '';
     return '<button class="btn btn-sm' + (a.confirm ? ' btn-warn' : ' btn-primary') + '" type="button" data-run="' + a.id + '" data-confirm="' + (a.confirm ? '1' : '0') + '"' + pAttr + '>▶ ' + esc(a.label) + '</button>';
   }).join('');
-  const authChipCls = s.auth === 'OIDC' ? ' oidc' : (s.group === 'collab' ? ' collab' : '');
+  const isCollab = isCollabService(s);
+  const isStandardMonitor = Boolean(s.custom === true && !isCollab);
+  const pmRef = (typeof window !== 'undefined' && window.PortalMonitor) ? window.PortalMonitor : null;
+  const rawMonRef = (pmRef && typeof pmRef.getMonitor === 'function') ? pmRef.getMonitor(s.id) : null;
+  const isCurrentlyHidden = Boolean(s.hidden || (rawMonRef && rawMonRef.hidden === true));
+  const authChipCls = (s.auth && /oidc/i.test(s.auth)) ? ' oidc' : (isCollab ? ' collab' : '');
   const requestedTab = sheetEditMode ? 'edit' : ((opts && opts.tab) || 'overview');
   const extTabs = (typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.getSheetTabs === 'function')
     ? window.PortalExtensions.getSheetTabs(s)
     : [];
   const allowedTabs = ['overview', 'monitor', 'edit'].concat(extTabs.map(tb => tb && tb.id).filter(Boolean));
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : 'overview';
-  const deleteCustomBtn = s.custom ? ('<button class="btn btn-sm btn-danger" type="button" data-mon-delete="' + esc(s.id) + '">' + esc(i18nT('mon.deleteCustom', null, '🗑 删除自定义监控')) + '</button>') : '';
+  const hideMonitorBtn = (isStandardMonitor || isCollab)
+    ? ('<button id="btn-sheet-hide-card" class="btn btn-sm" type="button" data-sheet-toggle-hide-monitor="' + esc(s.id) + '" data-sheet-target-hidden="' + (isCurrentlyHidden ? '0' : '1') + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(isCurrentlyHidden ? i18nTx('👁 显示卡片', '👁 Show Card') : i18nTx('🙈 隐藏卡片', '🙈 Hide Card')) + '</button>')
+    : '';
+  const deleteMonitorBtn = isStandardMonitor
+    ? ('<button id="btn-sheet-delete-card" class="btn btn-sm btn-danger" type="button" data-sheet-delete-monitor="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nTx('🗑 删除卡片', '🗑 Delete Card')) + '</button>')
+    : '';
   const iconPreviewHtml = buildSheetIconPreviewHtml(s, eff, sheetIconDraft);
   const iconModeBtnsHtml = [
     { id: 'auto', label: i18nTx('自动探测', 'Auto') },
@@ -1878,9 +2004,51 @@ function openSheet(svcId, opts) {
       '<div class="sheet-hint">' + esc(i18nTx('支持 http:// 或 https:// 图片地址，加载失败时自动回退内置矢量图标', 'Supports http:// or https:// image URLs; falls back to vector icon on failure.')) + '</div>' +
     '</div>' +
   '</div>';
-  const editPaneHtml = '<div id="sheet-pane-edit" class="sheet-tab-pane' + (activeTab === 'edit' ? '' : ' hidden') + '">' +
-    '<div class="sheet-section sheet-edit-box">' +
-      '<div class="sheet-label">' + esc(i18nTx('编辑卡片信息', 'Edit Card Info')) + '</div>' +
+  let editFieldsHtml = '';
+  if (isStandardMonitor) {
+    const pcCfg = (typeof window !== 'undefined' && window.PortalConfig && typeof window.PortalConfig.get === 'function') ? window.PortalConfig.get() : null;
+    const cfgGroups = (pcCfg && Array.isArray(pcCfg.groups) ? pcCfg.groups.slice() : []).filter(g => g && g.id !== 'collab').sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (s.group && !cfgGroups.some(g => g.id === s.group)) {
+      cfgGroups.push({ id: s.group, label: s.group });
+    }
+    if (!cfgGroups.length) cfgGroups.push({ id: 'services', label: i18nLocalizeDefault('服务') });
+    const grpOptsHtml = cfgGroups.map(g => '<option value="' + esc(g.id) + '"' + (s.group === g.id ? ' selected' : '') + '>' + esc(i18nLocalizeDefault(g.label || g.id)) + '</option>').join('');
+    const curLinkUrl = (typeof s.linkUrl === 'string' && s.linkUrl.trim()) ? s.linkUrl.trim() : ((s.url && s.probeUrl && s.url !== s.probeUrl) ? s.url : '');
+    const curProbeUrl = (typeof s.probeUrl === 'string' && s.probeUrl.trim()) ? s.probeUrl.trim() : ((rawMonRef && rawMonRef.url) || s.url || '');
+    const curType = (s.type === 'tcp' || (rawMonRef && rawMonRef.type === 'tcp')) ? 'tcp' : 'http';
+    const curTags = Array.isArray(s.tags) ? s.tags.join(', ') : '';
+    editFieldsHtml =
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-name">' + esc(i18nTx('卡片标题', 'Card Title')) + ' *</label><span id="sheet-edit-name-count" class="sheet-char-count">' + eff.name.length + '/80</span></div>' +
+        '<input id="sheet-edit-name" class="sheet-input" type="text" maxlength="80" value="' + esc(eff.name) + '" placeholder="' + esc(i18nTx('例如：我的服务', 'e.g. My Service')) + '" autocomplete="off">' +
+      '</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-desc">' + esc(i18nTx('卡片描述', 'Card Description')) + '</label><span id="sheet-edit-desc-count" class="sheet-char-count">' + eff.desc.length + '/256</span></div>' +
+        '<input id="sheet-edit-desc" class="sheet-input" type="text" maxlength="256" value="' + esc(eff.desc) + '" placeholder="' + esc(i18nTx('一句话简介', 'Short description')) + '" autocomplete="off">' +
+      '</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-url">' + esc(i18nTx('点击访问网址（linkUrl）', 'Click-through URL (linkUrl)')) + '</label><span id="sheet-edit-url-count" class="sheet-char-count">' + curLinkUrl.length + '/2048</span></div>' +
+        '<input id="sheet-edit-url" class="sheet-input" type="url" maxlength="2048" value="' + esc(curLinkUrl) + '" placeholder="' + esc(i18nTx('留空则复用后台探活地址', 'Leave empty to use probe URL')) + '" autocomplete="off" spellcheck="false">' +
+      '</div>' +
+      '<div class="sheet-field">' +
+        '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-probe-url">' + esc(i18nTx('后台探活地址（url）', 'Background Probe URL (url)')) + ' *</label><span id="sheet-edit-probe-url-count" class="sheet-char-count">' + curProbeUrl.length + '/2048</span></div>' +
+        '<input id="sheet-edit-probe-url" class="sheet-input" type="text" maxlength="2048" value="' + esc(curProbeUrl) + '" placeholder="https://example.com or host:port" autocomplete="off" spellcheck="false">' +
+      '</div>' +
+      '<div class="sheet-field-grid">' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-type">' + esc(i18nTx('探测协议', 'Probe Type')) + '</label><select id="sheet-edit-type" class="sheet-select"><option value="http"' + (curType === 'http' ? ' selected' : '') + '>HTTP / HTTPS</option><option value="tcp"' + (curType === 'tcp' ? ' selected' : '') + '>TCP</option></select></div>' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-group">' + esc(i18nTx('所属分组', 'Group')) + '</label><select id="sheet-edit-group" class="sheet-select">' + grpOptsHtml + '</select></div>' +
+      '</div>' +
+      '<div class="sheet-field-grid">' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-host">' + esc(i18nTx('主机标识', 'Host')) + '</label><input id="sheet-edit-host" class="sheet-input" type="text" maxlength="120" value="' + esc(s.host || '') + '" placeholder="app.example.com" autocomplete="off" spellcheck="false"></div>' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-host-chip">' + esc(i18nTx('主机徽标', 'Host Badge')) + '</label><input id="sheet-edit-host-chip" class="sheet-input" type="text" maxlength="40" value="' + esc(s.hostChip || '') + '" placeholder="@node-1" autocomplete="off"></div>' +
+      '</div>' +
+      '<div class="sheet-field-grid">' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-auth">' + esc(i18nTx('认证徽标', 'Auth Badge')) + '</label><input id="sheet-edit-auth" class="sheet-input" type="text" maxlength="40" value="' + esc(s.auth || '') + '" placeholder="OIDC / Token" autocomplete="off"></div>' +
+        '<div class="sheet-field"><label class="sheet-label" for="sheet-edit-tags">' + esc(i18nTx('标签（逗号分隔）', 'Tags (comma-separated)')) + '</label><input id="sheet-edit-tags" class="sheet-input" type="text" maxlength="400" value="' + esc(curTags) + '" placeholder="ops, web" autocomplete="off"></div>' +
+      '</div>';
+  } else {
+    editFieldsHtml =
+      (isCollab ? '<div class="sheet-note-box">' + esc(i18nTx('此卡片由协作清单自动发现并同步，不支持手动删除；你可在此覆写显示信息或将其隐藏。', 'Auto-synced from collaborative sites list. Cannot be deleted; you can override display info or hide it.')) + '</div>' : '') +
       '<div class="sheet-field">' +
         '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-name">' + esc(i18nTx('卡片标题', 'Card Title')) + '</label><span id="sheet-edit-name-count" class="sheet-char-count">' + eff.name.length + '/60</span></div>' +
         '<input id="sheet-edit-name" class="sheet-input" type="text" maxlength="60" value="' + esc(eff.name) + '" placeholder="' + esc(s.name) + '" autocomplete="off">' +
@@ -1895,14 +2063,20 @@ function openSheet(svcId, opts) {
         '<div class="sheet-field-head"><label class="sheet-label" for="sheet-edit-url">' + esc(i18nTx('点击进入网址（跳转地址）', 'Click-through URL')) + '</label><span id="sheet-edit-url-count" class="sheet-char-count">' + eff.url.length + '/512</span></div>' +
         '<input id="sheet-edit-url" class="sheet-input" type="url" maxlength="512" value="' + esc(eff.url) + '" placeholder="' + esc(s.url) + '" autocomplete="off" spellcheck="false">' +
         '<div class="sheet-hint">' + esc(i18nTx('仅修改点击卡片后打开的业务网址，不影响后台巡检探活地址', 'Changes only the URL opened when clicking the card, without affecting background probes.')) + '</div>' +
-      '</div>' +
+      '</div>';
+  }
+  const editPaneHtml = '<div id="sheet-pane-edit" class="sheet-tab-pane' + (activeTab === 'edit' ? '' : ' hidden') + '">' +
+    '<div class="sheet-section sheet-edit-box">' +
+      '<div class="sheet-label">' + esc(i18nTx('编辑卡片信息', 'Edit Card Info')) + '</div>' +
+      editFieldsHtml +
       iconEditorHtml +
       '<div id="sheet-edit-error" class="sheet-edit-error hidden"></div>' +
       '<div class="sheet-edit-actions">' +
         '<button id="btn-sheet-save-card" class="btn btn-sm btn-primary" type="button" data-sheet-save-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(sheetSaving ? i18nT('common.saving', null, '保存中...') : i18nTx('保存修改', 'Save Changes')) + '</button>' +
-        (eff.hasOverride ? '<button id="btn-sheet-reset-card" class="btn btn-sm btn-warn" type="button" data-sheet-reset-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nTx('恢复默认', 'Reset Default')) + '</button>' : '') +
+        (!isStandardMonitor && eff.hasOverride ? '<button id="btn-sheet-reset-card" class="btn btn-sm btn-warn" type="button" data-sheet-reset-card="' + esc(s.id) + '"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nTx('恢复默认', 'Reset Default')) + '</button>' : '') +
+        hideMonitorBtn +
         '<button id="btn-sheet-cancel-edit" class="btn btn-sm" type="button" data-sheet-cancel-edit="1"' + (sheetSaving ? ' disabled' : '') + '>' + esc(i18nT('common.cancel', null, '取消')) + '</button>' +
-        deleteCustomBtn +
+        deleteMonitorBtn +
       '</div>' +
     '</div>' +
   '</div>';
@@ -1911,22 +2085,36 @@ function openSheet(svcId, opts) {
     '<button class="sheet-tab-btn' + (activeTab === 'monitor' ? ' active' : '') + '" type="button" data-sheet-tab="monitor">' + esc(i18nTx('监控与策略', 'Monitor & Policy')) + '</button>' +
     '<button class="sheet-tab-btn' + (activeTab === 'edit' ? ' active' : '') + '" type="button" data-sheet-tab="edit">' + esc(i18nTx('编辑卡片', 'Edit Card')) + '</button>' +
   '</div>';
-  const defaultUrlNote = eff.hasUrlOverride
+  const defaultUrlNote = (!isStandardMonitor && eff.hasUrlOverride)
     ? '<div class="sheet-default-url-note"><span class="sheet-default-url-tag">' + esc(i18nTx('默认入口：', 'Default URL: ')) + '</span><code class="sheet-default-url-code" data-copy="' + esc(s.url) + '" title="' + esc(i18nTx('点击复制默认入口地址', 'Click to copy default URL')) + '">' + esc(s.url) + '</code></div>'
+    : '';
+  const probeUrlSection = (s.probeUrl && s.probeUrl !== eff.url)
+    ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('后台探活地址', 'Background Probe URL')) + '</div><code class="cmd-pill" data-copy="' + esc(s.probeUrl) + '">' + esc(s.probeUrl) + '</code></div>'
+    : '';
+  const detailSection = (s.detail && String(s.detail).trim())
+    ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('功能介绍', 'Overview')) + '</div><div class="sheet-text">' + esc(s.detail) + '</div></div>'
+    : '';
+  const tipSection = (s.tip && String(s.tip).trim())
+    ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('使用与运维要点', 'Notes & Tips')) + '</div><div class="sheet-text">' + esc(s.tip) + '</div></div>'
+    : '';
+  const cliSection = (s.cli && String(s.cli).trim())
+    ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('关联终端命令', 'Related CLI')) + '</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>'
     : '';
   const overviewPaneHtml = '<div id="sheet-pane-overview" class="sheet-tab-pane' + (activeTab === 'overview' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px">' +
     '<div id="sheet-monitor-overview" class="sheet-section"></div>' +
     '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('访问地址', 'URL')) + (eff.hasUrlOverride ? ' <span class="chip custom-url-chip">' + esc(i18nTx('已自定义', 'Customized')) + '</span>' : '') + '</div><code class="cmd-pill" data-copy="' + esc(eff.url) + '">' + esc(eff.url) + '</code>' + defaultUrlNote + '</div>' +
-    '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('功能介绍', 'Overview')) + '</div><div class="sheet-text">' + esc(s.detail) + '</div></div>' +
-    '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('使用与运维要点', 'Notes & Tips')) + '</div><div class="sheet-text">' + esc(s.tip) + '</div></div>' +
-    (s.cli ? '<div class="sheet-section"><div class="sheet-label">' + esc(i18nTx('关联终端命令', 'Related CLI')) + '</div><code class="cmd-pill" data-copy="' + esc(s.cli) + '">' + esc(s.cli) + '</code></div>' : '') +
+    probeUrlSection +
+    detailSection +
+    tipSection +
+    cliSection +
     ((typeof window !== 'undefined' && window.PortalExtensions && typeof window.PortalExtensions.renderSheetActions === 'function')
         ? '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + (window.PortalExtensions.renderSheetActions(s) || '') + actBtns + '</div>'
         : '<div class="sheet-actions"><a class="btn btn-primary" href="' + esc(eff.url) + '" target="_blank" rel="noopener">' + esc(i18nTx('打开服务 ↗', 'Open Service ↗')) + '</a>' + actBtns + '</div>') +
   '</div>';
   const monitorPaneHtml = '<div id="sheet-pane-monitor" class="sheet-tab-pane' + (activeTab === 'monitor' ? '' : ' hidden') + '" style="display:flex;flex-direction:column;gap:12px"></div>';
+  const headTagsHtml = Array.isArray(s.tags) && s.tags.length ? s.tags.slice(0, 2).map(tg => '<span class="chip">' + esc(tg) + '</span>').join('') : '';
   sheetEl.innerHTML = '<div class="sheet-head">' +
-    '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + (s.hostChip ? ('<span class="chip">' + esc(s.hostChip) + '</span>') : '') + (s.auth ? ('<span class="chip' + authChipCls + '">' + esc(s.auth) + '</span>') : '') + '</div></div>' +
+    '<div class="sheet-head-main"><div class="sheet-title">' + esc(eff.name) + '</div><div class="sheet-subtitle">' + esc(eff.desc) + '</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + (isCollab ? '<span class="chip collab">' + esc(i18nT('card.directBadge', null, '直连')) + '</span>' : '') + (s.hostChip ? ('<span class="chip">' + esc(s.hostChip) + '</span>') : '') + (s.auth && !(isCollab && s.auth === '节点共享直连') ? ('<span class="chip' + authChipCls + '">' + esc(s.auth) + '</span>') : '') + headTagsHtml + (isCurrentlyHidden ? '<span class="chip warn">' + esc(i18nTx('已隐藏', 'Hidden')) + '</span>' : '') + '</div></div>' +
     '<div class="sheet-head-actions"><button class="btn btn-sm" type="button" id="btn-sheet-edit-toggle" data-sheet-edit-toggle="1">' + esc(sheetEditMode ? i18nTx('收起编辑', 'Hide Editor') : i18nTx('编辑卡片', 'Edit Card')) + '</button><button class="btn btn-sm" type="button" id="btn-sheet-close">' + esc(i18nT('common.close', null, '关闭')) + '</button></div>' +
     '</div>' +
     tabsHtml + overviewPaneHtml + monitorPaneHtml + editPaneHtml;
@@ -1949,15 +2137,20 @@ if (sheetEl && typeof sheetEl.addEventListener === 'function') {
     if (!target) return;
     if (target.id === 'sheet-edit-name') {
       const c = document.getElementById('sheet-edit-name-count');
-      if (c) c.textContent = String(target.value.length) + '/60';
+      if (c) c.textContent = String(target.value.length) + '/' + (target.getAttribute('maxlength') || '60');
       setSheetEditError('');
     } else if (target.id === 'sheet-edit-desc') {
       const c = document.getElementById('sheet-edit-desc-count');
-      if (c) c.textContent = String(target.value.length) + '/160';
+      if (c) c.textContent = String(target.value.length) + '/' + (target.getAttribute('maxlength') || '160');
       setSheetEditError('');
     } else if (target.id === 'sheet-edit-url') {
       const c = document.getElementById('sheet-edit-url-count');
-      if (c) c.textContent = String(target.value.length) + '/512';
+      if (c) c.textContent = String(target.value.length) + '/' + (target.getAttribute('maxlength') || '512');
+      setSheetEditError('');
+      if (sheetIconDraft.mode === 'auto') updateSheetIconPreview();
+    } else if (target.id === 'sheet-edit-probe-url') {
+      const c = document.getElementById('sheet-edit-probe-url-count');
+      if (c) c.textContent = String(target.value.length) + '/' + (target.getAttribute('maxlength') || '2048');
       setSheetEditError('');
       if (sheetIconDraft.mode === 'auto') updateSheetIconPreview();
     } else if (target.id === 'sheet-edit-icon-emoji') {
@@ -1976,7 +2169,7 @@ if (sheetEl && typeof sheetEl.addEventListener === 'function') {
     }
   });
   sheetEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target && (e.target.id === 'sheet-edit-name' || e.target.id === 'sheet-edit-desc' || e.target.id === 'sheet-edit-url' || e.target.id === 'sheet-edit-icon-emoji' || e.target.id === 'sheet-edit-icon-url')) {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target && (e.target.id === 'sheet-edit-name' || e.target.id === 'sheet-edit-desc' || e.target.id === 'sheet-edit-url' || e.target.id === 'sheet-edit-probe-url' || e.target.id === 'sheet-edit-host' || e.target.id === 'sheet-edit-host-chip' || e.target.id === 'sheet-edit-auth' || e.target.id === 'sheet-edit-tags' || e.target.id === 'sheet-edit-icon-emoji' || e.target.id === 'sheet-edit-icon-url')) {
       e.preventDefault();
       if (currentSheetSvcId) saveCardOverrideFromSheet(currentSheetSvcId);
     }
@@ -2123,8 +2316,10 @@ async function resetGroupOrder(group, btnEl) {
 
 async function saveCardOverrideFromSheet(svcId) {
   if (sheetSaving) return;
-  const svc = getAllServices().find(x => x.id === svcId);
+  const svc = findServiceByIdIncludingHidden(svcId);
   if (!svc) return;
+  const isCollab = isCollabService(svc);
+  const isStandardMonitor = Boolean(svc.custom === true && !isCollab);
   const nameInput = document.getElementById('sheet-edit-name');
   const descInput = document.getElementById('sheet-edit-desc');
   const urlInput = document.getElementById('sheet-edit-url');
@@ -2142,7 +2337,7 @@ async function saveCardOverrideFromSheet(svcId) {
   } else if (mode === 'emoji') {
     const emojiVal = (emojiInput && typeof emojiInput.value === 'string' && emojiInput.value !== '') ? emojiInput.value : ((sheetIconDraft && sheetIconDraft.emoji) || '');
     if (!emojiVal.trim()) {
-      const msg = '请输入 Emoji 图标或切换其他图标模式';
+      const msg = i18nTx('请输入 Emoji 图标或切换其他图标模式', 'Enter an emoji or switch icon mode');
       setSheetEditError(msg);
       cardPrefsToast(msg);
       return;
@@ -2152,13 +2347,106 @@ async function saveCardOverrideFromSheet(svcId) {
   } else if (mode === 'url') {
     const iconUrlVal = (iconUrlInput && typeof iconUrlInput.value === 'string' && iconUrlInput.value !== '') ? iconUrlInput.value : ((sheetIconDraft && sheetIconDraft.url) || '');
     if (!iconUrlVal.trim()) {
-      const msg = '请输入图标图片网址（http:// 或 https://）';
+      const msg = i18nTx('请输入图标图片网址（http:// 或 https://）', 'Enter an icon image URL (http:// or https://)');
       setSheetEditError(msg);
       cardPrefsToast(msg);
       return;
     }
     rawIcon = 'url:' + iconUrlVal.trim();
     rawIconBg = '';
+  }
+  const reqSessionId = currentSheetSessionId;
+  const targetSvcId = svc.id;
+  if (isStandardMonitor && typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.updateMonitorCard === 'function') {
+    const iconCheck = validateCardOverride('', '', '', rawIcon, rawIconBg);
+    if (!iconCheck.ok) {
+      setSheetEditError(iconCheck.error);
+      cardPrefsToast(iconCheck.error);
+      return;
+    }
+    const probeUrlInput = document.getElementById('sheet-edit-probe-url');
+    const typeInput = document.getElementById('sheet-edit-type');
+    const groupInput = document.getElementById('sheet-edit-group');
+    const hostInput = document.getElementById('sheet-edit-host');
+    const hostChipInput = document.getElementById('sheet-edit-host-chip');
+    const authInput = document.getElementById('sheet-edit-auth');
+    const tagsInput = document.getElementById('sheet-edit-tags');
+    const nextName = String(rawName || '').trim();
+    const nextDesc = String(rawDesc || '').trim();
+    const nextLinkUrl = String(rawUrl || '').trim();
+    const nextProbeUrl = probeUrlInput ? String(probeUrlInput.value || '').trim() : String(svc.probeUrl || svc.url || '').trim();
+    const nextType = (typeInput && typeInput.value === 'tcp') ? 'tcp' : 'http';
+    if (!nextName || nextName.length > 80) {
+      const msg = i18nTx('卡片标题不能为空且不超过 80 字符', 'Card title is required (max 80 chars)');
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    if (nextDesc.length > 256) {
+      const msg = i18nTx('卡片描述不能超过 256 字符', 'Card description must be <= 256 chars');
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    if (nextLinkUrl && !isValidMonitorHttpUrl(nextLinkUrl)) {
+      const msg = i18nTx('点击访问网址必须为有效的 http:// 或 https:// 网址（≤2048 字符）', 'Click-through URL must be a valid http:// or https:// URL (max 2048 chars)');
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    if (!nextProbeUrl || nextProbeUrl.length > 2048) {
+      const msg = i18nTx('后台探活地址不能为空且不超过 2048 字符', 'Probe URL is required (max 2048 chars)');
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    if (nextType === 'http' && !isValidMonitorHttpUrl(nextProbeUrl)) {
+      const msg = i18nTx('HTTP 探活地址必须为有效的 http:// 或 https:// 网址（≤2048 字符）', 'HTTP probe URL must be a valid http:// or https:// URL (max 2048 chars)');
+      setSheetEditError(msg);
+      cardPrefsToast(msg);
+      return;
+    }
+    const nextTags = tagsInput ? String(tagsInput.value || '').split(/[,，]/).map(x => x.trim()).filter(Boolean).slice(0, 20) : (Array.isArray(svc.tags) ? svc.tags : []);
+    const patch = {
+      name: nextName,
+      desc: nextDesc,
+      linkUrl: nextLinkUrl,
+      url: nextProbeUrl,
+      type: nextType,
+      group: (groupInput && groupInput.value) ? String(groupInput.value).trim() : (svc.group || 'services'),
+      host: hostInput ? String(hostInput.value || '').trim() : (svc.host || ''),
+      hostChip: hostChipInput ? String(hostChipInput.value || '').trim() : (svc.hostChip || ''),
+      auth: authInput ? String(authInput.value || '').trim() : (svc.auth || ''),
+      tags: nextTags,
+      icon: iconCheck.icon || '',
+      iconBg: iconCheck.iconBg || ''
+    };
+    sheetSaving = true;
+    setSheetEditError('');
+    updateSheetSavingUi();
+    try {
+      await window.PortalMonitor.updateMonitorCard(targetSvcId, patch);
+      if (getCardOverride(targetSvcId)) {
+        persistCardPrefs({ reset: 'override', id: targetSvcId }).catch(() => {});
+      }
+      renderCardPrefsGrid();
+      if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+        sheetSaving = false;
+        sheetEditMode = false;
+        openSheet(targetSvcId, { edit: false });
+      }
+      cardPrefsToast(i18nTx('已保存卡片信息', 'Card updated'));
+    } catch (e) {
+      renderCardPrefsGrid();
+      const errMsg = (e && e.message) || i18nTx('网络异常', 'Network error');
+      if (isActiveSheetSession(reqSessionId, targetSvcId)) {
+        sheetSaving = false;
+        updateSheetSavingUi();
+        setSheetEditError(i18nTx('保存失败：', 'Save failed: ') + errMsg);
+      }
+      cardPrefsToast(i18nTx('保存卡片信息失败：', 'Failed to save card: ') + errMsg);
+    }
+    return;
   }
   const v = validateCardOverride(rawName, rawDesc, rawUrl, rawIcon, rawIconBg);
   if (!v.ok) {
@@ -2171,8 +2459,6 @@ async function saveCardOverrideFromSheet(svcId) {
   const sendUrl = (!v.url || v.url === svc.url) ? '' : v.url;
   const sendIcon = v.icon || '';
   const sendIconBg = v.iconBg || '';
-  const reqSessionId = currentSheetSessionId;
-  const targetSvcId = svc.id;
   sheetSaving = true;
   setSheetEditError('');
   updateSheetSavingUi();
@@ -2184,16 +2470,16 @@ async function saveCardOverrideFromSheet(svcId) {
       sheetEditMode = false;
       openSheet(targetSvcId, { edit: false });
     }
-    cardPrefsToast('已保存卡片信息');
+    cardPrefsToast(i18nTx('已保存卡片信息', 'Card updated'));
   } catch (e) {
     renderCardPrefsGrid();
-    const errMsg = (e && e.message) || '网络异常';
+    const errMsg = (e && e.message) || i18nTx('网络异常', 'Network error');
     if (isActiveSheetSession(reqSessionId, targetSvcId)) {
       sheetSaving = false;
       updateSheetSavingUi();
-      setSheetEditError('保存失败：' + errMsg);
+      setSheetEditError(i18nTx('保存失败：', 'Save failed: ') + errMsg);
     }
-    cardPrefsToast('保存卡片信息失败：' + errMsg);
+    cardPrefsToast(i18nTx('保存卡片信息失败：', 'Failed to save card: ') + errMsg);
   }
 }
 
@@ -3152,11 +3438,76 @@ document.addEventListener('click', e => {
     }
     return;
   }
+  const bmHideBtn = e.target.closest('[data-sheet-bm-hide]');
+  if (bmHideBtn) {
+    const bmId = bmHideBtn.getAttribute('data-sheet-bm-hide');
+    const targetHidden = bmHideBtn.getAttribute('data-sheet-bm-target-hidden') !== '0';
+    const pc = (typeof window !== 'undefined' && window.PortalConfig) ? window.PortalConfig : null;
+    if (pc && typeof pc.get === 'function' && typeof pc.patch === 'function') {
+      const cfg = pc.get();
+      const bms = (cfg && cfg.cards && Array.isArray(cfg.cards.bookmarks)) ? cfg.cards.bookmarks.map(b => (b && b.id === bmId) ? Object.assign({}, b, { hidden: targetHidden }) : b) : [];
+      pc.patch({ cards: Object.assign({}, cfg.cards, { bookmarks: bms }) }).then(() => {
+        closeSheet();
+        if (typeof window.__portalSyncServices === 'function') window.__portalSyncServices();
+        showToast(targetHidden ? i18nTx('已隐藏书签，可在设置中心「已隐藏」恢复', 'Bookmark hidden (restore in Settings -> Hidden)') : i18nTx('已重新显示书签', 'Bookmark restored'));
+      }).catch(err => showToast(i18nTx('操作失败：', 'Action failed: ') + ((err && err.message) || '')));
+    }
+    return;
+  }
   const bmDelBtn = e.target.closest('[data-sheet-bm-delete]');
   if (bmDelBtn) {
     const bmId = bmDelBtn.getAttribute('data-sheet-bm-delete');
     if (typeof window !== 'undefined' && window.PortalSettings && typeof window.PortalSettings.deleteBookmark === 'function') {
-      window.PortalSettings.deleteBookmark(bmId).then(() => closeSheet()).catch(err => showToast('删除失败：' + (err && err.message || '')));
+      window.PortalSettings.deleteBookmark(bmId).then(() => closeSheet()).catch(err => showToast(i18nTx('删除失败：', 'Delete failed: ') + (err && err.message || '')));
+    }
+    return;
+  }
+  const toggleHideMonBtn = e.target.closest('[data-sheet-toggle-hide-monitor]');
+  if (toggleHideMonBtn) {
+    const monId = toggleHideMonBtn.getAttribute('data-sheet-toggle-hide-monitor');
+    const targetHidden = toggleHideMonBtn.getAttribute('data-sheet-target-hidden') !== '0';
+    if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.setMonitorHidden === 'function') {
+      toggleHideMonBtn.disabled = true;
+      window.PortalMonitor.setMonitorHidden(monId, targetHidden).then(() => {
+        closeSheet();
+        if (typeof window.__portalSyncServices === 'function') window.__portalSyncServices();
+        showToast(targetHidden ? i18nTx('已隐藏卡片，可在设置中心「已隐藏」恢复', 'Card hidden (restore in Settings -> Hidden)') : i18nTx('已重新显示卡片', 'Card restored'));
+      }).catch(err => {
+        toggleHideMonBtn.disabled = false;
+        showToast(i18nTx('操作失败：', 'Action failed: ') + ((err && err.message) || ''));
+      });
+    }
+    return;
+  }
+  const delMonBtn = e.target.closest('[data-sheet-delete-monitor]');
+  if (delMonBtn) {
+    const monId = delMonBtn.getAttribute('data-sheet-delete-monitor');
+    if (!delMonBtn.classList.contains('btn-confirming')) {
+      if (delMonBtn._confirmTimer) { clearTimeout(delMonBtn._confirmTimer); delMonBtn._confirmTimer = null; }
+      delMonBtn.classList.add('btn-confirming');
+      delMonBtn.textContent = i18nTx('再次点击确认删除', 'Click again to confirm delete');
+      delMonBtn._confirmTimer = setTimeout(() => {
+        delMonBtn._confirmTimer = null;
+        if (delMonBtn.classList.contains('btn-confirming')) {
+          delMonBtn.classList.remove('btn-confirming');
+          delMonBtn.textContent = i18nTx('🗑 删除卡片', '🗑 Delete Card');
+        }
+      }, 3500);
+      return;
+    }
+    if (delMonBtn._confirmTimer) { clearTimeout(delMonBtn._confirmTimer); delMonBtn._confirmTimer = null; }
+    delMonBtn.classList.remove('btn-confirming');
+    if (typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.deleteMonitor === 'function') {
+      delMonBtn.disabled = true;
+      window.PortalMonitor.deleteMonitor(monId).then(() => {
+        closeSheet();
+        if (typeof window.__portalSyncServices === 'function') window.__portalSyncServices();
+        showToast(i18nTx('已删除卡片', 'Card deleted'));
+      }).catch(err => {
+        delMonBtn.disabled = false;
+        delMonBtn.textContent = i18nTx('🗑 删除卡片', '🗑 Delete Card');
+        showToast(i18nTx('删除卡片失败：', 'Failed to delete card: ') + ((err && err.message) || ''));
+      });
     }
     return;
   }
@@ -3850,6 +4201,8 @@ if (typeof window !== 'undefined') {
     renderSubFilters: renderSubFilters,
     applyFilters: applyFilters,
     refreshAll: refreshAll,
+    getCardPrefs: function () { return cloneCardPrefs(cardPrefs); },
+    persistGroupOrder: persistGroupOrder,
     reloadCardPrefs: function () {
       return loadCardPrefs().then(function () { renderServices(); });
     },
@@ -3869,12 +4222,12 @@ if (typeof window !== 'undefined') {
 }
 </script>
 <script defer src="/portal-i18n.js"></script>
-<script defer src="/portal-config.js?v=1"></script>
+<script defer src="/portal-config.js?v=2"></script>
 <script defer src="/portal-dock.js?v=1"></script>
 <script defer src="/portal-charts.js?v=1"></script>
-<script defer src="/portal-monitor.js?v=2"></script>
+<script defer src="/portal-monitor.js?v=3"></script>
 <script defer src="/portal-ops-views.js?v=1"></script>
-<script defer src="/portal-settings.js?v=1"></script>
+<script defer src="/portal-settings.js?v=2"></script>
 <!-- PORTAL_OVERLAY_SCRIPTS -->
 </body>
 </html>
