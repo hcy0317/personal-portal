@@ -1057,7 +1057,7 @@
           auth: "",
           url: bm.url,
           host: extractHost(bm.url),
-          icon: bm.icon || "globe",
+          icon: bm.icon || "",
           bg: sbg,
           desc: localizeDefault(bm.desc || ""),
           detail: localizeDefault(bm.desc || "") || i18nTx("自定义快捷书签卡片", "Custom shortcut bookmark card"),

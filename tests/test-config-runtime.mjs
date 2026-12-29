@@ -385,6 +385,10 @@ test('monitor UI retries load, honors registry confirmation, displays links and 
   assert.equal(pm.getMonitor(svc.id).url, 'tcp://example.test:1234');
   assert.equal(pm.getMonitor(svc.id).icon, 'clock'); assert.equal(pm.getMonitor(svc.id).iconBg, '#abcd');
   assert.equal(w.getEffectiveService(pm.getCustomServices()[0]).displayUrl, 'node');
+  await pm.updateMonitorCard(svc.id, { icon: '', type: 'http', url: 'https://example.test/' });
+  const automatic = pm.getCustomServices()[0];
+  assert.equal(w.getEffectiveService(automatic).iconMode, 'auto');
+  assert.match(w.renderServiceIconTileHtml(automatic), /is-favicon-auto/);
   let request; w.fetch = (url, opts) => { if (opts?.method === 'DELETE') request = opts; return fetch(url, opts); };
   await pm.deleteMonitor(svc.id); assert.equal('body' in request, false); assert.equal('Content-Type' in request.headers, false);
 });

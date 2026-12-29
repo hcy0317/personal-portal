@@ -1308,7 +1308,8 @@ function renderServiceIconTileHtml(svc, eff, opts) {
   let rawIcon = o.overrideIcon !== undefined ? String(o.overrideIcon || '') : String((effective && effective.icon) || '');
   if (!rawIcon && o.overrideIcon === undefined && typeof s.icon === 'string' && s.icon.trim()) {
     const svcIcon = s.icon.trim();
-    if (parseCardIcon(svcIcon)) {
+    // Legacy built-ins and shared sites use bare keys as favicon fallbacks.
+    if (svcIcon.includes(':') && parseCardIcon(svcIcon)) {
       rawIcon = svcIcon;
     } else if (!Object.prototype.hasOwnProperty.call(ICONS, svcIcon) && !/^[a-z0-9_-]+$/i.test(svcIcon) && parseCardIcon('emoji:' + svcIcon)) {
       rawIcon = 'emoji:' + svcIcon;

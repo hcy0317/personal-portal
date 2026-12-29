@@ -145,7 +145,7 @@
         id: m.id, group: m.group || "ops", name: m.name || m.id, probe: m.id,
         url: m.linkUrl || m.url, probeUrl: m.url, linkUrl: m.linkUrl || "", type: m.type || "http",
         host, hostChip: m.hostChip || "", auth: m.auth || "", tags: m.tags || [],
-        icon: m.icon || "globe", iconBg: m.iconBg || "", bg: sanitizeCssBg(m.iconBg, DEFAULT_CUSTOM_BG),
+        icon: m.icon || "", iconBg: m.iconBg || "", bg: sanitizeCssBg(m.iconBg, DEFAULT_CUSTOM_BG),
         desc: m.desc || "", detail: m.detail || "", tip: m.tip || "", cli: m.cli || "",
         actions: m.actions || [], hidden: m.hidden === true, custom: m.custom !== false, tier: m.tier || "custom"
       });
