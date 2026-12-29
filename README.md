@@ -614,6 +614,20 @@ PORTAL_DATA_DIR/                 # Runtime persistent state directory (/data in 
 
 ---
 
+<a id="acknowledgements"></a>
+
+## 🙏 Acknowledgements
+
+Personal Portal is built with gratitude to the open-source homelab and self-hosted ecosystem it integrates with:
+
+- **[Node.js](https://nodejs.org/)** — Native HTTP/SSE runtime, test runner, and zero-dependency execution foundation.
+- **[Beszel](https://beszel.dev/)** — Lightweight server resource monitoring hub supported by the telemetry integration.
+- **[Tailscale](https://tailscale.com/)** — Private mesh networking and identity-aware Serve integration.
+- **[Caddy](https://caddyserver.com/)** & **[Nginx](https://nginx.org/)** — Reverse-proxy and SSE-streaming deployment ecosystem.
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — Engineering workflow and agentic development support.
+
+---
+
 <a id="license"></a>
 
 ## 📄 License
