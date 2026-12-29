@@ -204,7 +204,11 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
   const saved = store.load({ strict: true, initial: { items: {} } });
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!record(saved) || !record(saved.items) || Object.entries(saved.items).some(([id, row]) =>
-      !record(row) || row.id !== id || ['heartbeats', 'bins'].some(k => k in row && (!Array.isArray(row[k]) || !row[k].every(record)))) ||
+      !record(row) || row.id !== id ||
+      ('custom' in row && typeof row.custom !== 'boolean') ||
+      (row.tier === 'custom' && row.custom !== true) ||
+      (row.custom === true && (!safeId(id) || ('tier' in row && row.tier !== 'custom'))) ||
+      ['heartbeats', 'bins'].some(k => k in row && (!Array.isArray(row[k]) || !row[k].every(record)))) ||
       ('incidents' in saved && (!Array.isArray(saved.incidents) || !saved.incidents.every(record))) ||
       ['appliedSeeds', 'pendingSeedCleanups'].some(k => k in saved && (!Array.isArray(saved[k]) || !saved[k].every(safeId))) ||
       saved.pendingSeedCleanups?.some(id => !saved.appliedSeeds?.includes(id))) {
@@ -294,7 +298,7 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
   }
   for (const item of core) items.set(item.id, seed('core', item));
   for (const item of Object.values(saved.items || {})) {
-    if (item.custom === true && safeId(item.id)) items.set(item.id, seed('custom', item));
+    if (item.custom === true) items.set(item.id, seed('custom', item));
   }
   function forget(id) {
     clearTimeout(timers.get(id)); timers.delete(id); items.delete(id);
@@ -335,6 +339,10 @@ export async function createMonitorEngine({ core = [], seedPacks = [], maxMonito
     for (const card of pack.items) {
       const { id } = card;
       if (!safeId(id)) fail('无效监控 ID');
+      if (bookmarkExists(id)) {
+        console.warn(`跳过种子包 ${pack.id} 的监控 ${id}：同 ID 书签已存在，保留原书签`);
+        continue;
+      }
       const merged = { ...card, ...saved.items?.[id], ...overrides[id], id };
       if (!groups().includes(merged.group)) merged.group = groups()[0];
       const patch = Object.fromEntries([...cardFields, ...settings, ...extraFlags]

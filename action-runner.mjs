@@ -130,7 +130,6 @@ const catalog = opts => loadCollabPortalCatalog({ ...config.collab, ...extension
   mode: config.modules.collabSites && config.collab.enabled ? (extensions.collabOptions.mode ?? config.collab.mode) : 'disabled' });
 const telemetryOptions = () => ({ ...config.telemetry, enabled: config.modules.telemetry && config.telemetry.enabled });
 monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
-  bookmarkExists: configStore.bookmarkExists,
   registeredAction: id => id.startsWith('custom:') ? config.opsConsole.customCommands.find(cmd => cmd.id === id)
     : Object.hasOwn(actions, id) ? actions[id] : null,
   allowedGroups: configStore.getGroupIds, emit: hub.emit, timeoutMs: LIVE_PROBE_TIMEOUT_MS, freshTimeoutMs,
@@ -139,6 +138,7 @@ monitors = await createMonitorEngine({ catalog, dir: STATE_DIR,
     { ok: false, sent: false, matched: 0, results: [], detail: '通知模块未启用，请在设置中心开启通知渠道' } },
   probe: target => probeTarget(target, options.humanProbeError || humanProbeError, extensions.monitorOptions),
   extraNotifier: options.extraNotifier, ...extensions.monitorOptions, core: liveTargets, seedPacks,
+  bookmarkExists: configStore.bookmarkExists,
   onRemove: async id => {
     await pruneCardId(paths.cardPrefsFile, id);
     if (await channelStore.removeServiceId(id)) onChannels();

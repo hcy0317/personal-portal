@@ -1422,15 +1422,11 @@ function renderServices() {
   }
   const showLiveProbes = !pc || pc.isModuleEnabled('liveProbes');
   const monitorsEnabled = !pc || (typeof pc.isModuleEnabled === 'function' && (pc.isModuleEnabled('liveProbes') || pc.isModuleEnabled('customMonitors')));
-  const monitorsLoaded = Boolean(typeof window !== 'undefined' && window.PortalMonitor && typeof window.PortalMonitor.getState === 'function' && window.PortalMonitor.getState().loaded);
+  const monitorState = typeof window !== 'undefined' && window.PortalMonitor?.getState?.();
+  const monitorError = monitorsEnabled && monitorState?.loadError;
   const paneEl = document.getElementById('pane-services');
-  if (allSvcs.length === 0) {
-    if (monitorsEnabled && !monitorsLoaded) {
-      if (window.PortalMonitor?.getState?.().loadError) {
-        paneEl.innerHTML = '<div class="portal-empty-state" role="alert">' + esc(i18nTx('服务卡片加载失败', 'Unable to load service cards')) + ' <button type="button" class="btn btn-sm" id="retry-monitor-load">' + esc(i18nTx('重试', 'Retry')) + '</button></div>';
-        document.getElementById('retry-monitor-load').onclick = () => window.PortalMonitor.load();
-        return;
-      }
+  if (allSvcs.length === 0 && !monitorError) {
+    if (monitorsEnabled && !monitorState?.loaded) {
       paneEl.innerHTML = '<div class="portal-loading-skeleton" role="status" aria-live="polite">' +
         '<div class="skel-head">' + esc(i18nTx('正在加载服务卡片...', 'Loading service cards...')) + '</div>' +
         '<div class="skel-grid"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>' +
@@ -1440,7 +1436,11 @@ function renderServices() {
     paneEl.innerHTML = '<div class="portal-empty-state"><h3>' + esc(i18nT('empty.welcomeTitle', null, '欢迎使用 Personal Portal')) + '</h3><p>' + esc(i18nT('empty.welcomeDesc', null, '还没有配置任何服务卡片或书签。点击下方快捷入口，几秒即可添加服务卡片、自定义探活监控、主机遥测或运维指令。')) + '</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm btn-primary" type="button" data-open-portal-settings="cards">' + esc(i18nT('empty.addCards', null, '+ 添加服务与书签')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="monitor">' + esc(i18nT('empty.telemetryNotif', null, '🔔 主机遥测与通知')) + '</button><button class="btn btn-sm" type="button" data-open-portal-settings="modules">' + esc(i18nT('empty.choosePreset', null, '🧩 选择场景预设')) + '</button></div></div>';
     return;
   }
-  paneEl.innerHTML = groups.map(g => {
+  const errorBar = monitorError
+    ? '<div role="alert" style="padding:8px 12px;margin-bottom:12px;background:var(--err-bg);color:var(--err)">' +
+      esc(i18nTx('服务卡片加载失败', 'Unable to load service cards')) + ' <button type="button" class="btn btn-sm" id="retry-monitor-load">' + esc(i18nTx('重试', 'Retry')) + '</button></div>'
+    : '';
+  paneEl.innerHTML = errorBar + (allSvcs.length ? groups : []).map(g => {
     const groupSvcs = getOrderedServicesForGroup(g.id, allSvcs);
     const cards = groupSvcs.map(s => {
       const eff = getEffectiveService(s);
@@ -1486,6 +1486,7 @@ function renderServices() {
       : '';
     return '<div class="sec-group" data-svc-sec="' + esc(g.id) + '"><div class="sec-title">' + esc(g.title || g.label || g.id) + resetBtn + '</div><div class="svc-grid" data-svc-grid="' + esc(g.id) + '">' + cards + '</div></div>';
   }).join('');
+  if (monitorError) document.getElementById('retry-monitor-load').onclick = () => window.PortalMonitor.load();
   syncLoadedFavicons(paneEl);
   if (typeof updateServiceDots === 'function') updateServiceDots();
 }

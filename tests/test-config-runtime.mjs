@@ -322,6 +322,14 @@ test('snapshot BOM is harmless and invalid or unreadable snapshots never start m
     await writeFile(file, data); await assert.rejects(open());
     assert.equal(await readFile(file, 'utf8'), data);
   }
+  const row = { id: 'custom:x', tier: 'custom', custom: 'true', name: 'X', url: 'https://example.test/' };
+  for (const patch of [{}, { custom: undefined }, { custom: false }, { custom: true, tier: 'collab' },
+    { custom: true, tier: null }, { custom: true, id: 'collab:x' }]) {
+    const data = Buffer.from(JSON.stringify({ items: { [patch.id ?? row.id]: { ...row, ...patch } } }));
+    await writeFile(file, data); await assert.rejects(open(), /Invalid monitors.json snapshot/);
+    assert.deepEqual(await readFile(file), data);
+  }
+
   await rm(file); await mkdir(file); await assert.rejects(open());
   assert.equal(calls, 0);
 });
@@ -340,6 +348,38 @@ test('offline shared catalog keeps sleeping cards without probing or exposing th
   await engine.stop(); const saved = await read();
   assert.deepEqual(Object.keys(saved), [entry.id]);
   for (const key of ['hidden', 'paused', 'intervalSec', 'heartbeats', 'bins']) assert.deepEqual(saved[entry.id][key], row[key]);
+});
+
+test('seed migration skips an existing bookmark without blocking later config saves', async t => {
+  const initial = await portal(t);
+  const bookmark = { id: 'status', group: 'services', name: 'Saved link', url: 'https://example.test/' };
+  const { config } = await initial.json(configPath, { method: 'PATCH', body: { cards: { bookmarks: [bookmark] } } });
+  await initial.close();
+  const warn = t.mock.method(console, 'warn', () => {});
+  const app = await portal(t, { dataDir: initial.dataDir, seedPacks: [{ id: 'initial', items: [
+    { ...bookmark, name: 'Seed' }, { ...bookmark, id: 'other' }] }] });
+  assert.ok(warn.mock.calls.some(c => /status.*书签/.test(c.arguments[0])));
+  await app.json(`${monitorPath}/status`, { status: 404 });
+  await app.json(`${monitorPath}/other`);
+  const saved = await app.json(configPath, { method: 'PATCH', body: { site: { title: 'Updated' } } });
+  assert.deepEqual(saved.config.cards.bookmarks, config.cards.bookmarks);
+});
+
+test('monitor failure shows retry above usable bookmarks until recovery', async t => {
+  const app = await portal(t);
+  const bookmark = { id: 'docs', group: 'services', name: 'Saved link', url: 'https://example.test/' };
+  await app.json(configPath, { method: 'PATCH', body: { modules: { liveProbes: true }, cards: { bookmarks: [bookmark] } } });
+  const page = browserVm(app.origin, await (await app.get('/')).text()); t.after(() => page.close());
+  const w = page.globals, fetch = w.fetch;
+  w.fetch = (url, opts) => String(url).includes('/monitors?') ? Promise.reject(Error('offline')) : fetch(url, opts);
+  await page.boot(); await page.settle();
+  const pane = page.document.getElementById('pane-services');
+  assert.match(pane.innerHTML, /retry-monitor-load[\s\S]*is-bookmark[\s\S]*Saved link/);
+  w.fetch = fetch;
+  assert.equal(await page.document.getElementById('retry-monitor-load').onclick(), true);
+  await page.settle();
+  assert.doesNotMatch(pane.innerHTML, /retry-monitor-load/);
+  assert.match(pane.innerHTML, /Saved link/);
 });
 
 test('bookmark and monitor IDs cannot collide on create, config writes or dry runs', async t => {
