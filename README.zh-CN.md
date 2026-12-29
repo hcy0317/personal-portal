@@ -614,6 +614,20 @@ PORTAL_DATA_DIR/                 # 运行时持久化目录（容器内 /data）
 
 ---
 
+<a id="acknowledgements"></a>
+
+## 🙏 致谢
+
+感谢与 Personal Portal 协同工作的优秀开源自托管与运维生态项目：
+
+- **[Node.js](https://nodejs.org/)** —— 提供原生 HTTP/SSE 运行时、内置测试框架与零依赖底座。
+- **[Beszel](https://beszel.dev/)** —— 轻量级服务器资源监控中心，为系统遥测卡片提供集成支持。
+- **[Tailscale](https://tailscale.com/)** —— 私有组网与基于身份的 Serve 接入方案。
+- **[Caddy](https://caddyserver.com/)** 与 **[Nginx](https://nginx.org/)** —— 反向代理与 SSE 流式转发部署生态。
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** —— 工程开发与自动化协作支持。
+
+---
+
 <a id="license"></a>
 
 ## 📄 开源协议
